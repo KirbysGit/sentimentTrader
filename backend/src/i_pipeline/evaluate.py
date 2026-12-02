@@ -104,7 +104,9 @@ def walk_forward_eval(feats: pd.DataFrame, features: Optional[List[str]] = None,
         train_start = ms - pd.DateOffset(months=TRAIN_LOOKBACK_MONTHS)
         tr = ic_all[(ic_all.index >= train_start) & (ic_all.index < train_end)]
         te_mask = (ic_all.index >= ms) & (ic_all.index < me)
-        prior = oos[(oos.index < ms) & (oos.index >= ms - pd.DateOffset(months=STATUS_WINDOW_MONTHS))]
+        # labels of the last EMBARGO days before M aren't realized yet when M starts -> exclude them.
+        known_before = train_end
+        prior = oos[(oos.index < known_before) & (oos.index >= ms - pd.DateOffset(months=STATUS_WINDOW_MONTHS))]
         for f in features:
             min_m = int(cat.loc[f, "min_history_months"])
             n_train_days = int(tr[f].notna().sum())
@@ -115,7 +117,7 @@ def walk_forward_eval(feats: pd.DataFrame, features: Optional[List[str]] = None,
             st_prior = block_stats(prior[f])
             if st_prior["n_blocks"] < MIN_BLOCKS:
                 status = "NEW"
-            elif st_prior["ic_mean"] > 0 and (st_prior["ic_t"] or 0) >= T_PASS and _all_oos_positive(oos, f, ms):
+            elif st_prior["ic_mean"] > 0 and (st_prior["ic_t"] or 0) >= T_PASS and _all_oos_positive(oos, f, known_before):
                 status = "PASS"
             else:
                 status = "PARKED"

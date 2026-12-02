@@ -48,6 +48,8 @@ class EarningsSource(Source):
         # decision cut-off for day D is D 18:00 New York time.
         cutoffs = dates + pd.Timedelta(hours=18)
         tpos = np.arange(len(dates))
+        future = pd.bdate_range(dates[-1] + pd.Timedelta(days=1), periods=260)  # weekdays; holidays ignored
+        cutoffs_ext = (dates.append(future) + pd.Timedelta(hours=18)).to_numpy()
         to_next = pd.DataFrame(np.nan, index=dates, columns=ctx.tickers)
         since = to_next.copy(); surprise = to_next.copy()
         for t, g in e[e["ticker"].isin(ctx.tickers)].groupby("ticker"):
@@ -57,7 +59,8 @@ class EarningsSource(Source):
             nxt = np.searchsorted(ts, cutoffs.to_numpy(), side="right")
             has_next = nxt < len(ts)
             # trading-day index of each report = first trading day whose cutoff >= report ts
-            rep_tpos = np.searchsorted(cutoffs.to_numpy(), ts, side="left")
+            # use a calendar extended past the last price date so upcoming reports get their real distance
+            rep_tpos = np.searchsorted(cutoffs_ext, ts, side="left")
             col_next = np.full(len(dates), np.nan)
             col_next[has_next] = rep_tpos[nxt[has_next]] - tpos[has_next]
             has_prev = nxt > 0
