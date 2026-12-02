@@ -171,3 +171,14 @@ def test_after_close_headline_on_latest_day_is_kept(planted):
     ex = N.attach_reactions(N.explode_symbols(pd.concat([raw, extra]), ctx.tickers), ctx.close, ctx.extras["benchmark_close"])
     row = ex[ex["id"] == "late"].iloc[0]
     assert row["decision_day"] == last and pd.isna(row["event_day"]) and pd.isna(row["reaction"])
+
+
+def test_fetch_accepts_plain_and_utc_dates(monkeypatch, tmp_path):
+    monkeypatch.setattr(N, "alpaca_keys", lambda: {"k": "v"})
+    monkeypatch.setattr(N.paths, "news_dir", tmp_path)
+    seen = []
+    monkeypatch.setattr(N, "fetch_news_range", lambda s, e, **kw: seen.append(s) or pd.DataFrame(columns=N.NEWS_COLS))
+    for start in ("2026-10-15", "2026-10-15T00:00:00Z"):
+        seen.clear()
+        N.fetch_news(start=start, verbose=False)
+        assert seen and seen[0].isoformat().startswith("2026-10-15")

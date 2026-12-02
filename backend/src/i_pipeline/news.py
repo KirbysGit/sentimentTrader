@@ -123,6 +123,12 @@ def save_news(df: pd.DataFrame) -> int:
     return added
 
 
+def _utc(t) -> pd.Timestamp:
+    """'2025-01-01', '2025-01-01T00:00:00Z' or a Timestamp -> tz-aware UTC Timestamp."""
+    ts = pd.Timestamp(t)
+    return ts.tz_localize("UTC") if ts.tzinfo is None else ts.tz_convert("UTC")
+
+
 def has_news() -> bool:
     return paths.news_dir.exists() and any(paths.news_dir.glob("news_*.csv.gz"))
 
@@ -139,7 +145,8 @@ def fetch_news(start: str = "2020-01-01", symbols: Optional[List[str]] = None, v
         return 0
     paths.ensure_dirs()
     now = datetime.now(timezone.utc)
-    months = pd.date_range(pd.Timestamp(start).replace(day=1), now, freq="MS", tz="UTC")
+    start_ts = _utc(start)
+    months = pd.date_range(start_ts.replace(day=1, hour=0, minute=0, second=0), pd.Timestamp(now), freq="MS")
     if only_recent:  # daily top-up: just the current and previous month
         months = months[-2:]
     added = 0
@@ -149,7 +156,7 @@ def fetch_news(start: str = "2020-01-01", symbols: Optional[List[str]] = None, v
         is_current = i + 1 >= len(months) - 1   # current and previous month are always refreshed
         if f.exists() and not is_current:
             continue
-        s = max(m, pd.Timestamp(start, tz="UTC")).to_pydatetime()
+        s = max(m, start_ts).to_pydatetime()
         if f.exists():
             last = pd.to_datetime(pd.read_csv(f, usecols=["created_at"])["created_at"], utc=True).max()
             s = max(s, (last - pd.Timedelta(hours=6)).to_pydatetime())
@@ -169,7 +176,7 @@ def load_news(start: Optional[str] = None) -> pd.DataFrame:
     df = df.drop_duplicates("id", keep="last")
     df["created_at"] = pd.to_datetime(df["created_at"], utc=True)
     if start is not None:
-        df = df[df["created_at"] >= pd.Timestamp(start, tz="UTC")]
+        df = df[df["created_at"] >= _utc(start)]
     for c in ("headline", "summary", "symbols", "source", "author"):
         df[c] = df[c].fillna("").astype(str)
     return df.reset_index(drop=True)

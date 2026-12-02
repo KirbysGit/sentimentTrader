@@ -122,7 +122,14 @@ def find_gaps(start=None, end=None):
     return [d for d in days if per_day.get(d, 0) < MIN_POSTS_PER_DAY]
 
 
-def backfill_day(day, subs, with_comments=True):
+def archive_path(day):
+    return raw_reddit_dir / f"{day:%Y}" / f"{day:%m}" / f"{day:%d}" / f"reddit_posts_archive_{day:%Y%m%d}.csv"
+
+
+def backfill_day(day, subs, with_comments=True, refetch=False):
+    if archive_path(day).exists() and not refetch:
+        print(f"  {day}: already downloaded ({archive_path(day).name}), reusing it (--refetch to download again)")
+        return archive_path(day)
     dt = datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
     rows = []
     for sub in subs:
@@ -132,9 +139,8 @@ def backfill_day(day, subs, with_comments=True):
         print(f"  {day} r/{sub}: {len(ps)} posts")
     if not rows:
         return None
-    out_dir = raw_reddit_dir / f"{day:%Y}" / f"{day:%m}" / f"{day:%d}"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / f"reddit_posts_archive_{day:%Y%m%d}.csv"
+    path = archive_path(day)
+    path.parent.mkdir(parents=True, exist_ok=True)
     df = pd.DataFrame(rows).drop_duplicates("id")
     df.to_csv(path, index=False)
     return path
@@ -148,6 +154,7 @@ def main():
     ap.add_argument("--gaps-only", action="store_true", help="download only the gap days")
     ap.add_argument("--no-comments", action="store_true", help="skip top comments (much faster)")
     ap.add_argument("--process", action="store_true", help="run the downloaded posts through RedditProcessor")
+    ap.add_argument("--refetch", action="store_true", help="download again even if the day's archive file exists")
     a = ap.parse_args()
     start = pd.Timestamp(a.start).date() if a.start else None
     end = pd.Timestamp(a.end).date() if a.end else None
@@ -164,7 +171,7 @@ def main():
 
     written = []
     for d in days:
-        p = backfill_day(d, subreddits, with_comments=not a.no_comments)
+        p = backfill_day(d, subreddits, with_comments=not a.no_comments, refetch=a.refetch)
         if p:
             written.append(p)
     print(f"wrote {len(written)} file(s)")
