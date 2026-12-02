@@ -1,0 +1,172 @@
+"""Entry points used by scripts/pipeline/run_input_pipeline.py."""
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Dict, List
+
+import numpy as np
+import pandas as pd
+
+from . import paths
+from .backtest import random_baseline, run_portfolio, score_ic, summarize
+from .build import build_features, load_features
+from .combine import MAX_CORR, _cs_corr, composite, recipes, zscores
+from .evaluate import EvalResult, save_status, to_wide, walk_forward_eval, LABEL
+
+REDDIT_ERA = "2026-02-01"   # first full month with reddit history + a few weeks to warm up rolling features
+
+
+def _strategies(feats: pd.DataFrame, res: EvalResult) -> Dict[str, pd.DataFrame]:
+    feat_list = list(res.oos_daily.columns)
+    z = zscores(feats, feat_list)
+    y = to_wide(feats, LABEL)
+    dates, tickers = y.index, list(y.columns)
+    out = {}
+    combos = {
+        "combined: all passing inputs": None,
+        "combined: price inputs only": ["price"],
+        "combined: price + reddit": ["price", "reddit"],
+        "combined: price + macro + earnings": ["price", "macro", "earnings"],
+    }
+    recs = {}
+    for name, srcs in combos.items():
+        rec = recipes(res, z, srcs)
+        recs[name] = rec
+        out[name] = composite(feats, rec, z, dates, tickers)
+    # single-rule baselines (no fitting at all).
+    if "price.mom_12_1" in feats.columns:
+        out["baseline: 12-1 momentum"] = to_wide(feats, "price.mom_12_1")
+    if "price.ret_5d" in feats.columns:
+        out["baseline: 5-day reversal"] = -to_wide(feats, "price.ret_5d")
+    if "reddit.mentions_z20" in feats.columns:
+        out["baseline: most-talked-about on reddit"] = to_wide(feats, "reddit.mentions_z20")
+    return out, recs, y
+
+
+def research(rebuild: bool = True, first_test: str = "2020-01-01") -> str:
+    paths.ensure_dirs()
+    print("1/4 building feature store")
+    feats = build_features() if rebuild or not paths.features_path.exists() else load_features()
+    print("2/4 scoring each input out of sample (monthly walk-forward)")
+    res = walk_forward_eval(feats, first_test=first_test)
+    save_status(res)
+    print("3/4 combining passing inputs + backtesting")
+    strategies, recs, y = _strategies(feats, res)
+
+    tables = {}
+    for label, start in (("full", first_test), ("reddit_era", REDDIT_ERA)):
+        rows, ports = [], {}
+        for name, score in strategies.items():
+            p = run_portfolio(score, y, start=start)
+            ports[name] = p
+            s = summarize(p, name)
+            s.update({f"score_{k}": v for k, v in score_ic(score[score.index >= pd.Timestamp(start)], y).items()})
+            rows.append(s)
+        # equal-weight universe and random picks on the same dates as the main strategy.
+        main = ports["combined: all passing inputs"]
+        if not main.empty:
+            ew = main[["date", "universe_excess"]].assign(excess=main["universe_excess"], cost=0.0)
+            rows.append(summarize(ew, "baseline: buy the whole universe"))
+            rnd = random_baseline(y, list(main["date"]))
+            pct = float((rnd < main["excess"].mean()).mean() * 100)
+            rows.append({"strategy": "baseline: random 10 (500 sims, median)", "weeks": len(main),
+                         "avg_weekly_excess_%": 100 * float(np.median(rnd)),
+                         "annual_excess_%": 100 * float(np.median(rnd)) * 252 / 5,
+                         "note": f"combined model beats {pct:.0f}% of random portfolios"})
+        tables[label] = pd.DataFrame(rows)
+        tables[label].to_csv(paths.backtest_dir / f"summary_{label}.csv", index=False)
+        main.to_csv(paths.backtest_dir / f"weekly_{label}_combined.csv", index=False)
+    for name, rec in recs.items():
+        rec.assign(strategy=name).to_csv(paths.backtest_dir / f"recipe_{name.split(': ')[1].replace(' ', '_').replace('+', 'plus')}.csv", index=False)
+
+    print("4/4 writing report")
+    report = _report(feats, res, tables, recs)
+    out = paths.backtest_dir / f"report_{datetime.now():%Y%m%d}.md"
+    out.write_text(report, encoding="utf-8")
+    print(f"  wrote {out}")
+    return report
+
+
+def _fmt(df: pd.DataFrame, cols: List[str]) -> str:
+    d = df[[c for c in cols if c in df.columns]].copy()
+    for c in d.columns:
+        if d[c].dtype.kind not in "fiub":
+            d[c] = d[c].fillna("")
+    for c in d.columns:
+        if d[c].dtype.kind == "f":
+            d[c] = d[c].map(lambda v: "" if pd.isna(v) else f"{v:.3f}" if abs(v) < 10 else f"{v:.1f}")
+    head = "| " + " | ".join(d.columns) + " |\n|" + "---|" * len(d.columns) + "\n"
+    return head + "\n".join("| " + " | ".join(str(x) for x in r) + " |" for r in d.itertuples(index=False))
+
+
+def _report(feats, res: EvalResult, tables, recs) -> str:
+    st = res.status_now
+    lines = [f"# Input pipeline report ({datetime.now():%Y-%m-%d})", "",
+             f"Feature store: {len(feats):,} rows, {feats['ticker'].nunique()} tickers, "
+             f"{feats['date'].min().date()} to {feats['date'].max().date()}.",
+             "Label: 5-day return from next open, minus SPY over the same window. Weekly rebalance, top 10, 5 bps/side costs.",
+             "annual_vs_universe_% compares against buying the whole universe equally on invested weeks. Use it as the",
+             "main yardstick: the universe was picked with today's hindsight (NVDA, PLTR, MSTR ... are in it because they",
+             "became big), so anything that tilts toward past winners looks better than it would have in real time.", "",
+             "## Input status (as of the latest month)", "",
+             _fmt(st, ["feature", "kind", "status", "sign", "oos_ic_12m", "oos_t_12m", "oos_ic_all", "oos_t_all", "coverage"]), ""]
+    for label, t in tables.items():
+        lines += [f"## Backtest: {label.replace('_', ' ')}", "",
+                  _fmt(t, ["strategy", "weeks", "weeks_in_spy", "annual_excess_%", "annual_vs_universe_%", "hit_rate_%", "sharpe_of_excess", "t_stat",
+                           "cum_excess_%", "score_ic_mean", "score_ic_t", "avg_turnover_%", "note"]), ""]
+    r = recs["combined: all passing inputs"]
+    if not r.empty:
+        last = r[r["month"] == r["month"].max()]
+        lines += [f"## Most recent month with passing inputs ({r['month'].max()}): recipe", "", _fmt(last, ["feature", "sign", "weight"]), ""]
+    return "\n".join(lines)
+
+
+def daily(fetch: bool = True, top_n: int = 10) -> pd.DataFrame:
+    """Evening job: refresh free data, rebuild, re-check inputs monthly, score the latest day."""
+    from .fetch import fetch_all
+    paths.ensure_dirs()
+    if fetch:
+        fetch_all()
+    feats = build_features(verbose=False)
+    last = feats["date"].max()
+
+    needs_recheck = True
+    if paths.input_status_path.exists():
+        prev = pd.read_csv(paths.input_status_path)
+        if not prev.empty and str(prev["as_of"].iloc[0])[:7] == last.strftime("%Y-%m"):
+            needs_recheck = False
+    if needs_recheck:
+        print("  monthly re-check of every input")
+        save_status(walk_forward_eval(feats, verbose=False))
+    status = pd.read_csv(paths.input_status_path)
+
+    passing = status[(status["status"] == "PASS") & (status["sign"] != 0)].sort_values("oos_ic_12m", ascending=False)
+    z = zscores(feats[feats["date"] >= last - pd.Timedelta(days=400)], list(passing["feature"]))
+    chosen = []
+    for _, r in passing.iterrows():
+        if all(_cs_corr(z[r["feature"]].tail(250), z[c["feature"]].tail(250)) * r["sign"] * c["sign"] <= MAX_CORR for c in chosen):
+            chosen.append({"feature": r["feature"], "sign": r["sign"], "w": max(r["oos_ic_12m"], 0.0)})
+    tot = sum(c["w"] for c in chosen) or 1.0
+    today = feats[feats["date"] == last].set_index("ticker")
+    score = pd.Series(0.0, index=today.index)
+    contrib = {}
+    for c in chosen:
+        zz = z[c["feature"]].loc[last].reindex(today.index).fillna(0.0)
+        contrib[c["feature"]] = c["w"] / tot * c["sign"] * zz
+        score += contrib[c["feature"]]
+    out = pd.DataFrame({"date": last.date().isoformat(), "score": score})
+    if contrib:
+        cdf = pd.DataFrame(contrib)
+        out["top_driver"] = cdf.abs().idxmax(axis=1)
+    out = out.sort_values("score", ascending=False)
+    out["rank"] = np.arange(1, len(out) + 1)
+    out["pick"] = (out["rank"] <= top_n) if chosen else False  # nothing passes -> no picks, stay in SPY
+    out["inputs_used"] = ", ".join(f"{c['feature']}({'+' if c['sign'] > 0 else '-'})" for c in chosen)
+    path = paths.signals_dir / f"signals_{last:%Y%m%d}.csv"
+    out.reset_index().rename(columns={"index": "ticker"}).to_csv(path, index=False)
+    if chosen:
+        print(f"  {len(chosen)} inputs in use; top picks: {', '.join(out.index[:top_n])}")
+    else:
+        print("  no input currently passes its out-of-sample test -> no picks today (hold SPY)")
+    print(f"  wrote {path}")
+    return out

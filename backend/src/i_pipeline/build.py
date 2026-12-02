@@ -1,0 +1,104 @@
+"""Assemble the feature store: one row per (decision date, ticker) with every registered input and the
+5-day excess-return label. Writes data/pipeline/features.csv.gz and feature_catalog.csv."""
+from __future__ import annotations
+
+from typing import List, Optional
+
+import pandas as pd
+
+from . import paths
+from .labels import HORIZON, excess_labels, forward_returns
+from .registry import SOURCES, BuildContext, catalog
+from .universe import BENCHMARK, TRADABLE
+from . import sources  # noqa: F401  (registers sources)
+
+
+def load_prices(path=None) -> pd.DataFrame:
+    p = pd.read_csv(path or paths.prices_path)
+    d = pd.to_datetime(p["date"], utc=True).dt.tz_localize(None)
+    p["date"] = d.dt.normalize()
+    for c in ("open", "high", "low", "close", "adj_close", "volume"):
+        p[c] = pd.to_numeric(p[c], errors="coerce")
+    p = p.dropna(subset=["close"]).drop_duplicates(["date", "ticker"], keep="last")
+    # adjust OHLC by the adj_close/close factor (splits + dividends) so returns are total returns.
+    f = (p["adj_close"] / p["close"]).where(p["adj_close"].notna(), 1.0)
+    for c in ("open", "high", "low"):
+        p[c] = p[c] * f
+    p["close"] = p["adj_close"].fillna(p["close"])
+    return p
+
+
+def make_context(prices: pd.DataFrame, tickers: Optional[List[str]] = None, start=None) -> BuildContext:
+    tickers = [t for t in (tickers or TRADABLE) if t in set(prices["ticker"])]
+    bench = prices[prices["ticker"] == BENCHMARK].set_index("date").sort_index()
+    dates = pd.DatetimeIndex(bench.index)
+    if start is not None:
+        dates = dates[dates >= pd.Timestamp(start)]
+
+    def wide(col, cols=tickers):
+        return prices.pivot_table(index="date", columns="ticker", values=col).reindex(index=bench.index, columns=cols)
+
+    ctx = BuildContext(dates=pd.DatetimeIndex(bench.index), tickers=tickers, open=wide("open"), high=wide("high"),
+                       low=wide("low"), close=wide("close"), volume=wide("volume"), benchmark=BENCHMARK)
+    ctx.extras["benchmark_close"] = bench["close"]
+    ctx.extras["benchmark_open"] = bench["open"]
+    ctx.extras["start"] = dates[0]
+    return ctx
+
+
+def build_features(prices: Optional[pd.DataFrame] = None, only: Optional[List[str]] = None, save: bool = True,
+                   start="2019-01-01", verbose: bool = True) -> pd.DataFrame:
+    paths.ensure_dirs()
+    prices = load_prices() if prices is None else prices
+    ctx = make_context(prices)
+
+    # price first: other sources reuse its beta / vol.
+    order = ["price"] + [n for n in SOURCES if n != "price"]
+    frames = []
+    for name in order:
+        if only and name not in only and name != "price":
+            continue
+        src = SOURCES[name]()
+        if not src.available(ctx):
+            if verbose:
+                print(f"  source {name:9s} skipped (no data on disk yet)")
+            continue
+        df = src.build(ctx)
+        if df is None or df.empty:
+            if verbose:
+                print(f"  source {name:9s} produced no rows")
+            continue
+        frames.append(df.set_index(["date", "ticker"]))
+        if verbose:
+            feats = [c for c in df.columns if c not in ("date", "ticker")]
+            cov = df[feats].notna().mean().mean()
+            print(f"  source {name:9s} {len(feats):2d} features, avg non-missing {cov:.0%}")
+
+    feats = pd.concat(frames, axis=1)
+
+    lab = excess_labels(ctx.open, ctx.extras["benchmark_open"], HORIZON)
+    fwd = forward_returns(ctx.open, HORIZON)
+    labels = pd.DataFrame({
+        "y_excess_5d": lab.reindex(index=ctx.dates, columns=ctx.tickers).to_numpy().ravel(),
+        "y_fwd_5d": fwd.reindex(index=ctx.dates, columns=ctx.tickers).to_numpy().ravel(),
+    }, index=pd.MultiIndex.from_product([ctx.dates, ctx.tickers], names=["date", "ticker"]))
+    out = feats.join(labels, how="left").reset_index()
+    out = out[out["date"] >= pd.Timestamp(start)]
+    # drop rows where the ticker didn't trade yet (no close).
+    has_px = ctx.close.reindex(index=ctx.dates, columns=ctx.tickers).notna().to_numpy().ravel()
+    keep = pd.Series(has_px, index=pd.MultiIndex.from_product([ctx.dates, ctx.tickers])).reindex(
+        pd.MultiIndex.from_frame(out[["date", "ticker"]])).to_numpy()
+    out = out[keep].reset_index(drop=True)
+
+    if save:
+        out.to_csv(paths.features_path, index=False, float_format="%.6g")
+        catalog().to_csv(paths.feature_catalog_path, index=False)
+        if verbose:
+            print(f"  wrote {paths.features_path.name}: {len(out):,} rows x {out.shape[1]} cols, "
+                  f"{out['date'].min().date()} -> {out['date'].max().date()}")
+    return out
+
+
+def load_features() -> pd.DataFrame:
+    f = pd.read_csv(paths.features_path, parse_dates=["date"])
+    return f
