@@ -239,17 +239,31 @@ def attach_reactions(ex: pd.DataFrame, close: pd.DataFrame, bench_close: pd.Seri
 # ---- the reaction model ------------------------------------------------------------------------
 
 def _docs(ex: pd.DataFrame) -> List[str]:
-    """Text the model sees: headline words + an entity token + a source token. The entity/source tokens
-    are how it learns per-stock and per-outlet tendencies (e.g. a name that pops on any news)."""
+    """Headline words (unigrams + bigrams)."""
+    return list(ex["headline"].str.lower())
+
+
+def _meta_docs(ex: pd.DataFrame) -> List[str]:
+    """One entity token + one source token per row, vectorized separately so they never form bigrams with
+    headline words. These are how the model learns per-stock and per-outlet tendencies."""
     src = ex["source"].str.lower().str.replace(r"\W+", "", regex=True)
-    return list(ex["headline"].str.lower() + " zzent" + ex["ticker"].str.lower().str.replace("-", "")
-                + " zzsrc" + src)
+    return list("zzent" + ex["ticker"].str.lower().str.replace("-", "") + " zzsrc" + src)
 
 
-def _vectorizer():
+def _vectorizers():
     from sklearn.feature_extraction.text import CountVectorizer
-    return CountVectorizer(ngram_range=(1, 2), min_df=5, max_features=50000, binary=True,
-                           token_pattern=r"(?u)\b[a-z][a-z0-9\-]+\b", stop_words="english")
+    # min_df=20 keeps a single company's one-off earnings headline ("acme reports q3") out of the vocabulary.
+    words = CountVectorizer(ngram_range=(1, 2), min_df=20, max_features=50000, binary=True,
+                            token_pattern=r"(?u)\b[a-z][a-z0-9\-]+\b", stop_words="english")
+    meta = CountVectorizer(min_df=5, binary=True, token_pattern=r"\S+", lowercase=False)
+    return words, meta
+
+
+def _matrix(model, rows, fit=False):
+    from scipy.sparse import hstack
+    if fit:
+        return hstack([model["words"].fit_transform(_docs(rows)), model["meta"].fit_transform(_meta_docs(rows))]).tocsr()
+    return hstack([model["words"].transform(_docs(rows)), model["meta"].transform(_meta_docs(rows))]).tocsr()
 
 
 def fit_reaction_model(train: pd.DataFrame, alpha: float = RIDGE_ALPHA):
@@ -257,17 +271,19 @@ def fit_reaction_model(train: pd.DataFrame, alpha: float = RIDGE_ALPHA):
     t = train.dropna(subset=["reaction"])
     if len(t) < MIN_TRAIN_ROWS:
         return None
-    vec = _vectorizer()
-    X = vec.fit_transform(_docs(t))
+    words, meta = _vectorizers()
+    model = {"words": words, "meta": meta, "n": len(t)}
+    X = _matrix(model, t, fit=True)
     y = t["reaction"].to_numpy()
-    m = Ridge(alpha=alpha, solver="sparse_cg").fit(X, y - y.mean())
-    return {"vec": vec, "ridge": m, "mean": float(y.mean()), "n": len(t)}
+    model["ridge"] = Ridge(alpha=alpha, solver="sparse_cg").fit(X, y - y.mean())
+    model["mean"] = float(y.mean())
+    return model
 
 
 def predict_reaction(model, rows: pd.DataFrame) -> np.ndarray:
     if model is None or rows.empty:
         return np.full(len(rows), np.nan)
-    return model["ridge"].predict(model["vec"].transform(_docs(rows))) + model["mean"]
+    return model["ridge"].predict(_matrix(model, rows)) + model["mean"]
 
 
 def term_weights(model, top: int = 200) -> pd.DataFrame:
@@ -275,7 +291,7 @@ def term_weights(model, top: int = 200) -> pd.DataFrame:
     that day. 'zzent<ticker>' rows are per-stock weights, 'zzsrc<source>' rows per-outlet weights."""
     if model is None:
         return pd.DataFrame(columns=["term", "weight_bps", "kind"])
-    names = model["vec"].get_feature_names_out()
+    names = np.concatenate([model["words"].get_feature_names_out(), model["meta"].get_feature_names_out()])
     w = model["ridge"].coef_ * 1e4
     df = pd.DataFrame({"term": names, "weight_bps": w})
     df["kind"] = np.where(df["term"].str.startswith("zzent"), "entity",
