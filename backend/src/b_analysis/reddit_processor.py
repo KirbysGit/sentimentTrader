@@ -358,7 +358,7 @@ class RedditProcessor(Booster):
                 })
 
     
-    def process(self, df: pd.DataFrame, run_id: str) -> pd.DataFrame:
+    def process(self, df: pd.DataFrame, run_id: str, full_days: bool = False) -> pd.DataFrame:
 
         # raw data looks like :
         # - created_utc, id, subreddit, flair, score, upvote_ratio, num_comments
@@ -457,7 +457,7 @@ class RedditProcessor(Booster):
         #    day overwrite the full day, and backfilled posts did the same. now: keep every (post, ticker)
         #    in post_tickers_all.csv and recompute whole days from it.
         try:
-            update_daily_masters(post_ticker_df, processed_reddit_by_day_dir)
+            update_daily_masters(post_ticker_df, processed_reddit_by_day_dir, full_days=full_days)
         except Exception as e:
             # non-fatal: don't break the pipeline if a master file is locked/corrupt
             print(f"{Fore.YELLOW}could not update reddit master tables: {e}{Style.RESET_ALL}")
@@ -491,7 +491,7 @@ def aggregate_daily(post_ticker_df: pd.DataFrame) -> pd.DataFrame:
     return daily[DAILY_COLS].sort_values(["date", "ticker"]).reset_index(drop=True)
 
 
-def update_daily_masters(post_ticker_df: pd.DataFrame, out_dir: Path) -> pd.DataFrame:
+def update_daily_masters(post_ticker_df: pd.DataFrame, out_dir: Path, full_days: bool = False) -> pd.DataFrame:
     """Merge new (post, ticker) rows into post_tickers_all.csv and rebuild the touched days of
     reddit_daily_all.csv from it.
 
@@ -501,6 +501,8 @@ def update_daily_masters(post_ticker_df: pd.DataFrame, out_dir: Path) -> pd.Data
       next to it). Days from then on are recomputed from scratch, so a partial run adds to a day instead
       of overwriting it. Older days keep their existing rows untouched; new (date, ticker) pairs, e.g.
       from an archive backfill of an empty day, are only added.
+    - full_days=True (archive backfill): the batch holds every post of each day it touches, so those days
+      are rebuilt from it outright and the live-collection marker (`complete_from`) is left alone.
     """
     import json
     out_dir = Path(out_dir)
@@ -521,7 +523,7 @@ def update_daily_masters(post_ticker_df: pd.DataFrame, out_dir: Path) -> pd.Data
             complete_from = json.loads(meta_path.read_text(encoding="utf-8")).get("complete_from")
         except Exception:
             complete_from = None
-    if complete_from is None:
+    if complete_from is None and not full_days:
         # first run with the post-level master: only the newest day in this batch is fully covered by it
         # (older days in the batch come from the engagement refresh, which skips comment-only tickers).
         complete_from = str(new["created_date"].max())
@@ -533,7 +535,10 @@ def update_daily_masters(post_ticker_df: pd.DataFrame, out_dir: Path) -> pd.Data
     allp.to_csv(post_path, index=False)
 
     touched = set(new["created_date"])
-    rebuild_dates = {d for d in touched if d >= complete_from}
+    if full_days:
+        rebuild_dates = set(touched)
+    else:
+        rebuild_dates = {d for d in touched if complete_from is not None and d >= complete_from}
     add_only_dates = touched - rebuild_dates
     fresh = aggregate_daily(allp[allp["created_date"].isin(rebuild_dates)])
     extra = aggregate_daily(allp[allp["created_date"].isin(add_only_dates)]) if add_only_dates else None

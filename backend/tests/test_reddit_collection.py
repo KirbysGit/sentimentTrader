@@ -154,3 +154,17 @@ def test_upgrade_keeps_existing_rows_for_days_before_the_post_master(processor_m
     assert d.loc[("2026-01-04", "NVDA"), "mention_count"] == 7    # not replaced by the partial refresh
     assert d.loc[("2026-01-04", "PLTR"), "mention_count"] == 1    # new pair added
     assert d.loc[("2026-01-05", "NVDA"), "mention_count"] == 1
+
+
+def test_archive_full_day_replaces_thin_day_and_keeps_live_marker(processor_mod, tmp_path):
+    import json
+    rp = processor_mod
+    rp.update_daily_masters(_pt([("2026-12-01", "live", "NVDA", "", "stocks", 5, 3, 0.1)]), tmp_path)   # live run
+    pd.concat([pd.read_csv(tmp_path / "reddit_daily_all.csv"), pd.DataFrame([{
+        "date": "2026-11-26", "ticker": "NVDA", "mention_count": 2, "total_engagement": 2, "avg_sentiment": 0,
+        "boost_score_sum": 2, "subreddit_diversity": 1, "weighted_sentiment": 0}])]).to_csv(tmp_path / "reddit_daily_all.csv", index=False)
+    arch = _pt([("2026-11-26", f"a{i}", "NVDA", "", "stocks", 1, 3, 0.2) for i in range(42)])
+    d = rp.update_daily_masters(arch, tmp_path, full_days=True).set_index(["date", "ticker"])
+    assert d.loc[("2026-11-26", "NVDA"), "mention_count"] == 42                  # thin day replaced
+    assert d.loc[("2026-12-01", "NVDA"), "mention_count"] == 1
+    assert json.loads((tmp_path / "post_tickers_all.meta.json").read_text())["complete_from"] == "2026-12-01"

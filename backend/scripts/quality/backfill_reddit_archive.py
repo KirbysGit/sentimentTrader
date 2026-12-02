@@ -180,7 +180,8 @@ def main():
         from src.b_analysis.reddit_processor import RedditProcessor
         df = pd.concat([pd.read_csv(p) for p in written], ignore_index=True)
         run_id = datetime.now(timezone.utc).strftime("archive_%Y%m%d_%H%M%S")
-        RedditProcessor().process(df=df, run_id=run_id)
+        # each archive file is a whole UTC day, so those days are rebuilt from it outright.
+        RedditProcessor().process(df=df, run_id=run_id, full_days=True)
         print(f"processed {len(df)} archived posts into {processed_reddit_by_day_dir}")
 
 
