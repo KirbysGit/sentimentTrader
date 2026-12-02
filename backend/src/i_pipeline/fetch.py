@@ -18,7 +18,7 @@ import requests
 
 from . import paths
 from .sources.macro import SERIES as FRED_SERIES
-from .universe import ALL_SYMBOLS, ETFS
+from .universe import ALL_SYMBOLS, ETFS, current_stock_symbols, price_symbols
 
 UA = {"User-Agent": "Mozilla/5.0 (rtsa research script)"}
 
@@ -28,28 +28,62 @@ def _yf():
     return yf
 
 
-def fetch_prices(start: str = "2018-01-01", full: bool = False) -> pd.DataFrame:
-    paths.ensure_dirs()
+def _download_prices(symbols, start: str) -> pd.DataFrame:
     yf = _yf()
-    old = pd.read_csv(paths.prices_path) if paths.prices_path.exists() and not full else None
-    if old is not None and not old.empty:
-        start = (pd.to_datetime(old["date"]).max() - pd.Timedelta(days=10)).strftime("%Y-%m-%d")
-    px = yf.download(ALL_SYMBOLS, start=start, auto_adjust=False, group_by="ticker", threads=True, progress=False)
     rows = []
-    for t in ALL_SYMBOLS:
-        if t not in px.columns.get_level_values(0):
+    for i in range(0, len(symbols), 200):  # chunks keep one bad batch from losing everything
+        chunk = symbols[i:i + 200]
+        px = yf.download(chunk, start=start, auto_adjust=False, group_by="ticker", threads=True, progress=False)
+        if px is None or px.empty:
             continue
-        d = px[t].dropna(how="all").reset_index()
-        d.columns = [str(c).lower().replace(" ", "_") for c in d.columns]
-        d["ticker"] = t
-        rows.append(d)
+        lvl0 = set(px.columns.get_level_values(0))
+        for t in chunk:
+            if t not in lvl0:
+                continue
+            d = px[t].dropna(how="all").reset_index()
+            if d.empty:
+                continue
+            d.columns = [str(c).lower().replace(" ", "_") for c in d.columns]
+            d["ticker"] = t
+            rows.append(d)
+    if not rows:
+        return pd.DataFrame()
     new = pd.concat(rows, ignore_index=True)
     new["date"] = pd.to_datetime(new["date"]).dt.strftime("%Y-%m-%d")
-    out = new if old is None else pd.concat([old, new], ignore_index=True)
+    return new
+
+
+def fetch_prices(start: str = "2018-01-01", full: bool = False) -> pd.DataFrame:
+    """Daily OHLCV for the legacy list + every S&P 500 member since 2017. Incremental: symbols already on
+    disk only get the last ~10 days; symbols new to the file get full history."""
+    paths.ensure_dirs()
+    symbols = price_symbols()
+    old = pd.read_csv(paths.prices_path) if paths.prices_path.exists() and not full else None
+    frames = [] if old is None else [old]
+    if old is not None and not old.empty:
+        have = set(old["ticker"])
+        recent = (pd.to_datetime(old["date"]).max() - pd.Timedelta(days=10)).strftime("%Y-%m-%d")
+        frames.append(_download_prices([s for s in symbols if s in have], recent))
+        missing = [s for s in symbols if s not in have]
+        if missing:
+            print(f"  prices: {len(missing)} new symbols, downloading full history")
+            frames.append(_download_prices(missing, start))
+    else:
+        frames.append(_download_prices(symbols, start))
+    out = pd.concat([f for f in frames if f is not None and not f.empty], ignore_index=True)
     out = out.drop_duplicates(["date", "ticker"], keep="last").sort_values(["ticker", "date"])
     # the evening run can see a still-settling last bar; that's fine because the next run overwrites it.
     out.to_csv(paths.prices_path, index=False)
     return out
+
+
+def fetch_membership(max_age_days: int = 7):
+    """Point-in-time S&P 500 member list (free, GitHub). Refreshed weekly."""
+    from .membership import download_membership
+    p = paths.membership_path
+    if p.exists() and (time.time() - p.stat().st_mtime) < max_age_days * 86400:
+        return None
+    return download_membership()
 
 
 def fetch_earnings(max_age_days: int = 7, pause: float = 0.3) -> pd.DataFrame | None:
@@ -59,7 +93,8 @@ def fetch_earnings(max_age_days: int = 7, pause: float = 0.3) -> pd.DataFrame | 
         return None
     yf = _yf()
     frames = [pd.read_csv(p)] if p.exists() else []
-    for t in [s for s in ALL_SYMBOLS if s not in ETFS]:
+    # every stock we have prices for (incl. former S&P members, for point-in-time backtests).
+    for t in [s for s in price_symbols() if s not in ETFS]:
         try:
             e = yf.Ticker(t).get_earnings_dates(limit=40)
             if e is None or e.empty:
@@ -132,7 +167,7 @@ def snapshot_options(min_days: int = 7) -> pd.DataFrame | None:
     yf = _yf()
     today = datetime.now(timezone.utc).astimezone().date()
     rows = []
-    for t in [s for s in ALL_SYMBOLS if s not in ETFS] + ["SPY", "QQQ", "IWM"]:
+    for t in current_stock_symbols() + ["SPY", "QQQ", "IWM"]:
         try:
             tk = yf.Ticker(t)
             exps = [e for e in tk.options if (pd.Timestamp(e).date() - today).days >= min_days]
@@ -171,7 +206,7 @@ def snapshot_reddit(days_back: int = 3) -> None:
 
 
 def fetch_all(options: bool = True) -> None:
-    steps = [("prices", fetch_prices), ("macro", fetch_macro), ("earnings", fetch_earnings), ("reddit snapshot", snapshot_reddit)]
+    steps = [("S&P 500 membership", fetch_membership), ("prices", fetch_prices), ("macro", fetch_macro), ("earnings", fetch_earnings), ("reddit snapshot", snapshot_reddit)]
     if options:
         steps.append(("options snapshot", snapshot_options))
     for name, fn in steps:

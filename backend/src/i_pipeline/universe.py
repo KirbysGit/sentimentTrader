@@ -1,8 +1,19 @@
-"""Fixed trading universe. The model ranks these every day whether or not Reddit talks about them,
+"""Trading universe.
+
+Default (RTSA_UNIVERSE=sp500): point-in-time S&P 500 members, see membership.py. A stock is only ranked
+on dates it was actually in the index, which removes most of the hindsight bias of a hand-picked list.
+Legacy (RTSA_UNIVERSE=legacy): the fixed list below, kept for comparison.
+
+The fixed list: The model ranks these every day whether or not Reddit talks about them,
 so a ticker can't enter the dataset *because* it was trending (that was a selection bias in the
 old setup, where the universe was whatever Reddit mentioned)."""
 
+import os
+
 BENCHMARK = "SPY"
+
+# "sp500" (point-in-time, default) or "legacy" (the fixed 2026 list below).
+UNIVERSE_MODE = os.getenv("RTSA_UNIVERSE", "sp500").strip().lower()
 
 ETFS = [
     "SPY", "QQQ", "IWM", "DIA", "XLK", "XLF", "XLE", "XLV", "XLY", "XLP", "XLI", "XLU", "XLB",
@@ -30,3 +41,32 @@ REDDIT_AMBIGUOUS = {"TGT", "MA", "C", "T", "F", "V", "NOW", "GE", "DE", "BA", "M
 
 # reddit extractor aliases -> universe symbol.
 REDDIT_ALIASES = {"BRK.B": "BRK-B", "BRK/B": "BRK-B", "GOOG": "GOOGL", "SQ": "XYZ"}
+
+
+def price_symbols() -> list:
+    """Everything we download prices for: the legacy list plus every S&P 500 member since 2017 (if the
+    membership file is on disk). Ranking still only uses members as of each date."""
+    syms = list(ALL_SYMBOLS)
+    try:
+        from . import paths
+        from .membership import symbols_since
+        if paths.membership_path.exists():
+            syms += [s for s in symbols_since() if s not in set(syms)]
+    except Exception as ex:  # membership file unreadable -> fall back to the legacy list
+        print(f"  universe: membership unavailable ({ex}); using legacy list only")
+    return syms
+
+
+def current_stock_symbols() -> list:
+    """Stocks we track *today*: the legacy list plus the latest S&P 500 members (for earnings/options/news)."""
+    syms = [s for s in STOCKS]
+    try:
+        from . import paths
+        from .membership import load_membership
+        if paths.membership_path.exists():
+            m = load_membership()
+            latest = m.loc[m["date"] == m["date"].max(), "symbol"]
+            syms += [s for s in sorted(latest) if s not in set(syms)]
+    except Exception:
+        pass
+    return syms
