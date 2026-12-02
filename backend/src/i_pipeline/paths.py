@@ -1,0 +1,31 @@
+"""Paths for the input pipeline. Kept separate from utils/path_config so this stage can evolve
+without touching the daily collector's config."""
+from pathlib import Path
+
+backend_dir = Path(__file__).resolve().parents[2]
+data_dir = backend_dir / "data"
+
+# free market data we download (prices, earnings dates, FRED macro, options snapshots).
+market_dir = data_dir / "market"
+prices_path = market_dir / "prices_daily.csv"
+earnings_path = market_dir / "earnings_dates.csv"
+fred_path = market_dir / "fred_macro.csv"
+options_dir = market_dir / "options"
+
+# existing reddit master table written by the daily runner (read-only here).
+reddit_daily_path = data_dir / "processed" / "reddit" / "by_day" / "reddit_daily_all.csv"
+reddit_snapshots_dir = data_dir / "processed" / "reddit" / "asof"
+
+# pipeline outputs.
+pipeline_dir = data_dir / "pipeline"
+features_path = pipeline_dir / "features.csv.gz"
+feature_catalog_path = pipeline_dir / "feature_catalog.csv"
+input_status_path = pipeline_dir / "input_status.csv"
+input_status_history_path = pipeline_dir / "input_status_history.csv"
+backtest_dir = pipeline_dir / "backtest"
+signals_dir = pipeline_dir / "signals"
+
+
+def ensure_dirs() -> None:
+    for d in (market_dir, options_dir, pipeline_dir, backtest_dir, signals_dir, reddit_snapshots_dir):
+        d.mkdir(parents=True, exist_ok=True)
