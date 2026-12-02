@@ -26,9 +26,9 @@ from src.utils.ticker_collisions import COMMON_WORD_NAMES, COMMON_WORD_SYMBOLS
 
 # symbols whose uppercase form is a common acronym/abbreviation in finance or internet talk.
 ACRONYMS = frozenset({
-    "AI", "AGI", "API", "ATH", "ATL", "ATM", "ARR", "BTC", "CAGR", "CAPE", "CD", "CEO", "CFO", "COO", "CPI", "CTO",
+    "AI", "AGI", "API", "ATH", "ATL", "ATM", "ARR", "BTC", "CAGR", "CAPE", "CD", "CEO", "CFO", "COO", "CPI", "CRSP", "CTO",
     "DC", "DCA", "DCF", "DD", "DTE", "EBIT", "EM", "EMA", "EOD", "EOY", "EPS", "ETF", "ETH", "EU", "EUR", "EV",
-    "FCF", "FED", "FOMC", "FOMO", "FTC", "FX", "GAAP", "GBP", "GDP", "GLP", "HODL", "HR", "HYSA", "IMHO", "IMO",
+    "FCF", "FED", "FOMC", "FOMO", "FTC", "FX", "GAAP", "GPS", "GBP", "GDP", "GLP", "HODL", "HR", "HYSA", "IMHO", "IMO",
     "IP", "IPO", "IRA", "IRS", "ITM", "IV", "JP", "JPY", "LMAO", "LOL", "MACD", "MOASS", "MSCI", "NAV", "NFA",
     "NYC", "NYSE", "OP", "OTC", "OTM", "PC", "PE", "PEG", "PM", "PPI", "PR", "PT", "QE", "QOQ", "REIT", "ROE",
     "ROI", "ROIC", "RSI", "SBC", "SEC", "SMA", "SP", "SPAC", "TA", "TACO", "TFSA", "TL", "TLDR", "TTM", "TV",
@@ -99,8 +99,8 @@ class TickerResolver:
             n = _norm(name)
             if not n or n in COMMON_WORD_NAMES:
                 continue
-            if len(n) <= 3 and " " not in n:   # "c", "ma", "gs" ... are not names
-                continue
+            if n.replace(" ", "") == str(sym).lower().replace(".", "").replace("-", ""):
+                continue                       # the symbol itself ("c", "ma", "gs") is not a name
             self.names_by_symbol.setdefault(str(sym).upper(), []).append(n)
 
     def tier(self, sym: str) -> str:
@@ -135,6 +135,9 @@ class TickerResolver:
         if upper:
             return "symbol"
         if named:
+            return "name"
+        # brand-style mention of a 4+ letter symbol that isn't a common word: "Meta", "Uber", "Nvda".
+        if len(sym) >= 4 and sym.isalpha() and re.search(r"(?<![A-Za-z0-9])%s(?![A-Za-z0-9])" % sym.capitalize(), text):
             return "name"
         return "reject:no_evidence"   # e.g. only matched through a common-word company name
 

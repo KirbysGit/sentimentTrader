@@ -43,3 +43,8 @@ def test_name_only_needs_a_distinctive_name():
     # "target" alone can't make TGT, but the longer distinctive name for another company still works.
     assert not R.accept("TGT", "my target is 5000")
     assert R.accept("TH", "Target Hospitality signed a new contract")
+
+
+def test_title_case_brand_counts_for_plain_symbols_only():
+    assert R.reason("META", "I think Meta has further to drop") == "name"
+    assert not R.accept("COST", "Cost of living is up")          # word-tier symbols don't get this
