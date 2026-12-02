@@ -160,3 +160,14 @@ def test_fetch_paginates_and_retries(monkeypatch):
 def test_no_keys_is_a_clean_skip(monkeypatch, tmp_path):
     monkeypatch.setattr(N, "alpaca_keys", lambda: None)
     assert N.fetch_news(verbose=False) == 0
+
+
+def test_after_close_headline_on_latest_day_is_kept(planted):
+    ctx, raw = planted
+    last = ctx.dates[-1]
+    ts = pd.Timestamp(last.strftime("%Y-%m-%d") + " 17:00", tz="America/New_York").tz_convert("UTC")
+    extra = pd.DataFrame([{"id": "late", "created_at": ts, "headline": "T01 beats estimates", "summary": "",
+                           "symbols": "T01", "source": "benzinga", "author": ""}])
+    ex = N.attach_reactions(N.explode_symbols(pd.concat([raw, extra]), ctx.tickers), ctx.close, ctx.extras["benchmark_close"])
+    row = ex[ex["id"] == "late"].iloc[0]
+    assert row["decision_day"] == last and pd.isna(row["event_day"]) and pd.isna(row["reaction"])

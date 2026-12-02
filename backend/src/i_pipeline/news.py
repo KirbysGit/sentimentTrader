@@ -216,7 +216,9 @@ def attach_reactions(ex: pd.DataFrame, close: pd.DataFrame, bench_close: pd.Seri
     cal = pd.DatetimeIndex(close.index)
     days = assign_days(ex["created_at"], cal)
     ex = ex.assign(event_day=days["event_day"].values, decision_day=days["decision_day"].values)
-    ex = ex.dropna(subset=["event_day", "decision_day"])
+    # keep headlines whose reaction day isn't in the price calendar yet (4-6 PM on the latest day): they
+    # count toward today's features now; their realized reaction stays missing until that close exists.
+    ex = ex.dropna(subset=["decision_day"])
     ret = close.pct_change(fill_method=None)
     bret = bench_close.pct_change(fill_method=None)
     exc = ret.sub(bret, axis=0)

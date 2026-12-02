@@ -133,3 +133,24 @@ def test_never_reaches_back_more_than_max_days(collector):
     c.last_seen_created_utc = {"etfs": now - 90 * 86400}
     assert c.since_for("etfs") == pytest.approx(now - rc.MAX_BACKFILL_DAYS * 86400, abs=5)
     assert c.since_for("never_seen") == pytest.approx(now - 86400, abs=5)   # first run: normal 1-day lookback
+
+
+def test_upgrade_keeps_existing_rows_for_days_before_the_post_master(processor_mod, tmp_path):
+    rp = processor_mod
+    # existing install: daily table has Jan 4 with AMD (found only in comments) and NVDA.
+    pd.DataFrame([
+        {"date": "2026-01-04", "ticker": "AMD", "mention_count": 5, "total_engagement": 50, "avg_sentiment": 0,
+         "boost_score_sum": 5, "subreddit_diversity": 1, "weighted_sentiment": 0},
+        {"date": "2026-01-04", "ticker": "NVDA", "mention_count": 7, "total_engagement": 70, "avg_sentiment": 0,
+         "boost_score_sum": 7, "subreddit_diversity": 1, "weighted_sentiment": 0},
+    ]).to_csv(tmp_path / "reddit_daily_all.csv", index=False)
+    # first run after upgrade: refresh of Jan 4 (no comments -> only NVDA, one post) + new Jan 5 posts,
+    # plus an archive-style row for a ticker the old table didn't have on Jan 4.
+    daily = rp.update_daily_masters(_pt([("2026-01-04", "a", "NVDA", "", "stocks", 10, 3, 0.5),
+                                         ("2026-01-04", "z", "PLTR", "", "stocks", 10, 3, 0.5),
+                                         ("2026-01-05", "b", "NVDA", "", "stocks", 10, 3, 0.5)]), tmp_path)
+    d = daily.set_index(["date", "ticker"])
+    assert d.loc[("2026-01-04", "AMD"), "mention_count"] == 5     # not wiped
+    assert d.loc[("2026-01-04", "NVDA"), "mention_count"] == 7    # not replaced by the partial refresh
+    assert d.loc[("2026-01-04", "PLTR"), "mention_count"] == 1    # new pair added
+    assert d.loc[("2026-01-05", "NVDA"), "mention_count"] == 1

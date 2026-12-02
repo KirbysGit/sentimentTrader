@@ -497,11 +497,15 @@ def update_daily_masters(post_ticker_df: pd.DataFrame, out_dir: Path) -> pd.Data
 
     - A post seen again (engagement refresh, or a re-run) replaces its old snapshot, keeping the highest
       engagement. Tickers found earlier in its comments are kept (refreshes don't re-read comments).
-    - Days covered by the post-level master are recomputed from scratch, so a partial run or a backfill
-      adds to a day instead of overwriting it. Days older than the master keep their old rows.
+    - The post-level master only holds every post from the day it was created on (`complete_from`, saved
+      next to it). Days from then on are recomputed from scratch, so a partial run adds to a day instead
+      of overwriting it. Older days keep their existing rows untouched; new (date, ticker) pairs, e.g.
+      from an archive backfill of an empty day, are only added.
     """
+    import json
     out_dir = Path(out_dir)
     post_path = out_dir / "post_tickers_all.csv"
+    meta_path = out_dir / "post_tickers_all.meta.json"
     daily_path = out_dir / "reddit_daily_all.csv"
     new = post_ticker_df.copy()
     new["post_id"] = new["post_id"].astype(str)
@@ -511,6 +515,17 @@ def update_daily_masters(post_ticker_df: pd.DataFrame, out_dir: Path) -> pd.Data
         allp = pd.concat([old, new], ignore_index=True)
     else:
         allp = new
+    complete_from = None
+    if meta_path.exists():
+        try:
+            complete_from = json.loads(meta_path.read_text(encoding="utf-8")).get("complete_from")
+        except Exception:
+            complete_from = None
+    if complete_from is None:
+        # first run with the post-level master: only the newest day in this batch is fully covered by it
+        # (older days in the batch come from the engagement refresh, which skips comment-only tickers).
+        complete_from = str(new["created_date"].max())
+        meta_path.write_text(json.dumps({"complete_from": complete_from}), encoding="utf-8")
     allp["engagement"] = pd.to_numeric(allp["engagement"], errors="coerce").fillna(0)
     # newest snapshot wins for sentiment/boost; engagement = the max ever seen for that post.
     allp["engagement"] = allp.groupby("post_id")["engagement"].transform("max")
@@ -518,20 +533,26 @@ def update_daily_masters(post_ticker_df: pd.DataFrame, out_dir: Path) -> pd.Data
     allp.to_csv(post_path, index=False)
 
     touched = set(new["created_date"])
-    first_covered = allp["created_date"].min()
-    rebuild_dates = {d for d in touched if d >= first_covered}
+    rebuild_dates = {d for d in touched if d >= complete_from}
+    add_only_dates = touched - rebuild_dates
     fresh = aggregate_daily(allp[allp["created_date"].isin(rebuild_dates)])
+    extra = aggregate_daily(allp[allp["created_date"].isin(add_only_dates)]) if add_only_dates else None
 
     if daily_path.exists():
         old_daily = pd.read_csv(daily_path)
         old_daily["date"] = old_daily["date"].astype(str)
+        old_daily["ticker"] = old_daily["ticker"].astype(str)
         keep_old = old_daily[~old_daily["date"].isin(rebuild_dates)]
-        combined = pd.concat([keep_old, fresh], ignore_index=True)
+        parts = [keep_old, fresh]
+        if extra is not None and not extra.empty:
+            have = set(zip(keep_old["date"], keep_old["ticker"]))
+            parts.append(extra[[(d, t) not in have for d, t in zip(extra["date"], extra["ticker"])]])
+        combined = pd.concat(parts, ignore_index=True)
     else:
-        combined = fresh
+        combined = pd.concat([fresh] + ([extra] if extra is not None else []), ignore_index=True)
     combined["date"] = combined["date"].astype(str)
     combined["ticker"] = combined["ticker"].astype(str)
-    combined = (combined.drop_duplicates(subset=["date", "ticker"], keep="last")
+    combined = (combined.drop_duplicates(subset=["date", "ticker"], keep="first")
                 .sort_values(["date", "ticker"]).reset_index(drop=True))
     combined.to_csv(daily_path, index=False)
     return combined
