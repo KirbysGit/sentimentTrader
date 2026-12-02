@@ -205,8 +205,18 @@ def snapshot_reddit(days_back: int = 3) -> None:
     d.assign(snapshot_utc=stamp).to_csv(paths.reddit_snapshots_dir / f"reddit_asof_{stamp}.csv", index=False)
 
 
+def fetch_alpaca_news():
+    """Alpaca/Benzinga headlines for the stocks we track (needs the free paper keys in .env)."""
+    from .news import fetch_news, has_news
+    # the daily job only tops up recent weeks; the multi-year history is a one-off:
+    #   python scripts/pipeline/run_input_pipeline.py news-backfill --start 2020-01-01
+    start = None if has_news() else (datetime.now(timezone.utc) - timedelta(days=45)).strftime("%Y-%m-%d")
+    return fetch_news(start=start or "2020-01-01", symbols=None, only_recent=has_news())
+
+
 def fetch_all(options: bool = True) -> None:
-    steps = [("S&P 500 membership", fetch_membership), ("prices", fetch_prices), ("macro", fetch_macro), ("earnings", fetch_earnings), ("reddit snapshot", snapshot_reddit)]
+    steps = [("S&P 500 membership", fetch_membership), ("prices", fetch_prices), ("macro", fetch_macro), ("earnings", fetch_earnings), ("news", fetch_alpaca_news),
+             ("reddit snapshot", snapshot_reddit)]
     if options:
         steps.append(("options snapshot", snapshot_options))
     for name, fn in steps:

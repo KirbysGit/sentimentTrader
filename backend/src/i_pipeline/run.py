@@ -27,6 +27,7 @@ def _strategies(feats: pd.DataFrame, res: EvalResult) -> Dict[str, pd.DataFrame]
         "combined: price inputs only": ["price"],
         "combined: price + reddit": ["price", "reddit"],
         "combined: price + macro + earnings": ["price", "macro", "earnings"],
+        "combined: price + news": ["price", "news"],
     }
     recs = {}
     for name, srcs in combos.items():
@@ -80,7 +81,7 @@ def research(rebuild: bool = True, first_test: str = "2020-01-01") -> str:
         rec.assign(strategy=name).to_csv(paths.backtest_dir / f"recipe_{name.split(': ')[1].replace(' ', '_').replace('+', 'plus')}.csv", index=False)
 
     print("4/4 writing report")
-    report = _report(feats, res, tables, recs)
+    report = _report(feats, res, tables, recs, _universe_note(feats))
     out = paths.backtest_dir / f"report_{datetime.now():%Y%m%d}.md"
     out.write_text(report, encoding="utf-8")
     print(f"  wrote {out}")
@@ -99,15 +100,33 @@ def _fmt(df: pd.DataFrame, cols: List[str]) -> str:
     return head + "\n".join("| " + " | ".join(str(x) for x in r) + " |" for r in d.itertuples(index=False))
 
 
-def _report(feats, res: EvalResult, tables, recs) -> str:
+def _universe_note(feats) -> List[str]:
+    from .build import load_prices, universe_mode
+    mode = universe_mode()
+    if mode != "sp500":
+        return ["Universe: legacy fixed list (picked in 2026, so it carries hindsight bias: NVDA, PLTR, MSTR ... are in it",
+                "because they became big). Use annual_vs_universe_% as the main yardstick.", ""]
+    from .membership import coverage_report
+    px = load_prices()
+    dates = pd.DatetimeIndex(sorted(px["date"].unique()))
+    cov = coverage_report(dates, set(px["ticker"]))
+    miss = ", ".join(s for s, _ in cov["top_missing"][:12])
+    return [f"Universe: point-in-time S&P 500 (a stock is ranked only on dates it was a member; "
+            f"~{feats.groupby('date')['ticker'].nunique().median():.0f} names on a typical day).",
+            f"Coverage: {cov['coverage_pct']:.1f}% of member-days since 2020 have Yahoo prices. The {cov['n_missing_symbols']} missing "
+            f"symbols are mostly acquired or delisted companies ({miss} ...). That leftover bias is small but leans optimistic "
+            "for failures (e.g. SIVB) and pessimistic for takeovers.", ""]
+
+
+def _report(feats, res: EvalResult, tables, recs, universe_lines=None) -> str:
     st = res.status_now
     lines = [f"# Input pipeline report ({datetime.now():%Y-%m-%d})", "",
              f"Feature store: {len(feats):,} rows, {feats['ticker'].nunique()} tickers, "
              f"{feats['date'].min().date()} to {feats['date'].max().date()}.",
              "Label: 5-day return from next open, minus SPY over the same window. Weekly rebalance, top 10, 5 bps/side costs.",
-             "annual_vs_universe_% compares against buying the whole universe equally on invested weeks. Use it as the",
-             "main yardstick: the universe was picked with today's hindsight (NVDA, PLTR, MSTR ... are in it because they",
-             "became big), so anything that tilts toward past winners looks better than it would have in real time.", "",
+             "annual_vs_universe_% compares against buying the whole universe equally on invested weeks.", ""]
+    lines += list(universe_lines or [])
+    lines += [
              "## Input status (as of the latest month)", "",
              _fmt(st, ["feature", "kind", "status", "sign", "oos_ic_12m", "oos_t_12m", "oos_ic_all", "oos_t_all", "coverage"]), ""]
     for label, t in tables.items():

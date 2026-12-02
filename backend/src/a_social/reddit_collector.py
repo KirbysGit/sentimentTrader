@@ -21,6 +21,18 @@ from src.utils.path_config import (env_path, last_seen_created_utc_path, raw_red
 # get our .env vars.
 load_dotenv(env_path)
 
+# --- backfill settings ---
+# reddit's listings only go back ~1000 posts, and there is no free way to ask the official API for
+# "posts between date X and Y" (pushshift-style search was shut off in 2023). so:
+#   * every run now reads back to the last post it saw (the cursor), up to MAX_BACKFILL_DAYS, instead of
+#     stopping after `lookback` (1) day. a missed run is picked up by the next one.
+#   * if a subreddit had more posts during the gap than the listing can return, the hole is logged to
+#     data/reddit_gaps.csv and we pull that window's *top* posts as a partial fill (the most-engaged
+#     posts are the ones that matter most for attention/sentiment anyway).
+#   * older holes can be filled from a free third-party archive, see scripts/quality/backfill_reddit_archive.py.
+MAX_BACKFILL_DAYS = 30
+LISTING_MAX = 1000
+
 class RedditCollector:
 
     # --- self-initialize.
@@ -46,7 +58,10 @@ class RedditCollector:
 
         # -- 4. cursor for incremental "newer-than-last-run" fetching.
         self.last_seen_created_utc = self.load_cursor(last_seen_created_utc_path)
-        self.cutoff_utc = (datetime.now(timezone.utc) - timedelta(days=int(self.lookback))).timestamp()
+        now = datetime.now(timezone.utc)
+        self.cutoff_utc = (now - timedelta(days=int(self.lookback))).timestamp()          # first-run window
+        self.backfill_floor_utc = (now - timedelta(days=MAX_BACKFILL_DAYS)).timestamp()   # never older than this
+        self.gaps = []
 
         # -- 6. build data directory based on day.
         self.data_dir = self.build_day_dir(raw_reddit_dir, self.run_date)
@@ -142,79 +157,118 @@ class RedditCollector:
     
     # --- main data fetching and processing ---
 
+    def since_for(self, name: str) -> float:
+        """Oldest creation time we still need for this subreddit: the cursor (last post we saw), or the
+        normal lookback on a first run, but never older than MAX_BACKFILL_DAYS."""
+        cursor = float(self.last_seen_created_utc.get(name, 0.0) or 0.0)
+        since = cursor if cursor > 0 else self.cutoff_utc
+        return max(since, self.backfill_floor_utc)
+
+    def post_to_row(self, post, name: str, collected_via: str = "new"):
+        created_utc = float(getattr(post, "created_utc", 0.0) or 0.0)
+        body = post.selftext if post.selftext else ""
+        # NOTE: we keep media/link posts; title-only still carries tickers/sentiment.
+        if self.is_unrenderable_text(body):
+            return None
+        flair = (post.link_flair_text or "").strip().lower()
+        return {
+            "created_at": datetime.fromtimestamp(created_utc, tz=timezone.utc).isoformat(),
+            "id": post.id,
+            "subreddit": name,
+            "flair": flair,
+            "score": post.score,
+            "upvote_ratio": post.upvote_ratio,
+            "num_comments": post.num_comments,
+            "title": post.title,
+            "text": post.selftext,
+            "comments_text": self.get_comments_text(post),
+            "link": f"https://www.reddit.com{post.permalink}",
+            "collected_via": collected_via,
+        }
+
     def fetch_subreddit_posts(self, name: str, sort: str):
         try:
-            # -- 1. get subreddit name.
+            # -- 1. get subreddit + how far back we need to go.
             subreddit = self.reddit.subreddit(name)
+            since_utc = self.since_for(name)
+            max_created_utc = float(self.last_seen_created_utc.get(name, 0.0) or 0.0)
 
-            # -- 2. grab new posts.
-            posts = subreddit.new(limit=self.num_posts)
-
-            # -- 3. initialize our clean list.
-            clean = []
-
-            # -- 4. get the last seen post time for the subreddit.
-            since_utc = float(self.last_seen_created_utc.get(name, 0.0) or 0.0)
-            max_created_utc = since_utc
-
-            # -- 5. iterate through posts.
-            for post in posts:
-                # -- 5.1. get the post creation time.
+            # -- 2. walk the "new" listing until we reach posts we've already seen.
+            #    (reddit caps listings at ~1000 posts, so a long gap on a busy sub can't be fully covered.)
+            clean, seen_ids = [], set()
+            oldest_utc, reached_since = None, False
+            for post in subreddit.new(limit=max(int(self.num_posts), LISTING_MAX)):
                 created_utc = float(getattr(post, "created_utc", 0.0) or 0.0)
-
-                # -- 5.2. if post was posted before our last seen post time, break.
-                if created_utc and created_utc < self.cutoff_utc:
-                    break
                 if created_utc and created_utc <= since_utc:
+                    reached_since = True
                     break
-
-                # -- 5.3. get the post body.
-                #    NOTE: we keep media/link posts; title-only still carries tickers/sentiment.
-                body = post.selftext if post.selftext else ""
-
-                # -- 5.4. if unsupported text format, skip.
-                if self.is_unrenderable_text(body):
+                oldest_utc = created_utc if oldest_utc is None else min(oldest_utc, created_utc)
+                row = self.post_to_row(post, name, "new")
+                if row is None:
                     continue
-                
-                # -- 5.5. grab post flair.
-                flair = (post.link_flair_text or "").strip().lower()
-
-                # -- 5.6. get the comments text.
-                comments_text = self.get_comments_text(post)
-
-                # -- 5.7. set up dict per post data.
-                clean.append({
-                    "created_at": datetime.fromtimestamp(created_utc, tz=timezone.utc).isoformat(),
-                    "id": post.id,
-                    "subreddit": name,
-                    "flair": flair,
-                    "score": post.score,
-                    "upvote_ratio": post.upvote_ratio,
-                    "num_comments": post.num_comments,
-                    "title": post.title,
-                    "text": post.selftext,
-                    "comments_text": comments_text,
-                    "link": f"https://www.reddit.com{post.permalink}",
-                })
-
-                # -- 5.8. update the max created utc.
-                if created_utc and created_utc > max_created_utc:
+                clean.append(row)
+                seen_ids.add(post.id)
+                if created_utc > max_created_utc:
                     max_created_utc = created_utc
 
-            # -- 5.9. update the cursor for next run.
-            if max_created_utc > since_utc:
+            # -- 3. gap: the listing ran out before reaching the cursor -> partial fill from "top".
+            if not reached_since and oldest_utc is not None and oldest_utc - since_utc > 3600:
+                filled = self.fill_gap_from_top(subreddit, name, since_utc, oldest_utc, seen_ids)
+                clean.extend(filled)
+                self.gaps.append({
+                    "subreddit": name,
+                    "gap_start_utc": datetime.fromtimestamp(since_utc, tz=timezone.utc).isoformat(),
+                    "gap_end_utc": datetime.fromtimestamp(oldest_utc, tz=timezone.utc).isoformat(),
+                    "filled_from_top": len(filled),
+                    "run_id": self.run_id,
+                })
+
+            # -- 4. update the cursor for next run.
+            if max_created_utc > float(self.last_seen_created_utc.get(name, 0.0) or 0.0):
                 self.last_seen_created_utc[name] = max_created_utc
 
             return pd.DataFrame(clean) if clean else None
-        
+
         except Exception as e:
             print(f"issue w/ r/{name}: {e}")
             return None
 
+    def fill_gap_from_top(self, subreddit, name: str, start_utc: float, end_utc: float, seen_ids: set) -> list:
+        """Best free option for a hole older than the 'new' listing reaches: the top posts of the
+        past week/month, kept if they were created inside the hole."""
+        age_days = (datetime.now(timezone.utc).timestamp() - start_utc) / 86400
+        time_filter = "week" if age_days <= 7 else "month"
+        out = []
+        try:
+            for post in subreddit.top(time_filter=time_filter, limit=LISTING_MAX):
+                created_utc = float(getattr(post, "created_utc", 0.0) or 0.0)
+                if not (start_utc < created_utc < end_utc) or post.id in seen_ids:
+                    continue
+                row = self.post_to_row(post, name, f"top_{time_filter}")
+                if row is not None:
+                    out.append(row)
+                    seen_ids.add(post.id)
+        except Exception as e:
+            print(f"gap fill w/ r/{name} failed: {e}")
+        return out
+
+    def save_gaps(self) -> None:
+        """Append any holes we couldn't fully cover to data/reddit_gaps.csv (so audits can see them)."""
+        if not self.gaps:
+            return
+        try:
+            from src.utils.path_config import data_dir
+            path = data_dir / "reddit_gaps.csv"
+            df = pd.DataFrame(self.gaps)
+            df.to_csv(path, mode="a", header=not path.exists(), index=False)
+            print(f"{Fore.YELLOW}logged {len(df)} collection gap(s) to {path.name}{Style.RESET_ALL}")
+        except Exception:
+            pass
+
     def fetch_data(self):
 
         print(f"{Fore.CYAN}=== stage 1 : reddit data collection ==={Style.RESET_ALL}")
-        print(f"lookback = {self.lookback} days")
+        print(f"reading back to the last post seen (up to {MAX_BACKFILL_DAYS} days if runs were missed)")
         print(f"attempting to fetch {self.num_posts} posts per sort\n")
 
         step = 0
@@ -254,8 +308,9 @@ class RedditCollector:
             .sort_values("created_at", ascending=False)
         )
 
-        # -- 4. persist cursor (so next run is "newer chronological posts only").
+        # -- 4. persist cursor (so next run is "newer chronological posts only") + any gaps we hit.
         self.save_cursor(last_seen_created_utc_path, self.last_seen_created_utc)
+        self.save_gaps()
         
         # -- 5. set up run name and output path.
         filename = f"reddit_posts_{self.run_id}.csv"
