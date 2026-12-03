@@ -7,6 +7,8 @@ Evening steps by hand (the 6 PM orchestrator runs them automatically after colle
   python scripts/pipeline/run_evening.py --dry-run        # paper step only logs what it would do
   python scripts/pipeline/run_evening.py --replay 120     # (re)build 120 days of ledger record from walk-forward signs
   python scripts/pipeline/run_evening.py --report-only    # rewrite tonight's report from files on disk
+  python scripts/pipeline/run_evening.py --discovery-only # just the discovery watchlist + its sleeve
+  python scripts/pipeline/run_evening.py --segments-now   # recompute segment weights now (normally monthly)
 
 Report: data/reports/latest.md
 """
@@ -28,9 +30,17 @@ def main():
     ap.add_argument("--no-fetch", action="store_true")
     ap.add_argument("--no-paper", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--replay", type=int, default=None, help="ledger: rebuild this many past days of record")
+    ap.add_argument("--replay", type=int, default=None, help="ledger + discovery: rebuild this many past days of record")
+    ap.add_argument("--discovery-only", action="store_true")
+    ap.add_argument("--segments-now", action="store_true")
     a = ap.parse_args()
-    if a.snapshots_only:
+    if a.segments_now:
+        from src.j_ledger.segments import refresh
+        print(refresh(force=True))
+    elif a.discovery_only:
+        run_evening(snapshots=False, model=False, ledger=False, paper=False, report=False, discovery=True,
+                    confidence=True, replay_days=a.replay)
+    elif a.snapshots_only:
         run_evening(model=False, ledger=False, paper=False, report=False)
     elif a.report_only:
         run_evening(snapshots=False, model=False, ledger=False, paper=False)

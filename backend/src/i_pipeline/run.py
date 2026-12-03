@@ -149,6 +149,22 @@ def _ledger_multipliers() -> Dict[str, float]:
         return {}
 
 
+def _segment_multipliers(chosen, today: pd.DataFrame, feats: pd.DataFrame, last) -> Dict[str, pd.Series]:
+    """feature -> per-ticker segment multiplier for tonight (empty if no segment weights on disk)."""
+    if not chosen:
+        return {}
+    try:
+        from src.j_ledger import segments as S
+        w = S.load_weights()
+        if w.empty:
+            return {}
+        labels = S.tonight_labels(feats[feats["date"] >= last - pd.Timedelta(days=10)])
+        return {c["feature"]: S.ticker_multipliers(c["feature"], today, w, labels, last) for c in chosen}
+    except Exception as ex:  # segment weights must never stop the model from running
+        print(f"  segment weights unavailable ({ex}); using global weights")
+        return {}
+
+
 def daily(fetch: bool = True, top_n: int = 10, options: bool = True, return_feats: bool = False):
     """Evening job: refresh free data, rebuild, re-check inputs monthly, score the latest day.
     options=False skips the snapshots in fetch_all (the evening job takes them separately, first)."""
@@ -189,11 +205,16 @@ def daily(fetch: bool = True, top_n: int = 10, options: bool = True, return_feat
     today = feats[feats["date"] == last].set_index("ticker")
     score = pd.Series(0.0, index=today.index)
     contrib = {}
+    seg = _segment_multipliers(chosen, today, feats, last)
     for c in chosen:
         zz = z[c["feature"]].loc[last].reindex(today.index).fillna(0.0)
-        contrib[c["feature"]] = c["w"] / tot * c["sign"] * zz
+        # segment weights: tilt a passing input up or down by the stock's size / sector and tonight's regime.
+        m = seg.get(c["feature"], pd.Series(1.0, index=today.index))
+        contrib[c["feature"]] = c["w"] / tot * c["sign"] * zz * m
         score += contrib[c["feature"]]
     out = pd.DataFrame({"date": last.date().isoformat(), "score": score})
+    if seg:
+        out["segment_mult"] = pd.DataFrame(seg).mean(axis=1).reindex(out.index).round(3)
     if contrib:
         cdf = pd.DataFrame(contrib)
         out["top_driver"] = cdf.abs().idxmax(axis=1)

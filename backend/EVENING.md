@@ -1,5 +1,7 @@
 # Evening steps (after the 6 PM collection)
 
+The whole system in plain language, with a flow diagram and known weak spots: `docs/ARCHITECTURE.md`.
+
 `src/orchestrator.py` collects Reddit and prices (stages 1 to 4), then always runs `src/evening.py`, even if
 collection stopped early. Every evening step is wrapped on its own, so one failing never stops the next and
 none of them can break collection. Turn them all off with `RTSA_EVENING=0` in `.env`.
@@ -8,14 +10,19 @@ none of them can break collection. Turn them all off with `RTSA_EVENING=0` in `.
 |---|---|---|---|
 | 1 | snapshots | option chains per stock (nearest expiry + ~30-day IV, put/call volume and OI, 90/110 skew) and the earnings calendar for the next 2 weeks as known tonight. No free history exists for either, so these run first. | `data/market/options/options_YYYYMMDD.csv`, `data/market/earnings_calendar/earnings_cal_YYYYMMDD.csv` |
 | 2 | model | free data refresh, feature store, monthly input re-check, tonight's ranked list (see INPUT_PIPELINE.md) | `data/pipeline/signals/signals_YYYYMMDD.csv` |
-| 3 | ledger | every signal's picks recorded with an ID and version, picks from 6+ trading days ago scored vs SPY, weights updated | `data/ledger/` |
-| 4 | paper | Alpaca PAPER account: model picks, or the SPY-hold baseline when nothing passes | `data/trading/` |
-| 5 | report | what each signal predicted, what happened, what changed | `data/reports/latest.md` |
+| 3 | segments | monthly: each input's strength by size / sector / market regime, shrunk when data is thin, used only past the multiple-testing bar | `data/pipeline/segment_weights.csv` |
+| 4 | ledger | every signal's picks recorded with an ID and version, picks from 6+ trading days ago scored vs SPY, weights updated, evidence tier vs the rising bar | `data/ledger/` |
+| 5 | discovery | names outside the S&P 500 whose Reddit/news attention accelerates from a quiet base, liquidity-filtered, in a simulated sleeve | `data/discovery/` |
+| 6 | confidence | confidence + 80% range for every signal and pick, confidence log (why + outcome), calibration | `data/ledger/confidence_*.csv`, `pick_confidence.csv` |
+| 7 | paper | Alpaca PAPER account: model picks, or the SPY-hold baseline when nothing passes | `data/trading/` |
+| 8 | report | what each signal predicted, what happened, what changed, confidence, discovery, segment tilts | `data/reports/latest.md` |
 
 By hand, from `backend/`:
 
 ```
-python scripts/pipeline/run_evening.py                  # all five steps
+python scripts/pipeline/run_evening.py                  # all eight steps
+python scripts/pipeline/run_evening.py --discovery-only # discovery watchlist + its sleeve (+ confidence)
+python scripts/pipeline/run_evening.py --segments-now   # recompute segment weights now (normally monthly)
 python scripts/pipeline/run_evening.py --snapshots-only # re-run the snapshots (resumable: fills only missing names)
 python scripts/pipeline/run_evening.py --no-fetch --dry-run
 python scripts/pipeline/run_evening.py --report-only
@@ -64,3 +71,10 @@ python scripts/pipeline/run_paper_trade.py --resume     # kill switch off
 * Safety: kill switch file `data/trading/KILL_SWITCH`; a 5% one-day loss on the book closes everything and trips
   it; signals older than 4 days are not traded. Assumes the paper account is used only by this bot.
 * `data/trading/paper_equity.csv` tracks the book next to SPY since the first run.
+
+## Segment weights, discovery, confidence
+
+Details and weak spots for each are in `docs/ARCHITECTURE.md` (stages 5 and 8, and "Discovery watchlist").
+Thresholds live at the top of `src/j_ledger/segments.py`, `src/k_discovery/discovery.py` and
+`src/j_ledger/confidence.py`. The multiple-testing bar is `pass_bar` in `src/i_pipeline/evaluate.py`
+(`RTSA_PASS_BAR=fixed` for the old flat t >= 2).

@@ -2,9 +2,14 @@
 
     1. snapshots   options chains + earnings calendar (no free history: a missed evening is lost for good)
     2. model       free data refresh, feature store, monthly input re-check, tonight's ranked signals
-    3. ledger      every signal's picks recorded, old picks scored vs SPY, weights updated
-    4. paper       Alpaca PAPER account: model picks, or the SPY-hold baseline when nothing passes
-    5. report      data/reports/evening_YYYYMMDD.md: predicted / happened / changed
+    3. segments    monthly: each input's weight by size / sector / market regime, shrunk when data is thin
+    4. ledger      every signal's picks recorded, old picks scored vs SPY, weights updated
+    5. discovery   lesser-known names with accelerating Reddit/news attention, in their own simulated sleeve
+    6. confidence  confidence + range for every signal and pick, confidence log, multiple-testing bar
+    7. paper       Alpaca PAPER account: model picks, or the SPY-hold baseline when nothing passes
+    8. report      data/reports/evening_YYYYMMDD.md: predicted / happened / changed
+
+The full picture, in plain language: docs/ARCHITECTURE.md (repo root).
 
 Each step is wrapped on its own: one failing never stops the next, and none of them can break the data
 collection that ran before. Run by hand from backend/:  python scripts/pipeline/run_evening.py
@@ -50,10 +55,15 @@ def _step(results: Dict[str, str], name: str, fn):
 
 def run_evening(run_id: Optional[str] = None, snapshots: bool = True, model: bool = True, ledger: bool = True,
                 paper: bool = True, report: bool = True, fetch: bool = True, replay_days: Optional[int] = None,
-                dry_run: bool = False) -> Dict[str, str]:
+                dry_run: bool = False, segments: Optional[bool] = None, discovery: Optional[bool] = None,
+                confidence: Optional[bool] = None) -> Dict[str, str]:
     run_id = run_id or datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     results: Dict[str, str] = {}
     state = {}
+    # the new steps follow the step they extend unless set explicitly.
+    segments = model if segments is None else segments
+    discovery = ledger if discovery is None else discovery
+    confidence = ledger if confidence is None else confidence
 
     if snapshots:
         def _snap():
@@ -70,6 +80,12 @@ def run_evening(run_id: Optional[str] = None, snapshots: bool = True, model: boo
             return f"{n} picks" if n else "no input passes -> hold SPY"
         _step(results, "model", _model)
 
+    if segments:
+        def _segments():
+            from src.j_ledger.segments import refresh
+            return refresh(feats=state.get("feats"))
+        _step(results, "segments", _segments)
+
     if ledger:
         def _ledger():
             from src.j_ledger import ledger as L
@@ -79,6 +95,22 @@ def run_evening(run_id: Optional[str] = None, snapshots: bool = True, model: boo
             r = L.update(feats=state.get("feats"), replay_days=rd)
             return f"{r['recorded']} picks recorded, {r['resolved']} resolved, {r['status_counts']}"
         _step(results, "ledger", _ledger)
+
+    if discovery:
+        def _discovery():
+            from src.k_discovery.discovery import update
+            r = update(replay_days=replay_days)
+            sl = r["sleeve"]
+            rec = (f"sleeve {sl['n_picks']} resolved, {sl['mean_excess_5d_%']:+.2f}%/5d vs SPY" if sl.get("n_picks") else "sleeve has no results yet")
+            return f"{r['candidates']} accelerating, picks: {', '.join(r['picks']) or 'none'}; {rec}"
+        _step(results, "discovery", _discovery)
+
+    if confidence:
+        def _confidence():
+            from src.j_ledger.confidence import update
+            r = update()
+            return f"{r['scored']} signals {r['bands']}, bar t {r['bar_t']}, {r['logged']} changes logged"
+        _step(results, "confidence", _confidence)
 
     if paper:
         def _paper():

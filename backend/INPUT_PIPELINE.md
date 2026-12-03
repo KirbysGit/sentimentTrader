@@ -40,8 +40,10 @@ snapshots, the signal ledger, paper trading and the evening report: see [EVENING
 * **Per-input scoring** (`evaluate.py`): daily cross-sectional rank IC (does a higher value line up with
   a better 5-day excess return across the universe?). The sign is learned on the past only; the input
   is judged on months it never saw. t-stats use non-overlapping 5-day blocks so overlapping labels don't
-  inflate them. PASS needs t >= 2 over the last 12 OOS months and a positive OOS record overall,
-  because ~30 inputs are tested every month and a loose bar would pass some by luck.
+  inflate them. PASS needs t >= the multiple-testing bar over the last 12 OOS months and a positive OOS
+  record overall. The bar rises with the number of inputs tested (`pass_bar`: 2.0 for one input, ~2.8 for
+  the ~37 tested today, ~3.1 for 100), because the more ideas we try, the more pass by luck.
+  `RTSA_PASS_BAR=fixed` restores the old flat t >= 2.
 * **Parked, not deleted.** Every input is re-scored every month; a parked input comes back when it
   starts working, and a passing one fades out when it stops.
 * **Combine** (`combine.py`): IC-weighted sum of cross-sectional z-scores of PASS inputs, dropping

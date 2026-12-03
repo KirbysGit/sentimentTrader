@@ -191,7 +191,7 @@ def run_evening_steps(run_id=None):
         if not enabled():
             print(f"{Fore.YELLOW}=== evening steps off (RTSA_EVENING=0) ==={Style.RESET_ALL}")
             return
-        print(f"{Fore.CYAN}=== evening steps: snapshots, model, ledger, paper trading, report ==={Style.RESET_ALL}")
+        print(f"{Fore.CYAN}=== evening steps: snapshots, model, segments, ledger, discovery, confidence, paper trading, report ==={Style.RESET_ALL}")
         run_evening(run_id=run_id)
     except Exception as e:
         print(f"{Fore.RED}=== evening steps crashed: {e} ==={Style.RESET_ALL}")
