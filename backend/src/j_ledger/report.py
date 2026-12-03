@@ -119,9 +119,10 @@ def _discovery_section(day: str) -> List[str]:
     picks = _read(fs["picks"])
     if picks.empty and not fs["candidates"].exists():
         return []
-    lines = ["## Discovery watchlist (outside the core universe, simulated sleeve)", "",
+    lines = ["## Discovery watchlist (outside the core universe)", "",
              "Lesser-known names whose Reddit/news mentions jumped from a quiet base, filtered for liquidity. "
-             "Scored in their own sleeve vs SPY; never mixed into the core ledger or the Alpaca paper book.", ""]
+             "Their research record (below) is kept apart from the core ledger. Tonight's picks also go to the paper "
+             "book's discovery sleeve (max 20% of the book, $40 a name, 25% stop) unless RTSA_DISCOVERY_PAPER=0.", ""]
     if not picks.empty:
         last = picks[picks["date"] == picks["date"].max()]
         lines += [f"Latest picks ({last['date'].iloc[0]}):", "",
@@ -165,6 +166,8 @@ def build_report(steps: Optional[Dict[str, str]] = None, day: Optional[str] = No
     card = L.current_card(_read(L.scorecard_path))   # each signal's current version only
     signals_files = sorted(paths.signals_dir.glob("signals_*.csv"))
     sig = pd.read_csv(signals_files[-1]) if signals_files else pd.DataFrame()
+    if "sleeve" in sig.columns:   # discovery rows are reported in their own section
+        sig = sig[sig["sleeve"].fillna("core") != "discovery"]
     eq = _read(paths.trading_dir / "paper_equity.csv")
     runs = _read(paths.trading_dir / "paper_runs.csv")
     decisions = _read(paths.trading_dir / "paper_decisions.csv")
@@ -277,6 +280,14 @@ def build_report(steps: Optional[Dict[str, str]] = None, day: Optional[str] = No
             lines += [_table(d, ["ticker", "action", "side", "usd", "target_usd", "reason"], 30)]
     else:
         lines += ["Paper trading hasn't run yet.", ""]
+
+    sh = _read(paths.trading_dir / "shadow_equity.csv")
+    if not sh.empty:
+        last = sh[sh["date"] == sh["date"].max()]
+        lines += ["## Exit-rule shadow books (same picks, simulated at the close)", "",
+                  f"Since {sh['date'].min()}. A = time exits only, B = time exits + guard rails (the live book's rules), "
+                  "C = active stop-losses. vs_spy_% is each book's return minus SPY's.", "",
+                  _table(last, ["variant", "value", "return_%", "spy_return_%", "vs_spy_%", "mode", "names", "note"], 5)]
 
     lines += ["## Data snapshots (can't be backfilled for free)", ""] + _snapshot_health(day) + [""]
     text = "\n".join(lines)

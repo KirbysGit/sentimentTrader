@@ -246,6 +246,8 @@ def pick_confidence(snap: pd.DataFrame, today: pd.Timestamp) -> pd.DataFrame:
     sig_files = sorted(paths.signals_dir.glob("signals_*.csv"))
     if sig_files:
         sig = pd.read_csv(sig_files[-1])
+        if "sleeve" in sig.columns:
+            sig = sig[sig["sleeve"].fillna("core") != "discovery"]
         if "pick" in sig.columns and sig["pick"].astype(bool).any():
             p = sig[sig["pick"].astype(bool)]
             c = _model_conf(s, str(p["inputs_used"].iloc[0]) if "inputs_used" in p.columns else "")

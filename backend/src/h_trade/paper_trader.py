@@ -14,8 +14,11 @@ Checks, in order, every run:
   3. account blocked / not active     -> do nothing.
   4. book down >= daily loss limit    -> cancel orders, close everything, trip the kill switch.
   5. signals missing or stale         -> keep what we hold, place nothing.
-  6. rebalance day? (weekly, or the book is empty, or it switches between baseline and model picks)
-     no  -> hold.   yes -> close names no longer wanted, resize the rest, open new ones.
+  6. exit rules, every evening (config.risk_variants[live_variant], option B): discovery stop, pre-earnings
+     exit, and the book-vs-SPY drawdown brake. Rules live in risk.py and are shared with the shadow books.
+  7. rebalance day? (weekly, or the book is empty, or it switches between baseline, model picks and brake)
+     no  -> hold.   yes -> sell names held past max_hold_days, screen discovery picks, size every name
+     (sleeve caps, per-name caps, volatility), park what the caps leave unused in SPY, then trade.
 
 Every decision gets a row with a plain reason in data/trading/paper_decisions.csv, one summary row per run
 goes to data/trading/paper_runs.csv, and the book's value next to SPY's goes to data/trading/paper_equity.csv.
@@ -32,7 +35,8 @@ from pathlib import Path
 import pandas as pd
 
 from src.h_trade.alpaca_paper import AlpacaPaper, paper_keys
-from src.h_trade.config import paper_trading as CFG
+from src.h_trade import risk as R
+from src.h_trade.config import live_variant, paper_trading as CFG, risk_variants
 from src.i_pipeline import paths
 
 trading_dir = paths.trading_dir
@@ -121,16 +125,41 @@ def latest_signals() -> pd.DataFrame | None:
     return pd.read_csv(files[-1]) if files else None
 
 
-def targets_from_signals(signals: pd.DataFrame | None) -> tuple[str, dict]:
-    """('model', {ticker: weight}) when the model has picks, else ('baseline', {SPY: 1.0})."""
-    base = str(CFG["baseline_symbol"])
+def _picks(signals: pd.DataFrame | None) -> pd.DataFrame:
+    """Tonight's picks in rank order (at most max_positions), with a sleeve column ("core" unless the signal says
+    "discovery"). Empty when nothing passes."""
+    cols = ["ticker", "rank", "sleeve"]
     if signals is None or signals.empty or "pick" not in signals.columns:
-        return "baseline", {base: 1.0}
-    picks = signals[signals["pick"].astype(bool)].sort_values("rank")["ticker"].head(int(CFG["max_positions"]))
-    if picks.empty:
-        return "baseline", {base: 1.0}
-    w = 1.0 / len(picks)
-    return "model", {t: w for t in picks}
+        return pd.DataFrame(columns=cols)
+    p = signals[signals["pick"].astype(bool)].sort_values("rank").copy()
+    p["sleeve"] = p["sleeve"].fillna("core") if "sleeve" in p.columns else "core"
+    # core picks and discovery picks are capped separately: discovery names come from the discovery watchlist
+    # (src/k_discovery) and are limited by the discovery sleeve's own caps in risk.size_targets.
+    core = p[p["sleeve"] != "discovery"].head(int(CFG["max_positions"]))
+    disc = p[p["sleeve"] == "discovery"].head(int(CFG["max_positions"]))
+    return pd.concat([core, disc]).reset_index(drop=True)
+
+
+def _refresh_entries(state: dict, positions: dict | None, stats: pd.DataFrame, today) -> dict:
+    """Entry price, date, best close and sleeve for every held name, kept in state["entries"].
+    Paper mode trusts Alpaca's average entry price and tonight's price; the simulated book uses closes."""
+    entries = state.setdefault("entries", {})
+    if positions is not None:
+        for t in list(entries):
+            if t not in positions:
+                entries.pop(t)
+        for t, p in positions.items():
+            e = entries.setdefault(t, {"date": pd.Timestamp(today).date().isoformat(), "sleeve": "core"})
+            e["entry"] = float(p.get("avg_entry_price") or p.get("current_price") or 0) or None
+            e["price"] = float(p.get("current_price") or 0) or None
+    else:
+        for t, e in entries.items():
+            c = R._num(stats, t, "close")
+            e["price"] = c if c == c else None
+    for e in entries.values():
+        if e.get("price"):
+            e["high"] = max(float(e.get("high") or 0), e["price"], float(e.get("entry") or 0))
+    return entries
 
 
 def is_rebalance_day(today: pd.Timestamp, held: dict, new_mode: str, state: dict) -> tuple[bool, str]:
@@ -270,24 +299,87 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
             log.add("*", "hold", f"latest signals are from {signal_date_s}, {age} days old (max {CFG['max_signal_age_days']}); not trading on stale data")
             _save(today, equity, book, state, persist)
             return _finish(log, {**base, "status": "stale_signals", "orders": 0})
-    new_mode, weights = targets_from_signals(signals)
+    rules = risk_variants[live_variant]
+    held = positions if mode == "paper" else state.get("dry_holdings", {})
+    picks = _picks(signals)
+    prices = R.load_prices(set(picks["ticker"]) | set(held) | {CFG["baseline_symbol"]})
+    stats = R.price_stats(prices, set(picks["ticker"]) | set(held), asof=today)
+    calendar = R.latest_earnings_calendar()
+    entries = _refresh_entries(state, positions if mode == "paper" else None, stats, today)
+
+    # 5b. exit rules that run every evening.
+    exits = R.daily_exits(entries, stats, rules, today, calendar)
+    cooldown = {t: d for t, d in (state.get("cooldown") or {}).items() if pd.Timestamp(d) > today}
+    orders = failed = 0
+    for sym, (frac, why) in exits.items():
+        if sym not in held:
+            continue
+        mv = abs(float(positions[sym]["market_value"])) if mode == "paper" else float(held[sym])
+        usd = mv * frac
+        if mode != "paper":
+            log.add(sym, "would_sell", why, usd=usd, side="sell")
+        else:
+            try:
+                if frac >= 1.0:
+                    o = client.close_position(sym)
+                else:
+                    o = client.submit_market_order(sym, "sell", f"{ORDER_TAG}-{run_id}-{sym}-x", notional=round(usd, 2))
+                orders += 1
+                log.add(sym, "exit", why, usd=usd, side="sell", order_id=(o or {}).get("id", ""), status=(o or {}).get("status", ""))
+            except Exception as e:
+                failed += 1
+                log.add(sym, "exit_failed", f"{why}; error: {e}", usd=usd)
+                continue
+        if frac >= 1.0:
+            cooldown[sym] = R.cooldown_until(today)
+            entries.pop(sym, None)
+            positions.pop(sym, None)
+            if mode != "paper":
+                held.pop(sym, None)
+        else:
+            entries[sym]["took_profit"] = True
+            if mode != "paper":
+                held[sym] = mv - usd
+
+    spy_date, spy = _spy_close()
+    spy_ret = (spy / state["start_spy"] - 1) if spy and state.get("start_spy") else 0.0
+    braking, why_brake = R.update_brake(state, book / capital - 1, spy_ret, rules, today)
+
+    if braking:
+        new_mode, picks = "brake", picks.iloc[0:0]
+    else:
+        new_mode = "model" if not picks.empty else "baseline"
     if signal_date is None:
         log.add("*", "note", f"no model signals on disk; holding the {CFG['baseline_symbol']} baseline")
 
-    # 5. rebalance day?
-    rebalance, why_rb = is_rebalance_day(today, positions if mode == "paper" else state.get("dry_holdings", {}), new_mode, state)
+    # 6. rebalance day?
+    rebalance, why_rb = is_rebalance_day(today, held, new_mode, state)
     invest = book * float(CFG["invest_pct"])
-    targets = {t: invest * w for t, w in weights.items()}
+    if rebalance and not braking:
+        for sym, why in R.aged_out(entries, rules, today).items():
+            cooldown[sym] = R.cooldown_until(today)
+            log.add(sym, "note", why)
+        picks, dropped = R.screen(picks, stats, rules, R.market_caps(signals, calendar), cooldown, today)
+        for sym, why in dropped:
+            log.add(sym, "skip", f"pick filtered out: {why}")
+        if picks.empty and new_mode == "model":
+            new_mode = "baseline"
+    state["cooldown"] = cooldown
+    targets = R.size_targets(picks, stats, rules, book, invest) if new_mode == "model" else {CFG["baseline_symbol"]: invest}
     if not rebalance:
         for sym, p in positions.items():
             log.add(sym, "hold", f"{why_rb}; holding until the next weekly rebalance", target_usd=targets.get(sym, 0.0),
                     usd=abs(float(p["market_value"])))
+        if mode != "paper":
+            state["dry_holdings"] = held
         _save(today, equity, book, state, persist)
-        return _finish(log, {**base, "status": "hold", "orders": 0, "strategy": state.get("mode", new_mode)})
+        return _finish(log, {**base, "status": "hold" if not orders else "exits_only", "orders": orders,
+                             "strategy": state.get("mode", new_mode)})
 
-    why_target = ("model picks: " + ", ".join(targets)) if new_mode == "model" else \
+    why_target = ("model picks (option " + live_variant + " sizing): " + ", ".join(targets)) if new_mode == "model" else \
+        why_brake if new_mode == "brake" else \
         f"no input passes its out-of-sample test, so the book holds the {CFG['baseline_symbol']} baseline"
-    orders = failed = 0
+    sleeves = dict(zip(picks["ticker"], picks["sleeve"])) if "sleeve" in picks.columns else {}
 
     # cancel this bot's own unfilled orders from earlier runs so they don't stack up.
     if mode == "paper":
@@ -321,6 +413,9 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
             continue
         side = "buy" if diff > 0 else "sell"
         why = f"{why_rb}; {why_target}; ${cur:,.2f} -> ${tgt:,.2f}"
+        if cur == 0:
+            entries[sym] = {"date": today.date().isoformat(), "sleeve": sleeves.get(sym, "core"),
+                            "entry": R._num(stats, sym, "close") if mode != "paper" else None}
         if mode != "paper":
             log.add(sym, "would_" + ("open" if cur == 0 else side), why, target_usd=tgt, usd=abs(diff), side=side)
             held_dry[sym] = tgt
@@ -354,6 +449,7 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
         state.update({"mode": new_mode, "last_rebalance": today.date().isoformat(), "rebalance_incomplete": False})
     if mode != "paper":
         state["dry_holdings"] = held_dry
+    state["entries"] = {t: e for t, e in entries.items() if t in targets}
     _save(today, equity, book, state, persist)
     return _finish(log, {**base, "status": "rebalance_incomplete" if failed else "rebalanced", "orders": orders, "strategy": new_mode,
                          "targets": ";".join(f"{t}:{v:.2f}" for t, v in targets.items())})

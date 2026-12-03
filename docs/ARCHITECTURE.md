@@ -6,7 +6,8 @@ explain the flow to someone else in a few minutes, and so the weak spots are eas
 **Keep this file current.** Any change to a stage (new input, new rule, new threshold, new step) updates
 the matching section here in the same pull request.
 
-Last updated: 2026-12-03 (discovery watchlist, segment weights, confidence and the multiple-testing bar).
+Last updated: 2026-12-03 (discovery watchlist, segment weights, confidence and the multiple-testing bar;
+exit and risk rules option B; discovery picks now trade in the paper book's discovery sleeve).
 
 ---
 
@@ -39,10 +40,11 @@ flowchart TD
     PK --> LG["7. Signal ledger<br/>every input's own live record<br/>scored 6 days later"]
     LG -- "keeps losing: weight down / parked" --> C
     LG --> CF["8. Confidence<br/>edge estimate + range<br/>confidence log"]
-    PK --> PT["9. Paper trading<br/>$1,000 book in Alpaca paper<br/>weekly rebalance"]
+    PK --> PT["9. Paper trading<br/>$1,000 book in Alpaca paper<br/>sizing, stops, time exits"]
     R & N --> D["Discovery watchlist<br/>names outside the S&P 500<br/>with accelerating attention"]
-    D --> DS["Discovery sleeve<br/>simulated, scored vs SPY<br/>never mixed into core"]
+    D --> DS["Discovery record<br/>scored vs SPY<br/>kept apart from core ledger"]
     DS --> CF
+    D -- "max 20% of book, $40 a name" --> PT
     CF --> RP["10. Evening report<br/>data/reports/latest.md"]
     PT --> RP
     LG --> RP
@@ -60,11 +62,13 @@ If the diagram doesn't render where you're reading this, the same flow in words:
 7. The **signal ledger** records every input's own top-10 picks every night and scores them 6 trading
    days later. That record turns weights up or down (the self-correcting loop).
 8. **Confidence** turns each record into "how sure are we, and what range of edge", and logs every change.
-9. **Paper trading** follows the picks with a $1,000 book in a fake-money Alpaca account.
+9. **Paper trading** follows the picks with a $1,000 book in a fake-money Alpaca account, with sizing
+   limits, stops for small names and time-based exits.
 10. The **evening report** says what was predicted, what happened, and what changed.
 
 Off to the side, the **discovery watchlist** looks for lesser-known names outside the S&P 500 whose
-mentions are accelerating from a quiet base, and tracks them in a separate simulated sleeve.
+mentions are accelerating from a quiet base. It keeps its own research record, and its picks also trade in
+a small, separately capped discovery sleeve of the paper book.
 
 ## When it runs
 
@@ -73,7 +77,7 @@ One scheduled job on Colin's PC at **6 PM New York time**: `backend/src/orchestr
 | step | what | can it break collection? |
 |---|---|---|
 | collection (stages 1-4) | Reddit posts, processing, prices | it *is* collection |
-| evening steps (`src/evening.py`) | snapshots, model, segments, ledger, discovery, confidence, paper, report | **no**: each step is wrapped on its own, runs after collection, and a failure only marks that step FAILED in the report |
+| evening steps (`src/evening.py`) | snapshots, model, segments, ledger, discovery, confidence, paper, shadow, report | **no**: each step is wrapped on its own, runs after collection, and a failure only marks that step FAILED in the report |
 
 Turn every evening step off with `RTSA_EVENING=0`. Run them by hand: `python scripts/pipeline/run_evening.py`
 (flags: `--no-fetch`, `--dry-run`, `--discovery-only`, `--segments-now`, `--report-only`).
@@ -221,10 +225,21 @@ of the file.
 `src/h_trade/` (rules in `src/h_trade/config.py`) -> `data/trading/`
 
 A $1,000 book (the planned real allocation) inside an Alpaca **paper** (fake money) account, fractional
-shares: 98% in the picks (equal weight, max 10), or SPY when there are none. Weekly rebalance (Friday
-evening, fills Monday open), kill switch on a 5% one-day loss, refuses stale signals.
+shares, SPY when there are no picks. Exit and risk rules are **option B** (`src/h_trade/risk.py`, numbers in
+`risk_variants` in `config.py`):
+- Sizing: equal risk per name (inverse of its 20-day average move). Core names 3-10% of the book. Discovery
+  names (`sleeve = discovery`) share at most 20% of the book, $40 max each. Unused room goes to SPY.
+- Discovery filters: price >= $5, >= $2M a day traded, market cap >= $300M when known, no one-day jump over
+  15% in the last 20 days.
+- Exits: a discovery name down 25% from entry (or 3x its average daily move) is sold; discovery names are
+  sold before earnings; core names have no price stop; anything held 4 weeks is sold at the rebalance.
+- Drawdown brake: if the book trails SPY by 10% from its best point, it holds only SPY for 4 weeks.
+- Weekly rebalance (Friday evening, fills Monday open), kill switch on a 5% one-day loss, refuses stale signals.
+- Shadow books (`src/h_trade/shadow.py`) run options A (time exits only), B and C (tight stops) on the same
+  picks so the exit rules can be compared after 8-12 weeks of picks.
 
 Weaknesses: assumes the paper account is used only by this bot. Position sizes don't yet use confidence.
+While nothing passes, the core book is all SPY, so only discovery names test the exit rules.
 
 ### Discovery watchlist (side lane)
 
@@ -237,16 +252,19 @@ Goal: catch lesser-known names **before** they go mainstream. Every night:
    >= 2 places (subreddits or news).
 3. Keep only real, tradable stocks: price >= $3, >= $2M average daily dollar volume, 20+ days of prices,
    not an ETF/fund. This also removes most fake tickers (a word with no prices).
-4. The top 5 go into a **simulated sleeve**: bought at the next open, sold 5 trading days later, scored vs
-   SPY. It never touches the Alpaca account or the core ledger, so it can't pollute core results.
-5. For each resolved pick we also check whether attention **kept growing** afterwards, which tests the real
+4. The top 5 go into a **research record**: bought at the next open, sold 5 trading days later, scored vs
+   SPY, in `data/discovery/`, kept apart from the core ledger so it can't pollute core results.
+5. The same picks are added to tonight's signals with `sleeve = discovery`, so the **paper book** trades
+   them inside its discovery sleeve under the stage 9 rules (20% of the book at most, $40 a name, 25% stop).
+   The core ledger, confidence and report headline ignore those rows. `RTSA_DISCOVERY_PAPER=0` turns this off.
+6. For each resolved pick we also check whether attention **kept growing** afterwards, which tests the real
    thesis ("we saw it early") separately from whether the stock went up.
 
 On real data from the last ~6 months it flags about 8 names a night before the liquidity filter (e.g. CROX,
 LYFT, HUBS, CLSK, AMKR).
 
-Weaknesses: thresholds are first guesses, not tuned; the sleeve ignores the wider bid/ask spreads of small
-stocks; Reddit's ticker matcher still misreads some words; the first run downloads prices for a few hundred
+Weaknesses: thresholds are first guesses, not tuned; the research record ignores the wider bid/ask spreads
+of small stocks (the paper book pays them); Reddit's ticker matcher still misreads some words; the first run downloads prices for a few hundred
 candidate symbols (one-time, a few minutes).
 
 ### 10. Evening report

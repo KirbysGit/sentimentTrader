@@ -65,12 +65,31 @@ python scripts/pipeline/run_paper_trade.py --resume     # kill switch off
   Keys: `ALPACA_PAPER_API_KEY` / `ALPACA_PAPER_SECRET_KEY` in `.env` (repo root or `backend/`). Without them it
   logs what it would do.
 * It manages a $1,000 book inside the paper account (the planned real allocation), with fractional shares:
-  98% in the model's picks (equal weight, max 10) or, when nothing passes, in SPY. Today that means SPY.
+  98% in the model's picks (max 10) or, when nothing passes, in SPY. Today that means SPY.
 * Rebalances weekly (Friday evening, fills Monday open, matching the 5-day label), or right away when the book is
   empty or switches between SPY and model picks. Small drifts (< 15% of a target or < $5) aren't traded.
 * Safety: kill switch file `data/trading/KILL_SWITCH`; a 5% one-day loss on the book closes everything and trips
   it; signals older than 4 days are not traded. Assumes the paper account is used only by this bot.
 * `data/trading/paper_equity.csv` tracks the book next to SPY since the first run.
+
+## Exit and risk rules (`src/h_trade/risk.py`, numbers in `risk_variants` in `src/h_trade/config.py`)
+
+Picked 2026-12-03: the paper book runs **option B** (time exits + guard rails). Tight stop-losses usually lose
+money after costs, so the main exit is time: the weekly rebalance sells anything the model no longer picks.
+
+* Sizing: equal risk per name (inverse of its 20-day average daily move). Core names 3% to 10% of the book
+  ($30 to $100). Signals with `sleeve = discovery` (small, lesser-known tickers) share at most 20% of the book,
+  $40 max per name. What the caps leave unused goes to SPY, not cash.
+* Discovery filters: price at least $5, $2M a day traded, market cap at least $300M when known (Nasdaq calendar),
+  no one-day jump over 15% in the last 20 days (don't buy after the crowd already moved).
+* Exits checked every evening: a discovery name down 25% from entry (or 3x its average daily move, whichever is
+  wider) is sold at the next open; discovery names reporting earnings before the next close are sold. Core names
+  have no price stop. A name held 4 weeks is sold at the rebalance. Any name sold by a rule sits out a week.
+* Drawdown brake: if the book trails SPY by 10% from its best point, it holds only SPY for 4 weeks.
+* Shadow books (`src/h_trade/shadow.py`, evening step "shadow"): the same picks run through A (time exits only),
+  B and C (8% stop, 12% trailing stop, sell half at +20%), simulated at closing prices from the same $1,000.
+  `data/trading/shadow_equity.csv` and the report's "Exit-rule shadow books" section compare them with SPY.
+  Revisit after 8 to 12 weeks of model picks; while nothing passes, all three hold SPY and match.
 
 ## Segment weights, discovery, confidence
 

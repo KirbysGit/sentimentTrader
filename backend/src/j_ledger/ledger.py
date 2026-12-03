@@ -122,6 +122,8 @@ def model_predictions(signals: Optional[pd.DataFrame]) -> pd.DataFrame:
     live strategy is holding SPY that day, which by definition has zero excess."""
     if signals is None or signals.empty or "pick" not in signals.columns:
         return pd.DataFrame(columns=PRED_COLS)
+    if "sleeve" in signals.columns:   # discovery rows have their own record (src/k_discovery)
+        signals = signals[signals["sleeve"].fillna("core") != "discovery"]
     p = signals[signals["pick"].astype(bool)].copy()
     if p.empty:
         return pd.DataFrame(columns=PRED_COLS)

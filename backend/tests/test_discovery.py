@@ -104,3 +104,24 @@ def test_pending_pick_prices_refreshed_after_attention_fades(env):
     assert "OLDQ" in asked                          # no longer accelerating, but still waiting to resolve
     out = pd.read_csv(D.files()["outcomes"])
     assert "OLDQ" in set(out["ticker"])
+
+
+def test_picks_go_to_paper_sleeve_not_core_ledger(env, tmp_path, monkeypatch):
+    from src.h_trade.paper_trader import _picks
+    from src.j_ledger.ledger import model_predictions
+    monkeypatch.setattr(paths, "signals_dir", tmp_path / "signals")
+    (tmp_path / "signals").mkdir()
+    day = pd.Timestamp("2026-10-02")
+    core = pd.DataFrame({"ticker": ["AAPL", "MSFT"], "date": "2026-10-02", "score": [1.0, 0.5], "rank": [1, 2],
+                         "pick": [True, True], "inputs_used": "price.ret_5d(-)"})
+    core.to_csv(paths.signals_dir / "signals_20261002.csv", index=False)
+    tonight = pd.DataFrame({"ticker": ["ZZZQ"], "score": [2.0]})
+    assert D.publish_to_signals(tonight, day) == 1
+    assert D.publish_to_signals(tonight, day) == 1      # re-run replaces, doesn't duplicate
+    sig = pd.read_csv(paths.signals_dir / "signals_20261002.csv")
+    assert list(sig["sleeve"]) == ["core", "core", "discovery"] and sig["rank"].iloc[-1] == 3
+    p = _picks(sig)
+    assert dict(zip(p["ticker"], p["sleeve"]))["ZZZQ"] == "discovery"
+    assert "ZZZQ" not in set(model_predictions(sig)["ticker"])   # core ledger never sees discovery picks
+    monkeypatch.setenv("RTSA_DISCOVERY_PAPER", "0")
+    assert D.publish_to_signals(tonight, day) == 0

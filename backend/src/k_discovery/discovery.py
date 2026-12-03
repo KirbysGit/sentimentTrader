@@ -18,9 +18,13 @@ outside that universe:
                  removes most ticker false positives (a word that isn't a listed symbol has no prices).
   4. sleeve      the top MAX_PICKS by score are "bought" at the next open and "sold" at the open 5 trading
                  days later, scored against SPY over the same window (same label as the core model).
-                 It's a SIMULATED sleeve with its own files under data/discovery/: it never places orders
-                 in the Alpaca paper account and never enters the core ledger, so it can't pollute the
-                 core results.
+                 This research record has its own files under data/discovery/ and never enters the core
+                 ledger, so it can't pollute the core results.
+  4b. paper      tonight's picks are also appended to tonight's signals file with sleeve="discovery", so
+                 the paper book trades them under its discovery-sleeve risk rules (src/h_trade/risk.py:
+                 at most 20% of the book, $40 a name, $5 price / $300M cap / spike filters, 25% stop,
+                 out before earnings). The core ledger and confidence ignore sleeve="discovery" rows.
+                 RTSA_DISCOVERY_PAPER=0 keeps discovery out of the paper book.
   5. follow-up   for every resolved pick we also record whether attention kept growing over the next
                  5 days (attention_followthrough). That tests the actual thesis, "we saw it early", apart
                  from whether the stock went up.
@@ -30,6 +34,7 @@ First run replays REPLAY_DAYS of history (origin=replay) using only data availab
 """
 from __future__ import annotations
 
+import os
 import re
 from typing import Dict, List, Optional, Set
 
@@ -464,6 +469,45 @@ def sleeve_summary() -> dict:
     return s
 
 
+# ---- hand-off to the paper book -----------------------------------------------------------------
+
+def paper_enabled() -> bool:
+    return os.getenv("RTSA_DISCOVERY_PAPER", "1").strip().lower() not in ("0", "false", "no", "off")
+
+
+def publish_to_signals(tonight: pd.DataFrame, day: pd.Timestamp) -> int:
+    """Append tonight's discovery picks to tonight's signals file as sleeve="discovery" rows (ranked after the
+    core picks), replacing any discovery rows from an earlier run of the same night. The paper trader's risk
+    rules then size them inside the discovery sleeve. Returns the number of rows written."""
+    if not paper_enabled():
+        return 0
+    paths.ensure_dirs()
+    f = paths.signals_dir / f"signals_{day:%Y%m%d}.csv"
+    sig = pd.read_csv(f) if f.exists() else pd.DataFrame(columns=["ticker", "date", "score", "rank", "pick", "inputs_used"])
+    if "sleeve" in sig.columns:
+        sig = sig[sig["sleeve"].fillna("core") != "discovery"]
+    if tonight is None or tonight.empty:
+        if f.exists():
+            sig.to_csv(f, index=False)
+        return 0
+    base = int(pd.to_numeric(sig["rank"], errors="coerce").max()) if len(sig) and sig["rank"].notna().any() else 0
+    rows = pd.DataFrame({"ticker": tonight["ticker"].values, "date": day.date().isoformat(),
+                         "score": tonight["score"].values, "rank": base + np.arange(1, len(tonight) + 1),
+                         "pick": True, "inputs_used": SIGNAL_ID, "sleeve": "discovery"})
+    if "sleeve" not in sig.columns:
+        sig["sleeve"] = "core"
+    out = pd.concat([sig, rows], ignore_index=True)
+    out.to_csv(f, index=False)
+    return len(rows)
+
+
+def core_only(signals: Optional[pd.DataFrame]) -> Optional[pd.DataFrame]:
+    """Signals without the discovery rows (for the core ledger, confidence and report headline)."""
+    if signals is None or signals.empty or "sleeve" not in signals.columns:
+        return signals
+    return signals[signals["sleeve"].fillna("core") != "discovery"]
+
+
 # ---- evening entry point -----------------------------------------------------------------------
 
 def update(replay_days: Optional[int] = None, download=None, meta_lookup=None) -> dict:
@@ -505,8 +549,13 @@ def update(replay_days: Optional[int] = None, download=None, meta_lookup=None) -
             tonight = sel
     new = resolve(prices, cal, att, today=today)
     summ = sleeve_summary()
+    n_paper = 0
+    try:
+        n_paper = publish_to_signals(tonight, today)
+    except Exception as ex:  # the hand-off must never stop the discovery record itself
+        print(f"  discovery: could not add picks to tonight's signals ({ex})")
     n_cand = int((cands["date"] == today).sum()) if not cands.empty else 0
     print(f"  discovery: {n_cand} accelerating names tonight, {len(tonight)} picked "
           f"({', '.join(tonight['ticker']) if len(tonight) else 'none'}); {len(new)} picks resolved")
     return {"as_of": today.date().isoformat(), "candidates": n_cand, "picks": list(tonight["ticker"]) if len(tonight) else [],
-            "recorded": n_rec, "resolved": len(new), "sleeve": summ}
+            "recorded": n_rec, "resolved": len(new), "sleeve": summ, "to_paper": n_paper}

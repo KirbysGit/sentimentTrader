@@ -7,7 +7,8 @@
     5. discovery   lesser-known names with accelerating Reddit/news attention, in their own simulated sleeve
     6. confidence  confidence + range for every signal and pick, confidence log, multiple-testing bar
     7. paper       Alpaca PAPER account: model picks, or the SPY-hold baseline when nothing passes
-    8. report      data/reports/evening_YYYYMMDD.md: predicted / happened / changed
+    8. shadow      exit-rule options A / B / C simulated on the same picks (src/h_trade/shadow.py)
+    9. report      data/reports/evening_YYYYMMDD.md: predicted / happened / changed
 
 The full picture, in plain language: docs/ARCHITECTURE.md (repo root).
 
@@ -54,7 +55,7 @@ def _step(results: Dict[str, str], name: str, fn):
 
 
 def run_evening(run_id: Optional[str] = None, snapshots: bool = True, model: bool = True, ledger: bool = True,
-                paper: bool = True, report: bool = True, fetch: bool = True, replay_days: Optional[int] = None,
+                paper: bool = True, shadow: bool = True, report: bool = True, fetch: bool = True, replay_days: Optional[int] = None,
                 dry_run: bool = False, segments: Optional[bool] = None, discovery: Optional[bool] = None,
                 confidence: Optional[bool] = None) -> Dict[str, str]:
     run_id = run_id or datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
@@ -121,6 +122,13 @@ def run_evening(run_id: Optional[str] = None, snapshots: bool = True, model: boo
             s = run_paper_trading(run_id=run_id, dry_run=dry_run)
             return f"{s.get('status')} ({s.get('mode')}), {s.get('orders', 0)} orders, book ${s.get('book_value', '?')}"
         _step(results, "paper", _paper)
+
+    if shadow and not dry_run:
+        def _shadow():
+            from src.h_trade.shadow import run_shadow
+            r = run_shadow()
+            return ", ".join(f"{k}: {v}" for k, v in r.items())
+        _step(results, "shadow", _shadow)
 
     if report:
         def _report():
