@@ -11,6 +11,7 @@ prices_path = market_dir / "prices_daily.csv"
 earnings_path = market_dir / "earnings_dates.csv"
 fred_path = market_dir / "fred_macro.csv"
 options_dir = market_dir / "options"
+earnings_calendar_dir = market_dir / "earnings_calendar"
 membership_path = market_dir / "sp500_membership.csv"
 news_dir = market_dir / "news"
 news_path = news_dir / "alpaca_news.csv.gz"
@@ -28,7 +29,13 @@ input_status_history_path = pipeline_dir / "input_status_history.csv"
 backtest_dir = pipeline_dir / "backtest"
 signals_dir = pipeline_dir / "signals"
 
+# signal ledger (every signal's live paper record), paper trading logs, evening reports.
+ledger_dir = data_dir / "ledger"
+trading_dir = data_dir / "trading"
+reports_dir = data_dir / "reports"
+
 
 def ensure_dirs() -> None:
-    for d in (market_dir, options_dir, news_dir, pipeline_dir, backtest_dir, signals_dir, reddit_snapshots_dir):
+    for d in (market_dir, options_dir, earnings_calendar_dir, news_dir, pipeline_dir, backtest_dir, signals_dir,
+              reddit_snapshots_dir, ledger_dir, trading_dir, reports_dir):
         d.mkdir(parents=True, exist_ok=True)

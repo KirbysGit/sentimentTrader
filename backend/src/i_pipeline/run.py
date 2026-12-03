@@ -140,12 +140,22 @@ def _report(feats, res: EvalResult, tables, recs, universe_lines=None) -> str:
     return "\n".join(lines)
 
 
-def daily(fetch: bool = True, top_n: int = 10) -> pd.DataFrame:
-    """Evening job: refresh free data, rebuild, re-check inputs monthly, score the latest day."""
+def _ledger_multipliers() -> Dict[str, float]:
+    try:
+        from src.j_ledger.ledger import multipliers
+        return multipliers()
+    except Exception as ex:  # the ledger must never stop the model from running
+        print(f"  ledger multipliers unavailable ({ex}); using backtest weights only")
+        return {}
+
+
+def daily(fetch: bool = True, top_n: int = 10, options: bool = True, return_feats: bool = False):
+    """Evening job: refresh free data, rebuild, re-check inputs monthly, score the latest day.
+    options=False skips the snapshots in fetch_all (the evening job takes them separately, first)."""
     from .fetch import fetch_all
     paths.ensure_dirs()
     if fetch:
-        fetch_all()
+        fetch_all(options=options)
     feats = build_features(verbose=False)
     last = feats["date"].max()
 
@@ -160,11 +170,21 @@ def daily(fetch: bool = True, top_n: int = 10) -> pd.DataFrame:
     status = pd.read_csv(paths.input_status_path)
 
     passing = status[(status["status"] == "PASS") & (status["sign"] != 0)].sort_values("oos_ic_12m", ascending=False)
+    # self-correction: each input's live ledger record scales its weight; PARKED inputs (losing live) drop out.
+    mult = _ledger_multipliers()
+    if mult:
+        passing = passing.assign(ledger_mult=passing["feature"].map(mult).fillna(1.0))
+        dropped = list(passing.loc[passing["ledger_mult"] <= 0, "feature"])
+        if dropped:
+            print(f"  ledger parked {len(dropped)} passing input(s): {', '.join(dropped)}")
+        passing = passing[passing["ledger_mult"] > 0]
+    else:
+        passing = passing.assign(ledger_mult=1.0)
     z = zscores(feats[feats["date"] >= last - pd.Timedelta(days=400)], list(passing["feature"]))
     chosen = []
     for _, r in passing.iterrows():
         if all(_cs_corr(z[r["feature"]].tail(250), z[c["feature"]].tail(250)) * r["sign"] * c["sign"] <= MAX_CORR for c in chosen):
-            chosen.append({"feature": r["feature"], "sign": r["sign"], "w": max(r["oos_ic_12m"], 0.0)})
+            chosen.append({"feature": r["feature"], "sign": r["sign"], "w": max(r["oos_ic_12m"], 0.0) * r["ledger_mult"]})
     tot = sum(c["w"] for c in chosen) or 1.0
     today = feats[feats["date"] == last].set_index("ticker")
     score = pd.Series(0.0, index=today.index)
@@ -188,4 +208,4 @@ def daily(fetch: bool = True, top_n: int = 10) -> pd.DataFrame:
     else:
         print("  no input currently passes its out-of-sample test -> no picks today (hold SPY)")
     print(f"  wrote {path}")
-    return out
+    return (out, feats) if return_feats else out

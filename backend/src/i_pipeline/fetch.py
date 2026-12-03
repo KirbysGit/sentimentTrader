@@ -4,6 +4,7 @@
     earnings  yfinance earnings dates + EPS surprise (refreshed weekly)
     macro     FRED fredgraph.csv series, no API key (falls back to Yahoo proxies if FRED is unreachable)
     options   today's option-chain snapshot per stock (no free history exists, so we build our own)
+    calendar  point-in-time earnings calendar for the next 2 weeks (Nasdaq, free; yfinance fallback)
     reddit    point-in-time copy of today's reddit rows (removes the engagement-refresh lookahead later)
 """
 from __future__ import annotations
@@ -161,36 +162,165 @@ def fetch_macro() -> pd.DataFrame:
         return fetch_macro_yahoo()
 
 
-def snapshot_options(min_days: int = 7) -> pd.DataFrame | None:
-    """Save one row per stock: ATM IV of the nearest expiry >= min_days out, put/call volume and OI."""
+def _iv_near(df: pd.DataFrame, strike: float) -> float:
+    """Implied vol of the two listed strikes closest to `strike` (yfinance IVs of 0 or ~0 are junk)."""
+    d = df[(df["impliedVolatility"] > 0.01) & (df["impliedVolatility"] < 5)]
+    if d.empty:
+        return np.nan
+    return float(d.iloc[(d["strike"] - strike).abs().argsort()[:2]]["impliedVolatility"].mean())
+
+
+def _pick_expiries(expiries, today, min_days: int = 7, target_days: int = 30):
+    """Nearest expiry >= min_days out, and the one closest to ~30 days (may be the same)."""
+    ok = [(e, (pd.Timestamp(e).date() - today).days) for e in expiries]
+    ok = [(e, d) for e, d in ok if d >= min_days]
+    if not ok:
+        return None, None
+    near = ok[0][0]
+    t30 = min(ok, key=lambda x: abs(x[1] - target_days))[0]
+    return near, t30
+
+
+def options_symbols() -> list:
+    """Which names get an options snapshot. RTSA_OPTIONS_UNIVERSE=legacy -> the fixed ~110-name list only
+    (fast, ~3 min); default 'sp500' -> legacy list + today's S&P 500 members (~550 names, ~15 min)."""
+    import os
+    from .universe import ETFS, STOCKS
+    mode = os.getenv("RTSA_OPTIONS_UNIVERSE", "sp500").strip().lower()
+    base = (STOCKS if mode == "legacy" else current_stock_symbols())
+    extra = [e for e in ETFS if e not in base]
+    return list(dict.fromkeys(base + extra))
+
+
+def snapshot_options(min_days: int = 7, pause: float = 0.2, symbols=None) -> pd.DataFrame | None:
+    """One row per name per day, from free yfinance option chains. There is no free options *history*,
+    so every missed evening is a day lost for good; that's why this runs first in the evening job.
+
+    Columns: spot, nearest expiry >= 7 days (atm_iv, put/call volume and open interest, as before) plus
+    the expiry closest to 30 days: iv_30d (ATM), put_iv_90 / call_iv_110 (IV at 90% / 110% strikes) and
+    skew_30d = put_iv_90 - call_iv_110 (how much extra the crowd pays for crash protection).
+
+    Resumable: names already in today's file are skipped, so a re-run only fills the gaps."""
     paths.ensure_dirs()
     yf = _yf()
     today = datetime.now(timezone.utc).astimezone().date()
-    rows = []
-    for t in current_stock_symbols() + ["SPY", "QQQ", "IWM"]:
+    out_path = paths.options_dir / f"options_{today:%Y%m%d}.csv"
+    have = pd.read_csv(out_path) if out_path.exists() else pd.DataFrame()
+    done = set(have["ticker"]) if not have.empty else set()
+    rows, failed = [], 0
+    for t in (symbols or options_symbols()):
+        if t in done:
+            continue
         try:
             tk = yf.Ticker(t)
-            exps = [e for e in tk.options if (pd.Timestamp(e).date() - today).days >= min_days]
-            if not exps:
+            near, t30 = _pick_expiries(tk.options, today, min_days)
+            if not near:
                 continue
-            ch = tk.option_chain(exps[0])
             spot = tk.fast_info.get("lastPrice") or tk.history(period="1d")["Close"].iloc[-1]
+            ch = tk.option_chain(near)
             calls, puts = ch.calls, ch.puts
-            atm = lambda df: df.iloc[(df["strike"] - spot).abs().argsort()[:2]]["impliedVolatility"].mean()
-            rows.append({
-                "date": today.isoformat(), "ticker": t, "expiry": exps[0], "spot": spot,
-                "atm_iv": np.nanmean([atm(calls), atm(puts)]),
+            row = {
+                "date": today.isoformat(), "ticker": t, "expiry": near, "spot": spot,
+                "atm_iv": np.nanmean([_iv_near(calls, spot), _iv_near(puts, spot)]),
                 "call_volume": calls["volume"].fillna(0).sum(), "put_volume": puts["volume"].fillna(0).sum(),
                 "call_oi": calls["openInterest"].fillna(0).sum(), "put_oi": puts["openInterest"].fillna(0).sum(),
-            })
+                "expiry_30d": t30,
+            }
+            ch30 = ch if t30 == near else tk.option_chain(t30)
+            row["iv_30d"] = np.nanmean([_iv_near(ch30.calls, spot), _iv_near(ch30.puts, spot)])
+            row["put_iv_90"] = _iv_near(ch30.puts, 0.9 * spot)
+            row["call_iv_110"] = _iv_near(ch30.calls, 1.1 * spot)
+            row["skew_30d"] = row["put_iv_90"] - row["call_iv_110"]
+            row["snapshot_utc"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            rows.append(row)
         except Exception as ex:
-            print(f"  options: {t} failed ({ex})")
-        time.sleep(0.2)
-    if not rows:
+            failed += 1
+            print(f"  options: {t} failed ({type(ex).__name__}: {str(ex)[:80]})")
+        time.sleep(pause)
+        if len(rows) and len(rows) % 50 == 0:  # save as we go so a crash keeps what we have
+            pd.concat([have, pd.DataFrame(rows)], ignore_index=True).to_csv(out_path, index=False)
+    out = pd.concat([have, pd.DataFrame(rows)], ignore_index=True)
+    if out.empty:
         return None
-    out = pd.DataFrame(rows)
-    out.to_csv(paths.options_dir / f"options_{today:%Y%m%d}.csv", index=False)
+    out = out.drop_duplicates(["date", "ticker"], keep="last")
+    out.to_csv(out_path, index=False)
+    print(f"  options: {len(rows)} new names today ({len(out)} in file, {failed} failed)")
     return out
+
+
+NASDAQ_EARNINGS_URL = "https://api.nasdaq.com/api/calendar/earnings"
+NASDAQ_HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                                "Chrome/124.0 Safari/537.36", "Accept": "application/json, text/plain, */*",
+                  "Origin": "https://www.nasdaq.com", "Referer": "https://www.nasdaq.com/"}
+
+
+def _nasdaq_earnings_day(day) -> pd.DataFrame:
+    r = requests.get(NASDAQ_EARNINGS_URL, params={"date": f"{day:%Y-%m-%d}"}, headers=NASDAQ_HEADERS, timeout=20)
+    r.raise_for_status()
+    rows = ((r.json() or {}).get("data") or {}).get("rows") or []
+    if not rows:
+        return pd.DataFrame()
+    d = pd.DataFrame(rows)
+    keep = {"symbol": "ticker", "time": "time", "epsForecast": "eps_forecast", "noOfEsts": "n_estimates",
+            "fiscalQuarterEnding": "fiscal_quarter", "marketCap": "market_cap", "lastYearEPS": "last_year_eps"}
+    d = d[[c for c in keep if c in d.columns]].rename(columns=keep)
+    d["report_date"] = f"{day:%Y-%m-%d}"
+    d["ticker"] = d["ticker"].astype(str).str.strip().str.replace(".", "-", regex=False)
+    if "time" in d.columns:  # time-pre-market / time-after-hours / time-not-supplied
+        d["time"] = d["time"].astype(str).str.replace("time-", "", regex=False)
+    return d
+
+
+def snapshot_earnings_calendar(days_ahead: int = 14) -> pd.DataFrame | None:
+    """Point-in-time earnings calendar: the reports scheduled for the next ~2 weeks *as known tonight*.
+    Free sources only: Nasdaq's public calendar (one request per day, every US stock, with time of day
+    and EPS forecast); if that fails, the upcoming dates already in earnings_dates.csv (yfinance).
+    Yahoo overwrites past schedules, so this record of when dates were announced or moved can't be
+    rebuilt later. Written to data/market/earnings_calendar/earnings_cal_YYYYMMDD.csv."""
+    paths.ensure_dirs()
+    asof = datetime.now(timezone.utc).astimezone().date()
+    days = pd.bdate_range(asof, periods=days_ahead)
+    frames, src = [], "nasdaq"
+    try:
+        for d in days:
+            frames.append(_nasdaq_earnings_day(d))
+            time.sleep(0.5)
+    except Exception as ex:
+        print(f"  earnings calendar: nasdaq unavailable ({type(ex).__name__}); using yfinance dates on disk")
+        frames, src = [], "yfinance"
+    frames = [f for f in frames if not f.empty]
+    out = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+    if out.empty and paths.earnings_path.exists():
+        from .sources.earnings import load_earnings
+        e = load_earnings()
+        e = e[(e["ts_ny"].dt.date >= asof) & (e["ts_ny"].dt.date <= days[-1].date())]
+        hour = e["ts_ny"].dt.hour
+        out = pd.DataFrame({"ticker": e["ticker"], "report_date": e["ts_ny"].dt.strftime("%Y-%m-%d"),
+                            "time": np.where(hour < 12, "pre-market", "after-hours"),
+                            "eps_forecast": e.get("eps_estimate")})
+        src = "yfinance"
+    if out.empty:
+        return None
+    out["asof_date"] = asof.isoformat()
+    out["source"] = src
+    out = out.drop_duplicates(["ticker", "report_date"])
+    p = paths.earnings_calendar_dir / f"earnings_cal_{asof:%Y%m%d}.csv"
+    out.to_csv(p, index=False)
+    print(f"  earnings calendar: {len(out)} scheduled reports in the next {days_ahead} trading days ({src})")
+    return out
+
+
+def snapshot_all() -> dict:
+    """The daily snapshots that can't be backfilled for free. Each step is independent."""
+    status = {}
+    for name, fn in (("options", snapshot_options), ("earnings_calendar", snapshot_earnings_calendar)):
+        try:
+            res = fn()
+            status[name] = f"ok ({0 if res is None else len(res)} rows)"
+        except Exception as ex:
+            status[name] = f"failed: {type(ex).__name__}: {str(ex)[:120]}"
+            print(f"  snapshot {name} failed: {ex}")
+    return status
 
 
 def snapshot_reddit(days_back: int = 3) -> None:
@@ -218,7 +348,7 @@ def fetch_all(options: bool = True) -> None:
     steps = [("S&P 500 membership", fetch_membership), ("prices", fetch_prices), ("macro", fetch_macro), ("earnings", fetch_earnings), ("news", fetch_alpaca_news),
              ("reddit snapshot", snapshot_reddit)]
     if options:
-        steps.append(("options snapshot", snapshot_options))
+        steps += [("options snapshot", snapshot_options), ("earnings calendar snapshot", snapshot_earnings_calendar)]
     for name, fn in steps:
         try:
             fn()
