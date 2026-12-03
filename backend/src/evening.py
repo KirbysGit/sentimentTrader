@@ -4,7 +4,8 @@
     2. model       free data refresh, feature store, monthly input re-check, tonight's ranked signals
     3. ledger      every signal's picks recorded, old picks scored vs SPY, weights updated
     4. paper       Alpaca PAPER account: model picks, or the SPY-hold baseline when nothing passes
-    5. report      data/reports/evening_YYYYMMDD.md: predicted / happened / changed
+    5. shadow      exit-rule options A / B / C simulated on the same picks (src/h_trade/shadow.py)
+    6. report      data/reports/evening_YYYYMMDD.md: predicted / happened / changed
 
 Each step is wrapped on its own: one failing never stops the next, and none of them can break the data
 collection that ran before. Run by hand from backend/:  python scripts/pipeline/run_evening.py
@@ -49,7 +50,7 @@ def _step(results: Dict[str, str], name: str, fn):
 
 
 def run_evening(run_id: Optional[str] = None, snapshots: bool = True, model: bool = True, ledger: bool = True,
-                paper: bool = True, report: bool = True, fetch: bool = True, replay_days: Optional[int] = None,
+                paper: bool = True, shadow: bool = True, report: bool = True, fetch: bool = True, replay_days: Optional[int] = None,
                 dry_run: bool = False) -> Dict[str, str]:
     run_id = run_id or datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     results: Dict[str, str] = {}
@@ -89,6 +90,13 @@ def run_evening(run_id: Optional[str] = None, snapshots: bool = True, model: boo
             s = run_paper_trading(run_id=run_id, dry_run=dry_run)
             return f"{s.get('status')} ({s.get('mode')}), {s.get('orders', 0)} orders, book ${s.get('book_value', '?')}"
         _step(results, "paper", _paper)
+
+    if shadow and not dry_run:
+        def _shadow():
+            from src.h_trade.shadow import run_shadow
+            r = run_shadow()
+            return ", ".join(f"{k}: {v}" for k, v in r.items())
+        _step(results, "shadow", _shadow)
 
     if report:
         def _report():

@@ -190,6 +190,14 @@ def build_report(steps: Optional[Dict[str, str]] = None, day: Optional[str] = No
     else:
         lines += ["Paper trading hasn't run yet.", ""]
 
+    sh = _read(paths.trading_dir / "shadow_equity.csv")
+    if not sh.empty:
+        last = sh[sh["date"] == sh["date"].max()]
+        lines += ["## Exit-rule shadow books (same picks, simulated at the close)", "",
+                  f"Since {sh['date'].min()}. A = time exits only, B = time exits + guard rails (the live book's rules), "
+                  "C = active stop-losses. vs_spy_% is each book's return minus SPY's.", "",
+                  _table(last, ["variant", "value", "return_%", "spy_return_%", "vs_spy_%", "mode", "names", "note"], 5)]
+
     lines += ["## Data snapshots (can't be backfilled for free)", ""] + _snapshot_health(day) + [""]
     text = "\n".join(lines)
     out = paths.reports_dir / f"evening_{day.replace('-', '')}.md"

@@ -78,9 +78,10 @@ def test_switch_to_model_picks_closes_spy():
     c = FakeClient(positions={"SPY": 980.0})
     s = PT.run_paper_trading(sig("2026-12-03", picks=("AAA", "BBB")), today=THU, client=c)
     assert s["strategy"] == "model"
-    assert c.closed == ["SPY"]
-    assert sorted(o[0] for o in c.orders) == ["AAA", "BBB"]
-    assert all(o[2] == pytest.approx(490.0) for o in c.orders)
+    # option B caps each core name at 10% of the book ($100); what the caps leave unused stays in SPY.
+    got = {o[0]: (o[1], o[2]) for o in c.orders}
+    assert got["AAA"] == ("buy", pytest.approx(100.0)) and got["BBB"] == ("buy", pytest.approx(100.0))
+    assert got["SPY"] == ("sell", pytest.approx(200.0))
 
 
 def test_weekly_rebalance_skips_small_drift():
@@ -134,7 +135,7 @@ def test_failed_order_is_retried_next_run():
     s = PT.run_paper_trading(sig("2026-12-03", picks=("AAA", "BBB")), today=THU, client=c)
     assert s["status"] == "rebalance_incomplete"
     # next (non-Friday) run: AAA is held, but the failed BBB buy is retried instead of holding till Friday
-    c2 = FakeClient(positions={"AAA": 490.0})
+    c2 = FakeClient(positions={"AAA": 100.0, "SPY": 780.0})
     s = PT.run_paper_trading(sig("2026-12-03", picks=("AAA", "BBB")), today=THU, client=c2)
     assert s["status"] == "rebalanced" and [o[0] for o in c2.orders] == ["BBB"]
 
