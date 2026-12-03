@@ -9,7 +9,7 @@ import pandas as pd
 from . import paths
 from .labels import HORIZON, excess_labels, forward_returns
 from .registry import SOURCES, BuildContext, catalog
-from .universe import BENCHMARK, TRADABLE
+from .universe import BENCHMARK, TRADABLE, UNIVERSE_MODE
 from . import sources  # noqa: F401  (registers sources)
 
 
@@ -28,7 +28,16 @@ def load_prices(path=None) -> pd.DataFrame:
     return p
 
 
+def universe_mode() -> str:
+    """'sp500' (point-in-time) when the membership file is on disk, else 'legacy'."""
+    if UNIVERSE_MODE == "legacy" or not paths.membership_path.exists():
+        return "legacy"
+    return "sp500"
+
+
 def make_context(prices: pd.DataFrame, tickers: Optional[List[str]] = None, start=None) -> BuildContext:
+    if tickers is None and universe_mode() == "sp500":
+        tickers = sorted(set(prices["ticker"]) - {BENCHMARK})
     tickers = [t for t in (tickers or TRADABLE) if t in set(prices["ticker"])]
     bench = prices[prices["ticker"] == BENCHMARK].set_index("date").sort_index()
     dates = pd.DatetimeIndex(bench.index)
@@ -89,6 +98,20 @@ def build_features(prices: Optional[pd.DataFrame] = None, only: Optional[List[st
     keep = pd.Series(has_px, index=pd.MultiIndex.from_product([ctx.dates, ctx.tickers])).reindex(
         pd.MultiIndex.from_frame(out[["date", "ticker"]])).to_numpy()
     out = out[keep].reset_index(drop=True)
+
+    mode = universe_mode()
+    if mode == "sp500":
+        # point-in-time universe: keep (D, ticker) only if the stock was an S&P 500 member on D.
+        # features were computed on full price histories first (rolling windows need the past anyway).
+        from .membership import membership_mask
+        mask = membership_mask(ctx.dates, set(ctx.tickers))
+        m = mask.stack()
+        m = m[m]
+        member_idx = pd.MultiIndex.from_tuples(list(m.index), names=["date", "ticker"])
+        keep = pd.MultiIndex.from_frame(out[["date", "ticker"]]).isin(member_idx)
+        out = out[keep].reset_index(drop=True)
+    if verbose:
+        print(f"  universe: {mode} ({out.groupby('date')['ticker'].nunique().median():.0f} names on a typical day)")
 
     if save:
         out.to_csv(paths.features_path, index=False, float_format="%.6g")

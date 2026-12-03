@@ -18,7 +18,9 @@ collect (sources/*)  ->  feature store (date x ticker, one column per input, tag
 | `python scripts/pipeline/run_input_pipeline.py fetch` | downloads free data into `data/market/` (yfinance prices for the universe, FRED macro, earnings dates, today's options snapshot, a point-in-time copy of today's reddit rows) |
 | `python scripts/pipeline/run_input_pipeline.py research` | rebuilds the feature store, scores every input, backtests, writes `data/pipeline/backtest/report_YYYYMMDD.md` |
 | `python scripts/pipeline/run_input_pipeline.py daily` | evening job: fetch + build + (monthly) re-check of every input + today's ranked list in `data/pipeline/signals/` |
+| `python scripts/pipeline/run_input_pipeline.py news-backfill --start 2020-01-01` | one-off download of Alpaca news history (needs the free paper keys in `.env`; a few hours, resumable) |
 | `python scripts/quality/audit_reddit_data.py` | data-quality audit of the PRAW collection |
+| `python scripts/quality/backfill_reddit_archive.py --find-gaps` / `--gaps-only --process` | fill old Reddit holes from the free Arctic Shift archive |
 
 The daily Reddit collector (`src/orchestrator.py`) and paper trading are untouched. To run this every
 evening, schedule `run_input_pipeline.py daily` right after the orchestrator (same Task Scheduler job,
@@ -26,8 +28,11 @@ second action), or call `src.i_pipeline.run.daily()` at the end of `orchestrator
 
 ## Design rules
 
-* **Fixed universe** (`src/i_pipeline/universe.py`, ~110 liquid stocks + sector ETFs). Tickers don't enter
-  the data because Reddit happened to mention them, which was a selection bias in the old setup.
+* **Point-in-time universe** (`src/i_pipeline/membership.py`): on each date, only the stocks that were in the
+  S&P 500 *on that date* (free history from github.com/fja05680/sp500). A hand-picked 2026 list is full of
+  names we already know won (NVDA, PLTR, MSTR), which made anything leaning toward past winners look good.
+  The report prints how many member-days have no Yahoo prices (acquired/delisted companies), the bias that
+  is left. `RTSA_UNIVERSE=legacy` switches back to the old fixed list (`universe.py`) for comparison.
 * **Timing contract**: a value on row (D, ticker) must be public by D's evening run. The trade enters at
   the next open. Reddit UTC dates map to the next trading day; FRED is lagged a day; an earnings report
   counts only once its timestamp is before 6 PM New York time on D.
@@ -43,6 +48,30 @@ second action), or call `src.i_pipeline.run.daily()` at the end of `orchestrator
 * **Combine** (`combine.py`): IC-weighted sum of cross-sectional z-scores of PASS inputs, dropping
   near-duplicates (rank corr > 0.7, e.g. `ret_5d` vs `rel_ret_5d`). When nothing passes, the strategy
   sits in SPY instead of trading noise.
+
+## News (Alpaca, free)
+
+`src/i_pipeline/news.py` + `sources/news.py`. Every headline is labeled with what the market actually did:
+the stock's excess return vs SPY on the first close after the headline. A ridge regression on headline words,
+the stock (entity) and the outlet learns which kinds of news move prices, re-fit monthly on the past 24 months
+only. Its weights are written to `data/pipeline/news_term_weights.csv` (positive = tends to beat SPY that day).
+Features: news count and abnormal count, expected reaction, realized reaction, and the 5-day *surprise*
+(realized minus expected: over/under-reaction). The evaluator decides out of sample whether any of it
+predicts the next 5 days. Keys: `ALPACA_PAPER_API_KEY` and `ALPACA_PAPER_SECRET_KEY` in the repo `.env`;
+without them the news step is skipped and nothing else changes.
+
+## Reddit collection
+
+* Each run reads back to the last post it saw (up to 30 days), so a missed evening is picked up by the next one.
+  Reddit listings stop at ~1000 posts; if a busy subreddit had more than that during a gap, the hole goes to
+  `data/reddit_gaps.csv` and the window's top posts are pulled as a partial fill. Older holes:
+  `scripts/quality/backfill_reddit_archive.py` (free Arctic Shift archive).
+* Every (post, ticker) is kept in `post_tickers_all.csv`, and days in `reddit_daily_all.csv` are recomputed from
+  it. Before, a run that saw only the last hour of a day replaced that day's rows.
+* `src/utils/ticker_resolver.py` is the last gate on tickers: cashtags always count; acronyms (IMO, DCF, EPS, DD,
+  AI ...) need a cashtag; symbols that are everyday words (COST, CAT, NOW, GOLD ...) need a cashtag, a distinctive
+  company name or stock words next to them; company names that are ordinary words ("target", "aware", "nasdaq")
+  never count alone.
 
 ## Adding a new source
 

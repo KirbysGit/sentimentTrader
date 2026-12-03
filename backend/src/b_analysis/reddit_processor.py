@@ -13,6 +13,7 @@ from src.utils.config import suffixes, ticker_stop_terms, months, us_states, tim
 from src.utils.path_config import tickers_dir, reasoning_dir, processed_reddit_by_day_dir
 from src.utils.ticker_aliases import get_canonical_alias_map
 from src.utils.ticker_context import ticker_context, negative_context
+from src.utils.ticker_resolver import TickerResolver
 
 # helper imports.
 from src.b_analysis.helpers.booster import Booster
@@ -31,6 +32,10 @@ class RedditProcessor(Booster):
         # -- 2. preprocess universes.
         self.suffixes = suffixes
         self.ticker_by_name, self.aliases = self.build_name_maps(self.equity_universe)
+
+        # final gate against word collisions (TGT from "price target", IMO, DCF, GOLD ...).
+        self.ticker_resolver = TickerResolver(self.aliases)
+        self.tickers_rejected = defaultdict(int)
 
         # -- 3. ticker debugging funnel.
         self.tickers_extraction = 0
@@ -284,6 +289,15 @@ class RedditProcessor(Booster):
 
         # -- 6. per-post filtering: keep only meaningful tickers for this post.
         cleaned = self.clean_boosted(boosted, abs_floor=2, rel_pct=0.7)
+
+        # -- 6.1 collision gate: keep a ticker only if the post really talks about the stock
+        #    (cashtag, distinctive company name, or a symbol that isn't an everyday word/acronym).
+        if cleaned:
+            accepted = self.ticker_resolver.filter(cleaned.keys(), combined)
+            for t in cleaned:
+                if t not in accepted:
+                    self.tickers_rejected[t] += 1
+            cleaned = {t: s for t, s in cleaned.items() if t in accepted}
         if not cleaned:
             return
 
@@ -344,7 +358,7 @@ class RedditProcessor(Booster):
                 })
 
     
-    def process(self, df: pd.DataFrame, run_id: str) -> pd.DataFrame:
+    def process(self, df: pd.DataFrame, run_id: str, full_days: bool = False) -> pd.DataFrame:
 
         # raw data looks like :
         # - created_utc, id, subreddit, flair, score, upvote_ratio, num_comments
@@ -370,6 +384,9 @@ class RedditProcessor(Booster):
         print(f"processed {Fore.GREEN}{self.tickers_extraction}{Style.RESET_ALL} tickers from {Fore.YELLOW}{self.posts_with_tickers}{Style.RESET_ALL} posts with tickers")
         print(f"kept {Fore.GREEN}{self.ticker_stops}{Style.RESET_ALL} tickers after stop-words filter from {Fore.YELLOW}{self.tickers_extraction}{Style.RESET_ALL} candidates")
         print(f"kept {Fore.GREEN}{self.tickers_boosted}{Style.RESET_ALL} tickers after boosting (score > 0) from {Fore.YELLOW}{self.ticker_stops}{Style.RESET_ALL} candidates")
+        if self.tickers_rejected:
+            top_rej = sorted(self.tickers_rejected.items(), key=lambda x: x[1], reverse=True)[:10]
+            print(f"rejected as word collisions: {Fore.YELLOW}{top_rej}{Style.RESET_ALL}")
 
         # --- output 1: posts df (post_id, title, text) ---
         self.posts_df = pd.DataFrame(self.posts).drop_duplicates(subset=["post_id"], keep="last")
@@ -434,59 +451,113 @@ class RedditProcessor(Booster):
         post_ticker_df["created_at"] = post_ticker_df["created_at"].dt.strftime("%Y-%m-%dT%H:%M:%S%z")
 
         # --- output 3: daily ticker table + historical master ---
-        
-        # -- set up the daily dataframe.
-        post_ticker_df["weighted_numer"] = post_ticker_df["post_sentiment"] * post_ticker_df["engagement"]
-        daily_df = (
-            post_ticker_df.groupby(["created_date", "ticker"], as_index=False)
-            .agg(
-                mention_count=("post_id", "nunique"),
-                total_engagement=("engagement", "sum"),
-                avg_sentiment=("post_sentiment", "mean"),
-                boost_score_sum=("boost_score", "sum"),
-                subreddit_diversity=("subreddit", "nunique"),
-                weighted_numer=("weighted_numer", "sum"),
-            )
-        )
-        
-        # -- calculate the weighted sentiment.
-        daily_df["weighted_sentiment"] = daily_df.apply(
-            lambda r: (r["weighted_numer"] / r["total_engagement"]) if r["total_engagement"] else 0.0,
-            axis=1,
-        )
 
-        # -- drop the weighted numer column.
-        daily_df = daily_df.drop(columns=["weighted_numer"], errors="ignore")
-
-        # -- rename the created_date column to date.
-        daily_df = daily_df.rename(columns={"created_date": "date"}).sort_values(["date", "ticker"]).reset_index(drop=True)
-
-        # -- update master daily table (append + dedupe by date,ticker)
-        master_path = processed_reddit_by_day_dir / "reddit_daily_all.csv"
-        
+        # -- update master tables.
+        #    old behaviour (append + keep the last row per date,ticker) let a run that only saw *part* of a
+        #    day overwrite the full day, and backfilled posts did the same. now: keep every (post, ticker)
+        #    in post_tickers_all.csv and recompute whole days from it.
         try:
-            # -- append to the master daily table if it exists.
-            if master_path.exists():
-                old = pd.read_csv(master_path)
-                combined_all = pd.concat([old, daily_df], ignore_index=True)
-            else:
-                combined_all = daily_df.copy()
-    
-            # -- convert the date and ticker columns to strings.
-            combined_all["date"] = combined_all["date"].astype(str)
-            combined_all["ticker"] = combined_all["ticker"].astype(str)
-            combined_all = (
-                combined_all.drop_duplicates(subset=["date", "ticker"], keep="last")
-                .sort_values(["date", "ticker"])
-                .reset_index(drop=True)
-            )
-
-            # -- save the master daily table.
-            combined_all.to_csv(master_path, index=False)
-        except Exception:
-            # non-fatal: don't break the pipeline if the master file is locked/corrupt
-            pass
+            update_daily_masters(post_ticker_df, processed_reddit_by_day_dir, full_days=full_days)
+        except Exception as e:
+            # non-fatal: don't break the pipeline if a master file is locked/corrupt
+            print(f"{Fore.YELLOW}could not update reddit master tables: {e}{Style.RESET_ALL}")
 
         return post_ticker_df
 
 
+
+
+DAILY_COLS = ["date", "ticker", "mention_count", "total_engagement", "avg_sentiment", "boost_score_sum",
+              "subreddit_diversity", "weighted_sentiment"]
+
+
+def aggregate_daily(post_ticker_df: pd.DataFrame) -> pd.DataFrame:
+    """(post, ticker) rows -> one row per (UTC date, ticker), same columns as reddit_daily_all.csv."""
+    d = post_ticker_df.copy()
+    d["weighted_numer"] = d["post_sentiment"] * d["engagement"]
+    daily = (
+        d.groupby(["created_date", "ticker"], as_index=False)
+        .agg(
+            mention_count=("post_id", "nunique"),
+            total_engagement=("engagement", "sum"),
+            avg_sentiment=("post_sentiment", "mean"),
+            boost_score_sum=("boost_score", "sum"),
+            subreddit_diversity=("subreddit", "nunique"),
+            weighted_numer=("weighted_numer", "sum"),
+        )
+    )
+    daily["weighted_sentiment"] = (daily["weighted_numer"] / daily["total_engagement"].where(daily["total_engagement"] != 0)).fillna(0.0)
+    daily = daily.rename(columns={"created_date": "date"})
+    return daily[DAILY_COLS].sort_values(["date", "ticker"]).reset_index(drop=True)
+
+
+def update_daily_masters(post_ticker_df: pd.DataFrame, out_dir: Path, full_days: bool = False) -> pd.DataFrame:
+    """Merge new (post, ticker) rows into post_tickers_all.csv and rebuild the touched days of
+    reddit_daily_all.csv from it.
+
+    - A post seen again (engagement refresh, or a re-run) replaces its old snapshot, keeping the highest
+      engagement. Tickers found earlier in its comments are kept (refreshes don't re-read comments).
+    - The post-level master only holds every post from the day it was created on (`complete_from`, saved
+      next to it). Days from then on are recomputed from scratch, so a partial run adds to a day instead
+      of overwriting it. Older days keep their existing rows untouched; new (date, ticker) pairs, e.g.
+      from an archive backfill of an empty day, are only added.
+    - full_days=True (archive backfill): the batch holds every post of each day it touches, so those days
+      are rebuilt from it outright and the live-collection marker (`complete_from`) is left alone.
+    """
+    import json
+    out_dir = Path(out_dir)
+    post_path = out_dir / "post_tickers_all.csv"
+    meta_path = out_dir / "post_tickers_all.meta.json"
+    daily_path = out_dir / "reddit_daily_all.csv"
+    new = post_ticker_df.copy()
+    new["post_id"] = new["post_id"].astype(str)
+    new["created_date"] = new["created_date"].astype(str)
+    if post_path.exists():
+        old = pd.read_csv(post_path, dtype={"post_id": str, "created_date": str})
+        allp = pd.concat([old, new], ignore_index=True)
+    else:
+        allp = new
+    complete_from = None
+    if meta_path.exists():
+        try:
+            complete_from = json.loads(meta_path.read_text(encoding="utf-8")).get("complete_from")
+        except Exception:
+            complete_from = None
+    if complete_from is None and not full_days:
+        # first run with the post-level master: only the newest day in this batch is fully covered by it
+        # (older days in the batch come from the engagement refresh, which skips comment-only tickers).
+        complete_from = str(new["created_date"].max())
+        meta_path.write_text(json.dumps({"complete_from": complete_from}), encoding="utf-8")
+    allp["engagement"] = pd.to_numeric(allp["engagement"], errors="coerce").fillna(0)
+    # newest snapshot wins for sentiment/boost; engagement = the max ever seen for that post.
+    allp["engagement"] = allp.groupby("post_id")["engagement"].transform("max")
+    allp = allp.drop_duplicates(subset=["post_id", "ticker"], keep="last").reset_index(drop=True)
+    allp.to_csv(post_path, index=False)
+
+    touched = set(new["created_date"])
+    if full_days:
+        rebuild_dates = set(touched)
+    else:
+        rebuild_dates = {d for d in touched if complete_from is not None and d >= complete_from}
+    add_only_dates = touched - rebuild_dates
+    fresh = aggregate_daily(allp[allp["created_date"].isin(rebuild_dates)])
+    extra = aggregate_daily(allp[allp["created_date"].isin(add_only_dates)]) if add_only_dates else None
+
+    if daily_path.exists():
+        old_daily = pd.read_csv(daily_path)
+        old_daily["date"] = old_daily["date"].astype(str)
+        old_daily["ticker"] = old_daily["ticker"].astype(str)
+        keep_old = old_daily[~old_daily["date"].isin(rebuild_dates)]
+        parts = [keep_old, fresh]
+        if extra is not None and not extra.empty:
+            have = set(zip(keep_old["date"], keep_old["ticker"]))
+            parts.append(extra[[(d, t) not in have for d, t in zip(extra["date"], extra["ticker"])]])
+        combined = pd.concat(parts, ignore_index=True)
+    else:
+        combined = pd.concat([fresh] + ([extra] if extra is not None else []), ignore_index=True)
+    combined["date"] = combined["date"].astype(str)
+    combined["ticker"] = combined["ticker"].astype(str)
+    combined = (combined.drop_duplicates(subset=["date", "ticker"], keep="first")
+                .sort_values(["date", "ticker"]).reset_index(drop=True))
+    combined.to_csv(daily_path, index=False)
+    return combined
