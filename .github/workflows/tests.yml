@@ -19,7 +19,7 @@ jobs:
           python-version: "3.11"
           cache: pip
           cache-dependency-path: backend/requirements.txt
-      - name: Install (no torch/transformers: tests don't load the sentiment models)
+      - name: Install without torch or transformers (tests do not load the sentiment models)
         run: |
           grep -v -E "^(torch|transformers)" requirements.txt > /tmp/req.txt
           pip install -r /tmp/req.txt pytest

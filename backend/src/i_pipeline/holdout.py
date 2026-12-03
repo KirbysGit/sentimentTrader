@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from datetime import datetime, timezone
 from typing import Dict, Optional
 
@@ -114,7 +115,9 @@ def procedure() -> Dict:
     from . import backtest, combine, evaluate
     from .registry import catalog
     return {
-        "T_PASS": evaluate.T_PASS, "MIN_BLOCKS": evaluate.MIN_BLOCKS, "EMBARGO": evaluate.EMBARGO,
+        "T_PASS": evaluate.T_PASS, "MIN_BLOCKS": evaluate.MIN_BLOCKS,
+        "FAMILY_ALPHA": getattr(evaluate, "FAMILY_ALPHA", None),
+        "PASS_BAR_MODE": os.getenv("RTSA_PASS_BAR", "adaptive").strip().lower(), "EMBARGO": evaluate.EMBARGO,
         "TRAIN_LOOKBACK_MONTHS": evaluate.TRAIN_LOOKBACK_MONTHS, "STATUS_WINDOW_MONTHS": evaluate.STATUS_WINDOW_MONTHS,
         "MAX_CORR": combine.MAX_CORR, "TOP_N": backtest.TOP_N, "COST_BPS_PER_SIDE": backtest.COST_BPS_PER_SIDE,
         "inputs": sorted(catalog()["feature"].tolist()),
