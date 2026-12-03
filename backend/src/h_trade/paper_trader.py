@@ -136,6 +136,8 @@ def targets_from_signals(signals: pd.DataFrame | None) -> tuple[str, dict]:
 def is_rebalance_day(today: pd.Timestamp, held: dict, new_mode: str, state: dict) -> tuple[bool, str]:
     if not held:
         return True, "book is empty"
+    if state.get("rebalance_incomplete"):
+        return True, "retrying orders that failed in the last rebalance"
     if state.get("mode") and state.get("mode") != new_mode:
         return True, f"switching from {state.get('mode')} to {new_mode}"
     if today.weekday() == int(CFG["rebalance_weekday"]):
@@ -281,7 +283,7 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
 
     why_target = ("model picks: " + ", ".join(targets)) if new_mode == "model" else \
         f"no input passes its out-of-sample test, so the book holds the {CFG['baseline_symbol']} baseline"
-    orders = 0
+    orders = failed = 0
 
     # cancel this bot's own unfilled orders from earlier runs so they don't stack up.
     if mode == "paper":
@@ -301,6 +303,7 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
             log.add(sym, "close", f"{why_rb}; not in today's targets ({why_target})", target_usd=0.0, usd=mv,
                     side="sell" if p["side"] == "long" else "buy", order_id=(o or {}).get("id", ""), status=(o or {}).get("status", ""))
         except Exception as e:
+            failed += 1
             log.add(sym, "close_failed", f"error: {e}", target_usd=0.0, usd=mv)
 
     # 6b. resize / open toward each target (dollar notional, fractional shares).
@@ -337,13 +340,18 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
             log.add(sym, "open" if cur == 0 else side, why, target_usd=tgt, usd=abs(diff), side=side,
                     order_id=o.get("id", ""), status=o.get("status", ""))
         except Exception as e:
+            failed += 1
             log.add(sym, "order_failed", f"{why}; error: {e}", target_usd=tgt, usd=abs(diff), side=side)
 
-    state.update({"mode": new_mode, "last_rebalance": today.date().isoformat()})
+    if failed:
+        # keep the old mode/date so the next run rebalances again and retries what failed.
+        state["rebalance_incomplete"] = True
+    else:
+        state.update({"mode": new_mode, "last_rebalance": today.date().isoformat(), "rebalance_incomplete": False})
     if mode != "paper":
         state["dry_holdings"] = held_dry
     _save(today, equity, book, state, persist)
-    return _finish(log, {**base, "status": "rebalanced", "orders": orders, "strategy": new_mode,
+    return _finish(log, {**base, "status": "rebalance_incomplete" if failed else "rebalanced", "orders": orders, "strategy": new_mode,
                          "targets": ";".join(f"{t}:{v:.2f}" for t, v in targets.items())})
 
 

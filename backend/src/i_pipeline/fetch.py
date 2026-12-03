@@ -288,7 +288,8 @@ def snapshot_earnings_calendar(days_ahead: int = 14) -> pd.DataFrame | None:
     except Exception as ex:
         print(f"  earnings calendar: nasdaq unavailable ({type(ex).__name__}); using yfinance dates on disk")
         frames, src = [], "yfinance"
-    out = pd.concat([f for f in frames if not f.empty], ignore_index=True) if frames else pd.DataFrame()
+    frames = [f for f in frames if not f.empty]
+    out = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
     if out.empty and paths.earnings_path.exists():
         from .sources.earnings import load_earnings
         e = load_earnings()

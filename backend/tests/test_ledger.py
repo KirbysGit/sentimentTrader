@@ -123,3 +123,13 @@ def test_multiplier_rules():
     # parked stays parked until the recent record is positive again
     assert L.multiplier(-0.2, 50, True)[0] == "PARKED"
     assert L.multiplier(0.3, 50, True)[0] == "ACTIVE"
+
+
+def test_multiplier_follows_current_sign_version(tmp_ledger):
+    feats = make_feats()
+    write_status(tmp_ledger, {"x.bad": 1})
+    L.update(feats=feats, replay_days=120)
+    assert L.multipliers()["x.bad"] == 0.0
+    # the evaluator flips its sign: the new version has no record yet, so it starts fresh at x1.
+    write_status(tmp_ledger, {"x.bad": -1})
+    assert L.multipliers()["x.bad"] == 1.0

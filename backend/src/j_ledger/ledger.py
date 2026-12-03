@@ -271,15 +271,24 @@ def _log_events(prev: pd.DataFrame, card: pd.DataFrame, today) -> None:
 
 
 def multipliers() -> Dict[str, float]:
-    """feature name -> weight multiplier for the model (latest version of each input signal). Missing -> 1."""
-    if not status_path.exists() or not scorecard_path.exists():
+    """feature name -> weight multiplier for the model, for the version that matches the feature's *current*
+    learned sign. A version with no resolved record yet (e.g. right after a sign flip) is WARMING_UP -> 1.0."""
+    if not scorecard_path.exists():
         return {}
     card = pd.read_csv(scorecard_path)
     if card.empty:
         return {}
-    card = card[card["signal_id"].str.startswith("input.")].sort_values("last_pred")
-    latest = card.groupby("signal_id").tail(1)
-    return {sid[len("input."):]: float(m) for sid, m in zip(latest["signal_id"], latest["weight_mult"])}
+    by_ver = {(r.signal_id, r.version): float(r.weight_mult) for r in card.itertuples()}
+    now, _ = _load_status()
+    if now is None or now.empty:
+        return {}
+    out = {}
+    for f, sgn in zip(now["feature"], now["sign"]):
+        if not sgn or sgn != sgn:
+            continue
+        sid = f"input.{f}"
+        out[f] = by_ver.get((sid, version_of(sid, f"sign={int(sgn)}")), 1.0)
+    return out
 
 
 def todays_events(today) -> pd.DataFrame:
