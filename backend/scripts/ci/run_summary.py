@@ -17,6 +17,10 @@ def main() -> int:
         print("no evening_runs.csv: the evening steps did not run")
         return 1
     row = pd.read_csv(log).iloc[-1].dropna()
+    started = os.getenv("RUN_STARTED", "")  # %Y%m%d_%H%M%S UTC, set by the workflow just before the run
+    if started and str(row.get("run_id", "")) < started:
+        print(f"the evening steps wrote no result this run (last row is {row.get('run_id')}, run started {started})")
+        return 1
     lines = [f"### Evening run {row.get('run_id', '?')}", "", "| step | result |", "|---|---|"]
     failed = []
     for k, v in row.items():

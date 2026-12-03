@@ -21,7 +21,7 @@ def _feats(start="2026-10-01", end="2027-01-29", tickers=("A", "B", "C")):
 def test_clip_drops_window_and_blanks_labels_that_reach_into_it():
     f = holdout.clip_for_research(_feats())
     assert pd.to_datetime(f["date"]).max() < holdout.start()
-    last_days = sorted(f["date"].unique())[-6:]
+    last_days = sorted(f["date"].unique())[-8:]
     assert f[f["date"].isin(last_days)]["y_excess_5d"].isna().all()
     assert f[~f["date"].isin(last_days)]["y_excess_5d"].notna().all()
     holdout.assert_research_safe(f)  # clipped store is fine
@@ -36,7 +36,10 @@ def test_research_paths_refuse_holdout_labels():
     y = evaluate.to_wide(f, "y_excess_5d")
     with pytest.raises(holdout.HoldoutViolation):
         backtest.run_portfolio(y, y, top_n=1)
-    # the backtest is fine when it stops before the window
+    # labels dated just before the window still use prices inside it
+    with pytest.raises(holdout.HoldoutViolation):
+        backtest.run_portfolio(y[y.index < "2026-12-05"], y, top_n=1)
+    # the backtest is fine when its labels end before the window
     backtest.run_portfolio(y[y.index < "2026-11-20"], y, top_n=1)
 
 
@@ -75,3 +78,10 @@ def test_final_test_waits_for_the_window_and_runs_once(tmp_holdout):
     (tmp_holdout / "final_result.json").write_text(json.dumps({"ran": True}))
     with pytest.raises(holdout.HoldoutViolation):
         holdout.final_test(today=pd.Timestamp("2027-07-01"))
+
+
+def test_final_test_refuses_stale_data_without_using_up_the_run(tmp_holdout):
+    stale = _feats(end="2026-12-04")
+    with pytest.raises(holdout.HoldoutViolation, match="NOT used up"):
+        holdout.final_test(feats=stale, today=pd.Timestamp("2027-07-01"))
+    assert not (tmp_holdout / "final_result.json").exists()

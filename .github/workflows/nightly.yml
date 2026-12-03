@@ -95,6 +95,7 @@ jobs:
         timeout-minutes: 150
         run: |
           mkdir -p data/logs
+          echo "RUN_STARTED=$(date -u +%Y%m%d_%H%M%S)" >> "$GITHUB_ENV"
           log="data/logs/nightly_$(date -u +%Y%m%d_%H%M%S).log"
           if [ "${{ inputs.evening_only }}" = "true" ]; then
             python scripts/pipeline/run_evening.py > "$log" 2>&1 || echo "run_evening exited $?" >> "$log"

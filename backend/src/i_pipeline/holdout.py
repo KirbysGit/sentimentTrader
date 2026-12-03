@@ -67,17 +67,18 @@ def _label_cols(df: pd.DataFrame):
     return [c for c in df.columns if c.startswith("y_")]
 
 
-def clip_for_research(feats: pd.DataFrame, horizon: Optional[int] = None) -> pd.DataFrame:
-    """A copy of the feature store that research may use: rows on/after HOLDOUT_START dropped, and labels
-    blanked on the last horizon+1 trading days before it (their 5-day return is measured inside the window)."""
+def label_cutoff() -> pd.Timestamp:
+    """First date whose label may reach into the window. A label runs from the next open to the open HORIZON
+    days later (HORIZON + 1 trading days); 2 extra business days cover market holidays."""
     from .labels import HORIZON
-    h = (horizon or HORIZON) + 1
+    return start() - pd.offsets.BDay(HORIZON + 3)
+
+
+def clip_for_research(feats: pd.DataFrame) -> pd.DataFrame:
+    """A copy of the feature store that research may use: rows on/after HOLDOUT_START dropped, and labels
+    blanked from label_cutoff() on (their 5-day return is measured inside the window)."""
     out = feats[pd.to_datetime(feats["date"]) < start()].copy()
-    if out.empty:
-        return out
-    dates = np.sort(pd.to_datetime(out["date"]).unique())
-    tail = set(pd.DatetimeIndex(dates[-h:]))
-    mask = pd.to_datetime(out["date"]).isin(tail)
+    mask = pd.to_datetime(out["date"]) >= label_cutoff()
     for c in _label_cols(out):
         out.loc[mask, c] = np.nan
     return out
@@ -99,10 +100,10 @@ def assert_research_safe(labels, what: str = "research") -> None:
         dates = pd.to_datetime(labels.index[known.values])
     else:
         return
-    if len(dates) and (dates >= start()).any():
-        first = pd.Timestamp(dates[dates >= start()].min()).date()
+    if len(dates) and (dates >= label_cutoff()).any():
+        first = pd.Timestamp(dates[dates >= label_cutoff()].min()).date()
         raise HoldoutViolation(
-            f"{what} was given labels from {first}, inside the locked holdout ({HOLDOUT_START} to {HOLDOUT_END}). "
+            f"{what} was given labels from {first}, which reach into the locked holdout ({HOLDOUT_START} to {HOLDOUT_END}). "
             "Use holdout.clip_for_research(feats) first. Only holdout.final_test() may score the window.")
 
 
@@ -158,6 +159,19 @@ def check_lock(note: str = "") -> Dict:
 
 # ---------- the one final test ----------
 
+def _check_coverage(feats: pd.DataFrame, label: str) -> None:
+    """Refuse (without using up the one clean run) unless the store has resolved labels across the window."""
+    d = pd.to_datetime(feats.loc[feats[label].notna(), "date"])
+    have = pd.DatetimeIndex(d[(d >= start()) & (d < end())].unique())
+    expected = pd.bdate_range(start(), end() - pd.Timedelta(days=1))
+    last_needed = end() - pd.offsets.BDay(3)
+    if len(have) < 0.9 * len(expected) or (len(have) and have.max() < last_needed) or not len(have):
+        last = have.max().date() if len(have) else "none"
+        raise HoldoutViolation(
+            f"the feature store has resolved labels on {len(have)} of ~{len(expected)} window days (last: {last}). "
+            "Refresh the data (daily run / build_features) first; the final test was NOT used up.")
+
+
 def final_test(force: bool = False, feats: Optional[pd.DataFrame] = None, today: Optional[pd.Timestamp] = None) -> Dict:
     """Score the frozen walk-forward procedure on the holdout window. Runs once."""
     global _final_test_active
@@ -174,6 +188,7 @@ def final_test(force: bool = False, feats: Optional[pd.DataFrame] = None, today:
     from .run import _strategies
 
     feats = load_features() if feats is None else feats
+    _check_coverage(feats, LABEL)
     _final_test_active = True
     try:
         res = walk_forward_eval(feats, verbose=False, live=True)
