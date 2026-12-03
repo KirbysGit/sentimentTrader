@@ -7,7 +7,7 @@ from typing import Dict, List
 import numpy as np
 import pandas as pd
 
-from . import paths
+from . import holdout, paths
 from .backtest import random_baseline, run_portfolio, score_ic, summarize
 from .build import build_features, load_features
 from .combine import MAX_CORR, _cs_corr, composite, recipes, zscores
@@ -48,6 +48,11 @@ def research(rebuild: bool = True, first_test: str = "2020-01-01") -> str:
     paths.ensure_dirs()
     print("1/4 building feature store")
     feats = build_features() if rebuild or not paths.features_path.exists() else load_features()
+    holdout.check_lock("research")
+    n_all = feats["date"].nunique()
+    feats = holdout.clip_for_research(feats)
+    print(f"  locked holdout: research sees {feats['date'].nunique()} of {n_all} days "
+          f"(nothing from {holdout.HOLDOUT_START}; the final test opens {holdout.FINAL_TEST_READY})")
     print("2/4 scoring each input out of sample (monthly walk-forward)")
     res = walk_forward_eval(feats, first_test=first_test)
     save_status(res)
@@ -124,7 +129,9 @@ def _report(feats, res: EvalResult, tables, recs, universe_lines=None) -> str:
              f"Feature store: {len(feats):,} rows, {feats['ticker'].nunique()} tickers, "
              f"{feats['date'].min().date()} to {feats['date'].max().date()}.",
              "Label: 5-day return from next open, minus SPY over the same window. Weekly rebalance, top 10, 5 bps/side costs.",
-             "annual_vs_universe_% compares against buying the whole universe equally on invested weeks.", ""]
+             "annual_vs_universe_% compares against buying the whole universe equally on invested weeks.",
+             f"Locked holdout: everything from {holdout.HOLDOUT_START} to {holdout.HOLDOUT_END} is hidden from this "
+             f"report and from all tuning; it is scored once, on {holdout.FINAL_TEST_READY} or later.", ""]
     lines += list(universe_lines or [])
     lines += [
              "## Input status (as of the latest month)", "",
@@ -166,7 +173,11 @@ def daily(fetch: bool = True, top_n: int = 10, options: bool = True, return_feat
             needs_recheck = False
     if needs_recheck:
         print("  monthly re-check of every input")
-        save_status(walk_forward_eval(feats, verbose=False))
+        save_status(walk_forward_eval(feats, verbose=False, live=True))
+    try:
+        holdout.check_lock("evening")
+    except Exception as ex:  # bookkeeping must never stop tonight's picks; a moved window is shouted, not fatal
+        print(f"  HOLDOUT WARNING: {ex}")
     status = pd.read_csv(paths.input_status_path)
 
     passing = status[(status["status"] == "PASS") & (status["sign"] != 0)].sort_values("oos_ic_12m", ascending=False)

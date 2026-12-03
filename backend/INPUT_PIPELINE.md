@@ -88,3 +88,19 @@ it up. Set `min_history_months` so it isn't judged before it has enough data (op
 * `data/pipeline/feature_catalog.csv` every input with its source, kind and description.
 * `data/pipeline/input_status.csv` current PASS/PARKED/NEW per input; `input_status_history.csv` every month.
 * `data/pipeline/backtest/` summaries, weekly picks, recipes, markdown report.
+
+## Locked holdout (src/i_pipeline/holdout.py)
+
+With 30+ inputs and only months of Reddit/options history, some inputs will look good by luck, and every
+backtest so far has been seen by whoever tuned the rules. So the 26 weeks from **2026-12-07 to 2027-06-07** are
+locked: research, backtests and IC checks refuse any label in that window (`HoldoutViolation`), and
+`research` works on a clipped store (window dropped, plus the last 6 days before it whose 5-day label reaches
+into it). The evening job still uses every day, since it has to make tonight's picks; that is the procedure
+running, not research, so don't change rules because of what the live ledger shows during the window.
+
+* `data/holdout/lock.json` records the window and a fingerprint of the procedure (pass bar, windows, max
+  correlation, top N, list of inputs). Moving the window raises; changing the procedure is allowed but is
+  logged in `data/holdout/changes.csv` and printed in the final test.
+* From 2027-06-17: `python scripts/pipeline/run_input_pipeline.py holdout-final` scores the procedure on the
+  window once (`data/holdout/final_report.md`). A second run needs `--force` and is marked as a re-run.
+* `python scripts/pipeline/run_input_pipeline.py holdout` shows the lock and any changes.

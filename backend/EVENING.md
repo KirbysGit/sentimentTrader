@@ -1,5 +1,7 @@
 # Evening steps (after the 6 PM collection)
 
+These now run nightly in the cloud (GitHub Actions), not on the PC: see CLOUD.md.
+
 `src/orchestrator.py` collects Reddit and prices (stages 1 to 4), then always runs `src/evening.py`, even if
 collection stopped early. Every evening step is wrapped on its own, so one failing never stops the next and
 none of them can break collection. Turn them all off with `RTSA_EVENING=0` in `.env`.
