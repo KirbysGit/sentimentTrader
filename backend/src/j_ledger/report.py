@@ -81,7 +81,7 @@ def build_report(steps: Optional[Dict[str, str]] = None, day: Optional[str] = No
     day = day or datetime.now().date().isoformat()
     preds = _read(L.predictions_path)
     outs = _read(L.outcomes_path)
-    card = _read(L.scorecard_path)
+    card = L.current_card(_read(L.scorecard_path))   # each signal's current version only
     signals_files = sorted(paths.signals_dir.glob("signals_*.csv"))
     sig = pd.read_csv(signals_files[-1]) if signals_files else pd.DataFrame()
     eq = _read(paths.trading_dir / "paper_equity.csv")
@@ -158,8 +158,8 @@ def build_report(steps: Optional[Dict[str, str]] = None, day: Optional[str] = No
             g = today_p[today_p["signal_id"] == sid].sort_values("rank")
             if g.empty:
                 continue
-            st = card[(card["signal_id"] == sid) & (card["version"] == g["version"].iloc[0])] if not card.empty else pd.DataFrame()
-            rows.append({"signal": sid, "status": st["status"].iloc[0] if not st.empty else "NEW",
+            st = card[card["signal_id"] == sid] if not card.empty else pd.DataFrame()
+            rows.append({"signal": sid, "status": st["status"].iloc[0] if not st.empty else "WARMING_UP",
                          "weight": st["weight_mult"].iloc[0] if not st.empty else 1.0,
                          "top 5 picks": ", ".join(g["ticker"].head(5))})
         lines += [f"{today_p['signal_id'].nunique()} signals made picks on {today_p['date'].max()}. Ordered by recent live record:", "",
@@ -167,12 +167,16 @@ def build_report(steps: Optional[Dict[str, str]] = None, day: Optional[str] = No
 
     # --- scorecard
     if not card.empty:
-        lines += ["## Signal scorecard (each signal's paper record vs SPY)", "",
+        older = _read(L.scorecard_path)
+        n_old = 0 if older.empty else len(older) - len(card[card["n_resolved"] > 0])
+        lines += ["## Signal scorecard (each signal's paper record vs SPY, current version)", "",
                   "mean_excess_5d_% = average 5-day basket return minus SPY; paper_pnl_% = running total if 1/5 of the money "
                   "went into each day's basket; t_recent = t-stat over the last 60 predictions, which sets the weight.", "",
                   _table(card.sort_values("t_recent", ascending=False),
                          ["signal_id", "version", "status", "weight_mult", "n_resolved", "mean_excess_5d_%", "hit_rate_%",
                           "paper_pnl_%", "t_recent"], 60)]
+        if n_old > 0:
+            lines += [f"{n_old} older version(s) (before a sign flip or recipe change) keep their record in data/ledger/scorecard.csv.", ""]
 
     # --- paper trading
     lines += ["## Paper trading", ""]

@@ -141,7 +141,7 @@ def record(preds: pd.DataFrame) -> int:
     if not old.empty:
         keep = ~pd.Series(list(zip(old["date"], old["signal_id"])), index=old.index).isin(key_new)
         old = old[keep]
-    out = pd.concat([old, preds], ignore_index=True).sort_values(["date", "signal_id", "rank"])
+    out = (pd.concat([old, preds], ignore_index=True) if not old.empty else preds.copy()).sort_values(["date", "signal_id", "rank"])
     out["date"] = pd.to_datetime(out["date"]).dt.strftime("%Y-%m-%d")
     out.to_csv(predictions_path, index=False)
     return len(preds)
@@ -178,7 +178,7 @@ def resolve(feats: pd.DataFrame, today: Optional[pd.Timestamp] = None) -> pd.Dat
                      "hit_rate": float((r > 0).mean()), "resolved_on": pd.Timestamp(today).strftime("%Y-%m-%d")})
     new = pd.DataFrame(rows, columns=OUT_COLS)
     if not new.empty:
-        out = pd.concat([outs, new], ignore_index=True).sort_values(["date", "signal_id"])
+        out = (pd.concat([outs, new], ignore_index=True) if not outs.empty else new.copy()).sort_values(["date", "signal_id"])
         out["date"] = pd.to_datetime(out["date"]).dt.strftime("%Y-%m-%d")
         out.to_csv(outcomes_path, index=False, float_format="%.6g")
     return new
@@ -291,6 +291,26 @@ def multipliers() -> Dict[str, float]:
     return out
 
 
+def current_card(card: Optional[pd.DataFrame] = None) -> pd.DataFrame:
+    """One row per signal: the version of its most recent prediction (the one the model uses tonight).
+    A current version with no resolved record yet shows as WARMING_UP with weight 1."""
+    card = pd.read_csv(scorecard_path) if card is None and scorecard_path.exists() else card
+    preds = _read(predictions_path, PRED_COLS)
+    if preds.empty:
+        return pd.DataFrame() if card is None else card.iloc[0:0]
+    cur = preds.sort_values("date").groupby("signal_id").tail(1)[["signal_id", "version"]]
+    if card is None or card.empty:
+        out = cur.copy()
+    else:
+        out = cur.merge(card, on=["signal_id", "version"], how="left")
+    if "status" not in out.columns:
+        out["status"], out["weight_mult"], out["n_resolved"] = np.nan, np.nan, np.nan
+    out["status"] = out["status"].fillna("WARMING_UP")
+    out["weight_mult"] = out["weight_mult"].fillna(1.0)
+    out["n_resolved"] = out["n_resolved"].fillna(0).astype(int)
+    return out
+
+
 def todays_events(today) -> pd.DataFrame:
     if not events_path.exists():
         return pd.DataFrame()
@@ -331,6 +351,7 @@ def update(feats: Optional[pd.DataFrame] = None, signals: Optional[pd.DataFrame]
     n += record(model_predictions(signals))
     new = resolve(feats, today=last)
     card = scorecard(today=last)
-    counts = card["status"].value_counts().to_dict() if not card.empty else {}
+    cur = current_card(card if not card.empty else None)
+    counts = cur["status"].value_counts().to_dict() if not cur.empty else {}
     print(f"  ledger: recorded {n} picks, resolved {len(new)} predictions; signals by status {counts}")
     return {"recorded": n, "resolved": len(new), "status_counts": counts, "as_of": last.date().isoformat()}

@@ -137,3 +137,13 @@ def test_failed_order_is_retried_next_run():
     c2 = FakeClient(positions={"AAA": 490.0})
     s = PT.run_paper_trading(sig("2026-12-03", picks=("AAA", "BBB")), today=THU, client=c2)
     assert s["status"] == "rebalanced" and [o[0] for o in c2.orders] == ["BBB"]
+
+
+def test_switch_from_simulated_to_paper_starts_a_clean_equity_history(tmp_trading):
+    PT.run_paper_trading(sig("2026-12-02"), today=WED, client=None)  # no keys: simulated book
+    if PT.state_path.exists():
+        assert PT.load_state()["start_mode"] == "dry_run"
+    PT.run_paper_trading(sig("2026-12-03"), today=THU, client=FakeClient())
+    eq = pd.read_csv(PT.equity_log)
+    assert list(eq["date"]) == ["2026-12-03"]
+    assert PT.load_state()["start_mode"] == "paper"

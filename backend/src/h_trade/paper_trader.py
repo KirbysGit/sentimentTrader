@@ -215,7 +215,9 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
     log = _Log(run_id, mode, signal_date_s)
     state = load_state()
     # a manual --dry-run must never reset the real paper book's state or equity history.
-    persist = not (mode == "dry_run" and state.get("start_mode") == "paper")
+    # an explicit --dry-run (keys or not) is a preview only: nothing is saved. Without keys the scheduled run
+    # keeps a simulated dry-run book, which is archived when real paper trading starts (no mixed history).
+    persist = not dry_run
     if not persist:
         state = {}
     capital = float(CFG["capital_usd"])
@@ -241,6 +243,8 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
         log.add("*", "note", "dry run (no ALPACA_PAPER_API_KEY / ALPACA_PAPER_SECRET_KEY in .env, or --dry-run): nothing is sent")
     if not state.get("start_equity") or state.get("start_mode") != mode:
         # first run (or first run with real paper keys after dry runs): the book starts now.
+        if state.get("start_mode") and equity_log.exists() and persist:
+            equity_log.rename(equity_log.with_name(f"paper_equity_{state['start_mode']}_until_{today:%Y%m%d}.csv"))
         state = {"start_equity": equity, "start_date": today.date().isoformat(), "capital_usd": capital, "start_mode": mode}
     start_equity = float(state["start_equity"])
     book = capital + (equity - start_equity)
