@@ -199,17 +199,20 @@ def fill_outcomes(log: pd.DataFrame, today: pd.Timestamp, outs: pd.DataFrame) ->
         from src.k_discovery import discovery as D
         d = _read(D.files()["outcomes"], D.OUT_COLS)
         if not d.empty:
-            disc = d.groupby("date", as_index=False)["excess_5d"].mean().assign(signal_id=D.SIGNAL_ID)
+            disc = d.groupby("date", as_index=False)["excess_5d"].mean().assign(signal_id=D.SIGNAL_ID, version=D.RULES_VERSION)
     except Exception:
         pass
-    allo = pd.concat([o for o in (outs[["date", "signal_id", "excess_5d"]] if not outs.empty else None, disc) if o is not None and not o.empty],
-                     ignore_index=True) if (not outs.empty or not disc.empty) else pd.DataFrame(columns=["date", "signal_id", "excess_5d"])
+    allo = pd.concat([o for o in (outs[["date", "signal_id", "version", "excess_5d"]] if not outs.empty else None, disc) if o is not None and not o.empty],
+                     ignore_index=True) if (not outs.empty or not disc.empty) else pd.DataFrame(columns=["date", "signal_id", "version", "excess_5d"])
+    allo["version"] = allo["version"].astype(str)
     if allo.empty:
         return log
     allo["date"] = pd.to_datetime(allo["date"])
     for i, r in log[log["verdict"].fillna("") == ""].iterrows():
         d0 = pd.Timestamp(r["date"])
-        win = allo[(allo["signal_id"] == r["subject"]) & (allo["date"] > d0)].sort_values("date").head(HORIZON)
+        # same version only: after a sign flip the new version is a different strategy and can't judge the old one.
+        win = allo[(allo["signal_id"] == r["subject"]) & (allo["version"] == str(r["version"])) & (allo["date"] > d0)]
+        win = win.sort_values("date").head(HORIZON)
         if len(win) < HORIZON:
             continue
         o = float(win["excess_5d"].mean())

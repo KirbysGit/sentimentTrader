@@ -88,3 +88,19 @@ def test_resolve_scores_vs_spy(env, monkeypatch):
     assert new["excess_5d"].iloc[0] > 0.03          # ~1%/day drift, SPY flat
     s = D.sleeve_summary()
     assert s["n_picks"] == 1 and s["mean_excess_5d_%"] > 3
+
+
+def test_pending_pick_prices_refreshed_after_attention_fades(env):
+    dates, download, meta = env
+    cal = D.trading_calendar()
+    pd.DataFrame([{"date": cal[-20].strftime("%Y-%m-%d"), "ticker": "OLDQ", "score": 1, "recent_mentions": 9, "base_rate": 0.1,
+                   "ratio": 10, "sources": 3, "news_recent": 0, "price": 20, "dollar_vol_20d": 2e7, "origin": "live", "rules": "1"}]
+                 ).to_csv(D.files()["picks"], index=False)
+    asked = []
+    def dl(symbols, start):
+        asked.extend(symbols)
+        return download(symbols, start)
+    D.update(replay_days=0, download=dl, meta_lookup=meta)
+    assert "OLDQ" in asked                          # no longer accelerating, but still waiting to resolve
+    out = pd.read_csv(D.files()["outcomes"])
+    assert "OLDQ" in set(out["ticker"])

@@ -482,8 +482,17 @@ def update(replay_days: Optional[int] = None, download=None, meta_lookup=None) -
     all_c = [c for c in all_c if not c.empty]
     cands = pd.concat(all_c, ignore_index=True) if all_c else pd.DataFrame()
     prices = load_prices()
+    # refresh prices for tonight's candidates AND every pick still waiting for its exit open, so a pick
+    # whose attention faded before it resolved still gets scored (otherwise the record would only keep
+    # names with lasting attention).
+    old_picks = _read(fs["picks"], PICK_COLS)
+    outs = _read(fs["outcomes"], OUT_COLS)
+    done = set(zip(outs["date"], outs["ticker"])) if not outs.empty else set()
+    pending = {r.ticker for r in old_picks.itertuples() if (r.date, r.ticker) not in done} if not old_picks.empty else set()
+    want = (set(cands["ticker"]) if not cands.empty else set()) | pending
+    if want:
+        prices = ensure_prices(sorted(want), days[0], today, download=download)
     if not cands.empty:
-        prices = ensure_prices(sorted(set(cands["ticker"])), days[0], today, download=download)
         tc = cands[cands["date"] == today]
         tc.assign(date=pd.to_datetime(tc["date"]).dt.strftime("%Y-%m-%d")).to_csv(fs["candidates"], index=False, float_format="%.4g")
     n_rec = 0

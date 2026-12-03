@@ -82,3 +82,12 @@ def test_log_records_change_and_outcome(tmp_ledger):
     assert log["verdict"].iloc[0] != "" and pd.notna(log["outcome_5d_%"].iloc[0])
     picks = pd.read_csv(C.picks_path)
     assert {"confidence", "edge_low_%", "edge_high_%"} <= set(picks.columns)
+
+
+def test_verdict_ignores_other_versions(tmp_ledger):
+    log = pd.DataFrame([{"date": "2026-01-05", "subject": "input.x", "version": "v1", "from_conf": 0.4, "to_conf": 0.6,
+                         "from_band": "LOW", "to_band": "MEDIUM", "why": "", "outcome_5d_%": np.nan, "outcome_n": np.nan, "verdict": ""}])
+    dates = pd.bdate_range("2026-01-06", periods=10)
+    outs = pd.DataFrame({"date": dates, "signal_id": "input.x", "version": "v2", "excess_5d": 0.05})
+    out = C.fill_outcomes(log, dates[-1], outs)
+    assert out["verdict"].iloc[0] == ""             # only v2 results exist: v1's change can't be judged yet
