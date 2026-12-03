@@ -171,8 +171,33 @@ class PipelineOrchestrator:
 # ------------------------------------------------------------
 # CLI entrypoint
 # ------------------------------------------------------------
-def main():    
-    orchestrator = PipelineOrchestrator()
+def main():
+    """Daily 6 PM job: collection (stages 1-4), then the evening steps (snapshots, model, signal ledger,
+    paper trading, report). The evening steps run even if collection stops early, and each one is
+    wrapped so a failure there can't break collection."""
+    orchestrator = None
+    try:
+        orchestrator = PipelineOrchestrator()
+        collect(orchestrator)
+    except Exception as e:
+        print(f"{Fore.RED}=== collection crashed: {e} ==={Style.RESET_ALL}")
+    finally:
+        run_evening_steps(orchestrator.run_id if orchestrator else None)
+
+
+def run_evening_steps(run_id=None):
+    try:
+        from src.evening import enabled, run_evening
+        if not enabled():
+            print(f"{Fore.YELLOW}=== evening steps off (RTSA_EVENING=0) ==={Style.RESET_ALL}")
+            return
+        print(f"{Fore.CYAN}=== evening steps: snapshots, model, ledger, paper trading, report ==={Style.RESET_ALL}")
+        run_evening(run_id=run_id)
+    except Exception as e:
+        print(f"{Fore.RED}=== evening steps crashed: {e} ==={Style.RESET_ALL}")
+
+
+def collect(orchestrator: "PipelineOrchestrator"):
 
     # phase 1 : collect reddit.
     df_new = orchestrator.collect_reddit_data()

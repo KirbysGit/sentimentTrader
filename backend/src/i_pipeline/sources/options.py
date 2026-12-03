@@ -34,6 +34,8 @@ class OptionsSource(Source):
         "pc_volume": "put volume / call volume (log ratio)",
         "pc_oi": "put open interest / call open interest (log ratio)",
         "iv_chg5": "5-day change in atm_iv",
+        "skew_30d": "~30-day IV at the 90% put minus the 110% call (price of crash protection)",
+        "iv_term": "~30-day ATM IV minus nearest-expiry ATM IV (negative = near-term stress)",
     }
 
     def available(self, ctx: BuildContext) -> bool:
@@ -45,6 +47,8 @@ class OptionsSource(Source):
             return None
 
         def wide(col):
+            if col not in d.columns:  # older snapshots didn't have the 30-day columns yet
+                return pd.DataFrame(np.nan, index=ctx.dates, columns=ctx.tickers)
             return d.pivot_table(index="date", columns="ticker", values=col).reindex(index=ctx.dates, columns=ctx.tickers)
 
         iv = wide("atm_iv")
@@ -55,5 +59,7 @@ class OptionsSource(Source):
             "pc_volume": np.log((wide("put_volume") + 1) / (wide("call_volume") + 1)),
             "pc_oi": np.log((wide("put_oi") + 1) / (wide("call_oi") + 1)),
             "iv_chg5": iv - iv.shift(5),
+            "skew_30d": wide("skew_30d"),
+            "iv_term": wide("iv_30d") - iv,
         }
         return ctx.to_long({f"{self.name}.{k}": w for k, w in out.items()})

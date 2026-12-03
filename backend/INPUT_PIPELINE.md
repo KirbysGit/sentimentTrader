@@ -22,9 +22,8 @@ collect (sources/*)  ->  feature store (date x ticker, one column per input, tag
 | `python scripts/quality/audit_reddit_data.py` | data-quality audit of the PRAW collection |
 | `python scripts/quality/backfill_reddit_archive.py --find-gaps` / `--gaps-only --process` | fill old Reddit holes from the free Arctic Shift archive |
 
-The daily Reddit collector (`src/orchestrator.py`) and paper trading are untouched. To run this every
-evening, schedule `run_input_pipeline.py daily` right after the orchestrator (same Task Scheduler job,
-second action), or call `src.i_pipeline.run.daily()` at the end of `orchestrator.main()`.
+The 6 PM orchestrator now runs this every evening after collection, together with the option/earnings
+snapshots, the signal ledger, paper trading and the evening report: see [EVENING.md](EVENING.md).
 
 ## Design rules
 

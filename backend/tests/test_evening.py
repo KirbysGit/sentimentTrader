@@ -1,0 +1,44 @@
+"""Evening steps: a failing step is reported and never stops the ones after it; the report renders."""
+import pandas as pd
+
+from src import evening
+from src.i_pipeline import fetch, paths
+from src.j_ledger import ledger as L
+from src.j_ledger import report as R
+from tests.test_ledger import make_feats, write_status
+
+
+def _redirect(tmp, monkeypatch):
+    for name in ("ledger_dir", "trading_dir", "reports_dir", "signals_dir", "options_dir", "earnings_calendar_dir"):
+        (tmp / name).mkdir(exist_ok=True)
+        monkeypatch.setattr(paths, name, tmp / name)
+    monkeypatch.setattr(paths, "input_status_path", tmp / "input_status.csv")
+    monkeypatch.setattr(paths, "input_status_history_path", tmp / "input_status_history.csv")
+    monkeypatch.setattr(paths, "prices_path", tmp / "prices.csv")
+    monkeypatch.setattr(paths, "ensure_dirs", lambda: None)
+    for name in ("predictions", "outcomes", "scorecard", "status", "events"):
+        monkeypatch.setattr(L, f"{name}_path", tmp / "ledger_dir" / f"{name}.csv")
+    monkeypatch.setattr(R, "STATUS_SNAPSHOT", tmp / "ledger_dir" / "prev.csv")
+
+
+def test_failing_step_does_not_stop_the_rest(tmp_path, monkeypatch):
+    _redirect(tmp_path, monkeypatch)
+    write_status(tmp_path, {"x.good": 1, "x.bad": 1})
+    feats = make_feats(n_days=60, n_names=40)
+    monkeypatch.setattr(fetch, "snapshot_all", lambda: (_ for _ in ()).throw(RuntimeError("yahoo down")))
+    monkeypatch.setattr("src.i_pipeline.build.load_features", lambda: feats)
+    res = evening.run_evening(model=False, paper=False, replay_days=40)
+    assert res["snapshots"].startswith("FAILED") and "yahoo down" in res["snapshots"]
+    assert res["ledger"].startswith("ok") and res["report"].startswith("ok")
+    text = (tmp_path / "reports_dir" / "latest.md").read_text()
+    for section in ("## Summary", "## What changed", "## What happened", "## What each signal predicted tonight",
+                    "## Signal scorecard", "## Data snapshots"):
+        assert section in text
+    assert "input.x.good" in text
+    runs = pd.read_csv(tmp_path / "reports_dir" / "evening_runs.csv")
+    assert len(runs) == 1
+
+
+def test_disabled_by_env(monkeypatch):
+    monkeypatch.setenv("RTSA_EVENING", "0")
+    assert not evening.enabled()

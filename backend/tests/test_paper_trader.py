@@ -1,0 +1,117 @@
+"""Paper trader against a fake Alpaca client: SPY baseline, weekly cadence, switching to model picks,
+loss limit and kill switch. Nothing here touches the network."""
+import pandas as pd
+import pytest
+
+from src.h_trade import paper_trader as PT
+from src.i_pipeline import paths
+
+
+class FakeClient:
+    def __init__(self, equity=100_000.0, last_equity=None, positions=None):
+        self.equity, self.last_equity = equity, last_equity if last_equity is not None else equity
+        self._positions = positions or {}
+        self.orders, self.closed, self.cancelled_all = [], [], False
+
+    def account(self):
+        return {"status": "ACTIVE", "equity": str(self.equity), "last_equity": str(self.last_equity)}
+
+    def positions(self):
+        return [{"symbol": s, "side": "long", "qty": "1", "market_value": str(v), "current_price": "100"}
+                for s, v in self._positions.items()]
+
+    def open_orders(self):
+        return []
+
+    def asset(self, sym):
+        return {"tradable": True, "fractionable": True}
+
+    def submit_market_order(self, sym, side, cid, qty=None, notional=None):
+        self.orders.append((sym, side, notional or qty))
+        return {"id": f"o{len(self.orders)}", "status": "accepted"}
+
+    def close_position(self, sym):
+        self.closed.append(sym)
+        return {"id": f"c{sym}", "status": "accepted"}
+
+    def cancel_all_orders(self):
+        self.cancelled_all = True
+
+
+@pytest.fixture(autouse=True)
+def tmp_trading(tmp_path, monkeypatch):
+    for name, fn in (("trading_dir", ""), ("kill_switch_path", "KILL_SWITCH"), ("decisions_log", "d.csv"),
+                     ("runs_log", "r.csv"), ("equity_log", "e.csv"), ("state_path", "state.json")):
+        monkeypatch.setattr(PT, name, tmp_path / fn if fn else tmp_path)
+    monkeypatch.setattr(paths, "prices_path", tmp_path / "no_prices.csv")
+    monkeypatch.setattr(paths, "signals_dir", tmp_path / "signals")
+    return tmp_path
+
+
+def sig(date, picks=()):
+    t = ["AAA", "BBB", "CCC", "DDD"]
+    return pd.DataFrame({"ticker": t, "date": date, "score": [4, 3, 2, 1], "rank": [1, 2, 3, 4],
+                         "pick": [x in picks for x in t], "inputs_used": "x(+)" if picks else ""})
+
+
+WED, THU, FRI = pd.Timestamp("2026-12-02"), pd.Timestamp("2026-12-03"), pd.Timestamp("2026-12-04")
+
+
+def test_empty_book_buys_spy_baseline():
+    c = FakeClient()
+    s = PT.run_paper_trading(sig("2026-12-02"), today=WED, client=c)
+    assert s["status"] == "rebalanced" and s["strategy"] == "baseline"
+    assert c.orders == [("SPY", "buy", pytest.approx(980.0))]
+
+
+def test_holds_between_rebalance_days():
+    c = FakeClient()
+    PT.run_paper_trading(sig("2026-12-02"), today=WED, client=c)
+    c2 = FakeClient(equity=100_010, last_equity=100_000, positions={"SPY": 990.0})
+    s = PT.run_paper_trading(sig("2026-12-03"), today=THU, client=c2)
+    assert s["status"] == "hold" and c2.orders == [] and c2.closed == []
+    assert s["book_value"] == pytest.approx(1010.0)
+
+
+def test_switch_to_model_picks_closes_spy():
+    PT.run_paper_trading(sig("2026-12-02"), today=WED, client=FakeClient())
+    c = FakeClient(positions={"SPY": 980.0})
+    s = PT.run_paper_trading(sig("2026-12-03", picks=("AAA", "BBB")), today=THU, client=c)
+    assert s["strategy"] == "model"
+    assert c.closed == ["SPY"]
+    assert sorted(o[0] for o in c.orders) == ["AAA", "BBB"]
+    assert all(o[2] == pytest.approx(490.0) for o in c.orders)
+
+
+def test_weekly_rebalance_skips_small_drift():
+    PT.run_paper_trading(sig("2026-12-02"), today=WED, client=FakeClient())
+    c = FakeClient(positions={"SPY": 975.0})
+    s = PT.run_paper_trading(sig("2026-12-04"), today=FRI, client=c)
+    assert s["status"] == "rebalanced" and c.orders == []
+
+
+def test_loss_limit_flattens_and_trips_kill_switch():
+    PT.run_paper_trading(sig("2026-12-02"), today=WED, client=FakeClient())
+    c = FakeClient(equity=99_900, last_equity=100_000, positions={"SPY": 880.0})  # book 1000 -> 900, -10%
+    s = PT.run_paper_trading(sig("2026-12-03"), today=THU, client=c)
+    assert s["status"] == "loss_limit_tripped" and c.closed == ["SPY"] and c.cancelled_all
+    assert PT.kill_switch_reason()
+    s = PT.run_paper_trading(sig("2026-12-04"), today=FRI, client=FakeClient())
+    assert s["status"] == "killed"
+    assert PT.clear_kill_switch()
+
+
+def test_stale_signals_place_nothing():
+    PT.run_paper_trading(sig("2026-12-02"), today=WED, client=FakeClient())
+    c = FakeClient(positions={"SPY": 980.0})
+    s = PT.run_paper_trading(sig("2026-11-20", picks=("AAA",)), today=FRI, client=c)
+    assert s["status"] == "stale_signals" and c.orders == [] and c.closed == []
+
+
+def test_dry_run_never_touches_paper_state():
+    PT.run_paper_trading(sig("2026-12-02"), today=WED, client=FakeClient())
+    before = PT.load_state()
+    s = PT.run_paper_trading(sig("2026-12-04"), today=FRI, dry_run=True)
+    assert s["mode"] == "dry_run" and PT.load_state() == before
+    d = pd.read_csv(PT.decisions_log)
+    assert "would_open" in set(d["action"])
