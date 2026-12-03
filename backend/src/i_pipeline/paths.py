@@ -13,6 +13,7 @@ fred_path = market_dir / "fred_macro.csv"
 options_dir = market_dir / "options"
 earnings_calendar_dir = market_dir / "earnings_calendar"
 membership_path = market_dir / "sp500_membership.csv"
+sectors_path = market_dir / "sectors.csv"
 news_dir = market_dir / "news"
 news_path = news_dir / "alpaca_news.csv.gz"
 
@@ -28,14 +29,18 @@ input_status_path = pipeline_dir / "input_status.csv"
 input_status_history_path = pipeline_dir / "input_status_history.csv"
 backtest_dir = pipeline_dir / "backtest"
 signals_dir = pipeline_dir / "signals"
+segment_weights_path = pipeline_dir / "segment_weights.csv"
 
 # signal ledger (every signal's live paper record), paper trading logs, evening reports.
 ledger_dir = data_dir / "ledger"
 trading_dir = data_dir / "trading"
 reports_dir = data_dir / "reports"
 
+# discovery watchlist: lesser-known names outside the core universe, with their own simulated sleeve.
+discovery_dir = data_dir / "discovery"
+
 
 def ensure_dirs() -> None:
     for d in (market_dir, options_dir, earnings_calendar_dir, news_dir, pipeline_dir, backtest_dir, signals_dir,
-              reddit_snapshots_dir, ledger_dir, trading_dir, reports_dir):
+              reddit_snapshots_dir, ledger_dir, trading_dir, reports_dir, discovery_dir):
         d.mkdir(parents=True, exist_ok=True)

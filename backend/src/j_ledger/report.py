@@ -76,6 +76,88 @@ def _snapshot_health(day: str) -> List[str]:
     return out
 
 
+def _confidence_section(day: str) -> List[str]:
+    from src.j_ledger import confidence as C
+    hist = _read(C.hist_path)
+    if hist.empty:
+        return []
+    snap = hist[hist["date"] == hist["date"].max()].sort_values("confidence", ascending=False)
+    bar = snap["bar_t"].iloc[0]
+    n = int(snap["n_tested"].iloc[0])
+    lines = ["## Confidence (how sure we are, and the range)", "",
+             f"Multiple-testing bar: {n} signal versions have been judged, so a record needs t >= {bar:.2f} (not 2.0) "
+             "to count as CONFIRMED. Confidence = chance the true edge is above zero, measured against that bar. "
+             "edge_* = expected 5-day return vs SPY, with an 80% range.", "",
+             _table(snap, ["subject", "n_results", "confidence", "band", "edge_mid_%", "edge_low_%", "edge_high_%"], 12)]
+    picks = _read(C.picks_path)
+    if not picks.empty:
+        last = picks[picks["date"].astype(str) == picks["date"].astype(str).max()]
+        top = last[last["source"].isin(["model", "discovery"])]
+        if not top.empty:
+            lines += ["Tonight's model and discovery picks:", "",
+                      _table(top, ["source", "ticker", "confidence", "band", "edge_mid_%", "edge_low_%", "edge_high_%"], 20)]
+    log = _read(C.log_path)
+    if not log.empty:
+        today_log = log[log["date"].astype(str) == snap["date"].iloc[0]]
+        if not today_log.empty:
+            lines += ["Confidence changes tonight (data/ledger/confidence_log.csv):", "",
+                      _table(today_log, ["subject", "from_conf", "to_conf", "to_band", "why"], 15)]
+        judged = log[log["verdict"].fillna("") != ""]
+        if not judged.empty:
+            right = judged["verdict"].str.startswith("right").mean()
+            lines += [f"Past confidence changes judged so far: {len(judged)}, right {100 * right:.0f}% of the time "
+                      "(right = raised before the signal beat SPY, or lowered before it lagged).", ""]
+    cal = C.calibration()
+    if not cal.empty:
+        lines += ["Calibration: when we said HIGH, did it beat SPY more often than LOW?", "", _table(cal)]
+    return lines
+
+
+def _discovery_section(day: str) -> List[str]:
+    from src.k_discovery import discovery as D
+    fs = D.files()
+    picks = _read(fs["picks"])
+    if picks.empty and not fs["candidates"].exists():
+        return []
+    lines = ["## Discovery watchlist (outside the core universe)", "",
+             "Lesser-known names whose Reddit/news mentions jumped from a quiet base, filtered for liquidity. "
+             "Their research record (below) is kept apart from the core ledger. Tonight's picks also go to the paper "
+             "book's discovery sleeve (max 20% of the book, $40 a name, 25% stop) unless RTSA_DISCOVERY_PAPER=0.", ""]
+    if not picks.empty:
+        last = picks[picks["date"] == picks["date"].max()]
+        lines += [f"Latest picks ({last['date'].iloc[0]}):", "",
+                  _table(last, ["ticker", "recent_mentions", "base_rate", "ratio", "sources", "news_recent", "price", "dollar_vol_20d"], 10)]
+    s = D.sleeve_summary()
+    if s.get("n_picks"):
+        lines += [f"Sleeve record: {s['n_picks']} picks over {s['n_days']} days ({s['n_live']} live), average "
+                  f"{s['mean_excess_5d_%']:+.2f}% vs SPY per 5 days, beat SPY {s['hit_rate_%']:.0f}% of the time, "
+                  f"paper P&L {s['paper_pnl_%']:+.2f}% vs SPY, t {s['t_stat']:.2f}. Attention kept growing after the pick "
+                  f"{s['followthrough_%']:.0f}% of the time (did we see it early?).", ""]
+    else:
+        lines += ["Sleeve record: nothing resolved yet (a pick resolves 6 trading days after it is made).", ""]
+    return lines
+
+
+def _segments_section(day: str) -> List[str]:
+    from src.j_ledger import segments as S
+    w = S.load_weights()
+    if w.empty:
+        return []
+    st = _read(paths.input_status_path)
+    passing = set(st.loc[st["status"] == "PASS", "feature"]) if not st.empty else set()
+    big = w[w["mult"] != 1.0].copy()
+    big["used_now"] = big["feature"].isin(passing)
+    big = big.assign(abs_t=big["dev_t"].abs()).sort_values(["used_now", "abs_t"], ascending=[False, False])
+    lines = ["## Segment weights (where each input works, as of " + str(w["as_of"].iloc[0]) + ")", "",
+             "Segments where an input's IC differs from its overall IC by more than luck allows (|dev_t| >= bar_t, the "
+             f"multiple-testing bar for {int(len(w) / max(w['feature'].nunique(), 1))} segments). mult = its weight there vs its "
+             "overall weight, after shrinking noisy segments toward 1. Only inputs that pass the overall test are used, so "
+             "these tilts change picks only for them.", ""]
+    lines += [_table(big, ["feature", "dimension", "segment", "seg_ic", "global_ic", "dev_t", "bar_t", "mult", "used_now"], 15)
+              if not big.empty else "No segment differs from its input's overall IC by more than luck allows.\n"]
+    return lines
+
+
 def build_report(steps: Optional[Dict[str, str]] = None, day: Optional[str] = None) -> str:
     paths.ensure_dirs()
     day = day or datetime.now().date().isoformat()
@@ -84,6 +166,8 @@ def build_report(steps: Optional[Dict[str, str]] = None, day: Optional[str] = No
     card = L.current_card(_read(L.scorecard_path))   # each signal's current version only
     signals_files = sorted(paths.signals_dir.glob("signals_*.csv"))
     sig = pd.read_csv(signals_files[-1]) if signals_files else pd.DataFrame()
+    if "sleeve" in sig.columns:   # discovery rows are reported in their own section
+        sig = sig[sig["sleeve"].fillna("core") != "discovery"]
     eq = _read(paths.trading_dir / "paper_equity.csv")
     runs = _read(paths.trading_dir / "paper_runs.csv")
     decisions = _read(paths.trading_dir / "paper_decisions.csv")
@@ -178,6 +262,13 @@ def build_report(steps: Optional[Dict[str, str]] = None, day: Optional[str] = No
         if n_old > 0:
             lines += [f"{n_old} older version(s) (before a sign flip or recipe change) keep their record in data/ledger/scorecard.csv.", ""]
 
+    # --- confidence, discovery, segments (each section is optional: a failure only drops that section)
+    for section in (_confidence_section, _discovery_section, _segments_section):
+        try:
+            lines += section(day)
+        except Exception as ex:
+            lines += [f"_({section.__name__.strip('_').replace('_', ' ')} unavailable: {type(ex).__name__}: {str(ex)[:120]})_", ""]
+
     # --- paper trading
     lines += ["## Paper trading", ""]
     if not runs.empty:
@@ -189,6 +280,14 @@ def build_report(steps: Optional[Dict[str, str]] = None, day: Optional[str] = No
             lines += [_table(d, ["ticker", "action", "side", "usd", "target_usd", "reason"], 30)]
     else:
         lines += ["Paper trading hasn't run yet.", ""]
+
+    sh = _read(paths.trading_dir / "shadow_equity.csv")
+    if not sh.empty:
+        last = sh[sh["date"] == sh["date"].max()]
+        lines += ["## Exit-rule shadow books (same picks, simulated at the close)", "",
+                  f"Since {sh['date'].min()}. A = time exits only, B = time exits + guard rails (the live book's rules), "
+                  "C = active stop-losses. vs_spy_% is each book's return minus SPY's.", "",
+                  _table(last, ["variant", "value", "return_%", "spy_return_%", "vs_spy_%", "mode", "names", "note"], 5)]
 
     lines += ["## Data snapshots (can't be backfilled for free)", ""] + _snapshot_health(day) + [""]
     text = "\n".join(lines)

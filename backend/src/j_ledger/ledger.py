@@ -20,6 +20,8 @@ Every evening:
   4. weigh    weight multiplier from the recent record; signals
               that keep losing are DOWNWEIGHTED or PARKED, and come
               back once their record turns positive again           -> data/ledger/status.csv, events.csv
+  5. guard    evidence tier (UNPROVEN / PROMISING / CONFIRMED) against a t-stat bar that rises
+              with the number of signals tested (multiple-testing guard, add_evidence)
 
 The model (run.daily) multiplies each passing input's weight by its ledger multiplier and drops PARKED
 ones. That's the loop: a backtest gets an input in the door, its live record decides whether it stays.
@@ -120,6 +122,8 @@ def model_predictions(signals: Optional[pd.DataFrame]) -> pd.DataFrame:
     live strategy is holding SPY that day, which by definition has zero excess."""
     if signals is None or signals.empty or "pick" not in signals.columns:
         return pd.DataFrame(columns=PRED_COLS)
+    if "sleeve" in signals.columns:   # discovery rows have their own record (src/k_discovery)
+        signals = signals[signals["sleeve"].fillna("core") != "discovery"]
     p = signals[signals["pick"].astype(bool)].copy()
     if p.empty:
         return pd.DataFrame(columns=PRED_COLS)
@@ -239,11 +243,32 @@ def scorecard(today: Optional[pd.Timestamp] = None) -> pd.DataFrame:
             "live_pnl_%": 100 * live.sum() / HORIZON if len(live) else 0.0,
             "vs_universe_5d_%": 100 * g["vs_universe_5d"].astype(float).mean(),
         })
-    card = pd.DataFrame(rows).sort_values(["status", "t_recent"], ascending=[True, False])
+    card = pd.DataFrame(rows)
+    card = add_evidence(card)
+    card = card.sort_values(["status", "t_recent"], ascending=[True, False])
     paths.ensure_dirs()
     card.to_csv(scorecard_path, index=False, float_format="%.4g")
     _log_events(prev, card, today)
     card[["signal_id", "version", "status", "weight_mult", "n_resolved", "t_recent"]].to_csv(status_path, index=False)
+    return card
+
+
+def add_evidence(card: pd.DataFrame) -> pd.DataFrame:
+    """Multiple-testing guard. The more signal versions the ledger has judged, the higher the t-stat a
+    signal's whole record needs before we call it CONFIRMED (pass_bar: 2.0 for one test, ~2.8 for 37,
+    ~3.1 for 100). Below that it is at most PROMISING (t >= 2) however good it looks: with dozens of
+    signals, a few will look great by luck alone. Weights are unaffected; the report and the confidence
+    scores use this tier."""
+    from src.i_pipeline.evaluate import T_PASS, pass_bar
+    if card.empty:
+        return card
+    judged = card["n_resolved"] >= MIN_RESOLVED
+    n = int(judged.sum())
+    bar = pass_bar(max(n, 1))
+    t = card["t_all"].astype(float)
+    card["n_tested"] = n
+    card["hurdle_t"] = round(bar, 2)
+    card["evidence"] = np.where(~judged, "UNPROVEN", np.where(t >= bar, "CONFIRMED", np.where(t >= T_PASS, "PROMISING", "UNPROVEN")))
     return card
 
 
