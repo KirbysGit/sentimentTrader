@@ -1,0 +1,115 @@
+# Nightly collection + evening loop, on GitHub's free runners, so a PC that is off never costs a day of data.
+#
+# 1. pull the newest encrypted data snapshot (backend/scripts/ci/data_store.py, release "data-store")
+# 2. run src/orchestrator.py exactly as the PC did: Reddit + prices, then snapshots, model, ledger,
+#    paper trading, report
+# 3. push the updated data back as a new snapshot (the last 10 are kept)
+#
+# The repo is public, so the run's own output goes to an encrypted log inside the snapshot
+# (data/logs/nightly_*.log); the public page only shows ok / FAILED per step and which sources answered.
+#
+# Secrets (Settings > Secrets and variables > Actions): DATA_PASSPHRASE, REDDIT_CLIENT_ID, REDDIT_CLIENT_SECRET,
+# REFRESH_TOKEN, ALPACA_PAPER_API_KEY, ALPACA_PAPER_SECRET_KEY. See backend/CLOUD.md.
+name: nightly
+
+on:
+  schedule:
+    # 23:17 UTC = 6:17 PM New York in winter, 7:17 PM in summer. Daily, like the PC task. (GitHub can start
+    # scheduled runs late when it is busy; a few minutes to an hour is normal.)
+    - cron: "17 23 * * *"
+  workflow_dispatch:
+    inputs:
+      evening_only:
+        description: "Skip Reddit/price collection, run only the evening steps"
+        type: boolean
+        default: false
+      force_push:
+        description: "Push the snapshot even if it shrank by more than 30%"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write   # create the data-store release and upload snapshots
+
+concurrency:
+  group: nightly-data   # never two runs on the same data at once
+  cancel-in-progress: false
+
+jobs:
+  nightly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      PYTHONUNBUFFERED: "1"
+      PYTHONIOENCODING: utf-8
+      GH_TOKEN: ${{ github.token }}
+      DATA_PASSPHRASE: ${{ secrets.DATA_PASSPHRASE }}
+      REDDIT_CLIENT_ID: ${{ secrets.REDDIT_CLIENT_ID }}
+      REDDIT_CLIENT_SECRET: ${{ secrets.REDDIT_CLIENT_SECRET }}
+      REFRESH_TOKEN: ${{ secrets.REFRESH_TOKEN }}
+      ALPACA_PAPER_API_KEY: ${{ secrets.ALPACA_PAPER_API_KEY }}
+      ALPACA_PAPER_SECRET_KEY: ${{ secrets.ALPACA_PAPER_SECRET_KEY }}
+      RTSA_RUNNER: github-actions
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secrets
+        run: |
+          missing=""
+          for s in DATA_PASSPHRASE REDDIT_CLIENT_ID REDDIT_CLIENT_SECRET REFRESH_TOKEN ALPACA_PAPER_API_KEY ALPACA_PAPER_SECRET_KEY; do
+            [ -z "${!s}" ] && missing="$missing $s"
+          done
+          if [ -n "$missing" ]; then echo "::warning::missing secrets:$missing"; fi
+          if [ -z "$DATA_PASSPHRASE" ]; then echo "::error::DATA_PASSPHRASE secret is required"; exit 1; fi
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+
+      - name: Cache sentiment models
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-models-v1
+
+      - name: Check data sources
+        continue-on-error: true
+        run: python scripts/ci/check_sources.py
+
+      - name: Pull data
+        id: pull
+        run: python scripts/ci/data_store.py pull
+
+      - name: Collect + evening steps
+        id: run
+        timeout-minutes: 150
+        run: |
+          mkdir -p data/logs
+          echo "RUN_STARTED=$(date -u +%Y%m%d_%H%M%S)" >> "$GITHUB_ENV"
+          log="data/logs/nightly_$(date -u +%Y%m%d_%H%M%S).log"
+          if [ "${{ inputs.evening_only }}" = "true" ]; then
+            python scripts/pipeline/run_evening.py > "$log" 2>&1 || echo "run_evening exited $?" >> "$log"
+          else
+            python src/orchestrator.py > "$log" 2>&1 || echo "orchestrator exited $?" >> "$log"
+          fi
+          echo "log: $log ($(wc -l < "$log") lines, kept in the encrypted snapshot)"
+          grep -o -E "=== (OK|FAIL)[^=]*===" "$log" || true
+          find data/logs -name 'nightly_*.log' -mtime +90 -delete || true
+
+      - name: Push data
+        if: always() && steps.pull.outcome == 'success'
+        run: python scripts/ci/data_store.py push ${{ inputs.force_push && '--force' || '' }}
+
+      - name: Step results
+        if: always() && steps.pull.outcome == 'success'
+        run: python scripts/ci/run_summary.py

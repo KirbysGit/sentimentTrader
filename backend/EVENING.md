@@ -1,5 +1,7 @@
 # Evening steps (after the 6 PM collection)
 
+These now run nightly in the cloud (GitHub Actions), not on the PC: see CLOUD.md.
+
 The whole system in plain language, with a flow diagram and known weak spots: `docs/ARCHITECTURE.md`.
 
 `src/orchestrator.py` collects Reddit and prices (stages 1 to 4), then always runs `src/evening.py`, even if

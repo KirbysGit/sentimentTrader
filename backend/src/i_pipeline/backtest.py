@@ -11,6 +11,7 @@ from typing import Dict
 import numpy as np
 import pandas as pd
 
+from . import holdout
 from .evaluate import block_stats, daily_rank_ic
 
 TOP_N = 10
@@ -23,6 +24,7 @@ def run_portfolio(score: pd.DataFrame, y: pd.DataFrame, top_n: int = TOP_N, asce
     s = score.copy()
     if start is not None:
         s = s[s.index >= pd.Timestamp(start)]
+    holdout.assert_research_safe(y.reindex(s.index), "a backtest")
     valid = [d for d in s.index if y.loc[d].notna().sum() >= top_n * 2]
     rebal = valid[::REBALANCE_EVERY]
     prev = set()
@@ -85,5 +87,6 @@ def random_baseline(y: pd.DataFrame, dates, top_n: int = TOP_N, sims: int = 500,
 
 
 def score_ic(score: pd.DataFrame, y: pd.DataFrame) -> Dict[str, float]:
+    holdout.assert_research_safe(y.reindex(score.index), "an IC check")
     ic = daily_rank_ic(score, y.reindex(index=score.index, columns=score.columns))
     return block_stats(ic)

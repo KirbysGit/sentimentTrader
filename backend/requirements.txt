@@ -16,3 +16,5 @@ seaborn>=0.13.0
 scipy>=1.11.0
 scikit-learn>=1.4.0
 pytrends>=4.9.2
+cryptography>=42.0.0
+

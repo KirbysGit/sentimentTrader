@@ -72,7 +72,9 @@ a small, separately capped discovery sleeve of the paper book.
 
 ## When it runs
 
-One scheduled job on Colin's PC at **6 PM New York time**: `backend/src/orchestrator.py`.
+One scheduled job at **6:17 PM New York time** (23:17 UTC) on GitHub Actions' free runners: `backend/src/orchestrator.py`
+(`.github/workflows/nightly.yml`). It no longer needs Colin's PC. `backend/data/` is kept between runs as encrypted
+snapshots on the `data-store` release (`backend/scripts/ci/data_store.py`, 10 nights of backups). Details: `backend/CLOUD.md`.
 
 | step | what | can it break collection? |
 |---|---|---|
@@ -103,8 +105,9 @@ worth poking at when you look for flaws.
 | Sectors | GICS sector per S&P 500 stock | free (GitHub CSV) | `src/j_ledger/segments.py` |
 
 Weaknesses and bottlenecks:
-- **One machine.** Yahoo, FRED and Nasdaq only answer from Colin's PC (not from the cloud), so a PC that is
-  off at 6 PM loses that evening. Options and earnings-calendar snapshots can't be re-fetched later.
+- **Cloud sources.** The nightly run is on GitHub's runners now (a PC that is off no longer loses a day).
+  Nasdaq's calendar and Google Trends may refuse cloud machines (both fall back); `check_sources.py` shows it nightly.
+  Options and earnings-calendar snapshots still can't be re-fetched later, so a failed run loses them.
 - **Short histories.** Reddit is reliable from early 2026, news from late April 2026. Social and news inputs
   have 7-10 months of data; price inputs have 6+ years. Short histories can't pass a strict test yet.
 - **Reddit noise.** Ticker symbols that are also words (GOLD, IMO, DCF) were ~15% of top mentions before
@@ -290,7 +293,9 @@ and data snapshot health.
 
 1. **Data depth.** Social and news inputs need years, not months, to clear a strict bar. Nothing fixes this
    except time and keeping the nightly collection running without gaps.
-2. **Single point of failure.** Everything depends on one PC being on at 6 PM; missed snapshots are lost.
+2. **Locked holdout.** 2026-12-07 to 2027-06-07 is hidden from all research and tuning
+   (`src/i_pipeline/holdout.py`); it is scored once from 2027-06-17. Don't change rules because of what the live
+   ledger shows in that window.
 3. **Strict bar vs weak signals.** The multiple-testing bar protects against luck but can hide small real
    effects. Fewer, better-motivated inputs lower the bar.
 4. **Horizon.** Only 5-day returns are tested. Crowd effects may live at 1 day or 1-3 months.
