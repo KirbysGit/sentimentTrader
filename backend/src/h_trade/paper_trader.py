@@ -131,9 +131,13 @@ def _picks(signals: pd.DataFrame | None) -> pd.DataFrame:
     cols = ["ticker", "rank", "sleeve"]
     if signals is None or signals.empty or "pick" not in signals.columns:
         return pd.DataFrame(columns=cols)
-    p = signals[signals["pick"].astype(bool)].sort_values("rank").head(int(CFG["max_positions"])).copy()
+    p = signals[signals["pick"].astype(bool)].sort_values("rank").copy()
     p["sleeve"] = p["sleeve"].fillna("core") if "sleeve" in p.columns else "core"
-    return p.reset_index(drop=True)
+    # core picks and discovery picks are capped separately: discovery names come from the discovery watchlist
+    # (src/k_discovery) and are limited by the discovery sleeve's own caps in risk.size_targets.
+    core = p[p["sleeve"] != "discovery"].head(int(CFG["max_positions"]))
+    disc = p[p["sleeve"] == "discovery"].head(int(CFG["max_positions"]))
+    return pd.concat([core, disc]).reset_index(drop=True)
 
 
 def _refresh_entries(state: dict, positions: dict | None, stats: pd.DataFrame, today) -> dict:

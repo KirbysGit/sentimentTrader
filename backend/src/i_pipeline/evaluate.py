@@ -6,7 +6,8 @@ For each feature and each month M:
      universe). Its sign tells us which direction the feature works (e.g. reversal is negative).
   2. TEST: apply that sign during month M and record the daily IC. This is truly out of sample.
   3. STATUS for month M is decided from OOS results of *earlier* months only:
-       PASS    trailing-12-month OOS IC > 0 with t >= T_PASS (non-overlapping 5-day blocks),
+       PASS    trailing-12-month OOS IC > 0 with t >= pass_bar(number of inputs tested), i.e. 2.0 for
+               one input, ~2.8 for the ~37 we test today (non-overlapping 5-day blocks),
                and its full OOS record so far is positive too
        PARKED  enough history, but it didn't pass. Kept in the store and re-checked monthly.
        NEW     not enough OOS history to judge yet.
@@ -14,7 +15,9 @@ Parked inputs are never deleted: they're re-scored every month and come back if 
 """
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
+from statistics import NormalDist
 from typing import Dict, List, Optional
 
 import numpy as np
@@ -27,10 +30,21 @@ from .registry import catalog
 EMBARGO = HORIZON + 1
 TRAIN_LOOKBACK_MONTHS = 36
 STATUS_WINDOW_MONTHS = 12
-T_PASS = 2.0   # ~30 inputs are tested every month, so a loose bar would pass some by pure luck
+T_PASS = 2.0   # the floor; the real bar rises with the number of inputs tested (pass_bar below)
+FAMILY_ALPHA = 0.10     # accepted chance that *any* of the tested inputs passes by pure luck
 MIN_BLOCKS = 8          # ~2 months of non-overlapping weeks before an input can be judged
 MIN_NAMES = 10          # need at least this many tickers with data on a day to compute an IC
 LABEL = "y_excess_5d"
+
+
+def pass_bar(n_tested: int, floor: float = T_PASS) -> float:
+    """t-stat an input (or ledger signal) must reach when n_tested things are being tested at once.
+    Bonferroni, one-sided: with 1 test this is the floor (2.0); with ~37 inputs ~2.8; with 100 ~3.1.
+    The more ideas we try, the more of them look good by luck, so the bar goes up.
+    RTSA_PASS_BAR=fixed keeps the old flat 2.0."""
+    if os.getenv("RTSA_PASS_BAR", "adaptive").strip().lower() == "fixed" or n_tested <= 1:
+        return floor
+    return max(floor, NormalDist().inv_cdf(1 - FAMILY_ALPHA / n_tested))
 
 
 def to_wide(df: pd.DataFrame, col: str) -> pd.DataFrame:
@@ -96,6 +110,7 @@ def walk_forward_eval(feats: pd.DataFrame, features: Optional[List[str]] = None,
         ic_all[f] = daily_rank_ic(to_wide(feats, f).reindex(index=dates, columns=y.columns), y)
     ic_all = pd.DataFrame(ic_all)
 
+    bar = pass_bar(len(features))
     rows = []
     oos = pd.DataFrame(np.nan, index=dates, columns=features)
     for ms, me in zip(months, months_next):
@@ -117,7 +132,7 @@ def walk_forward_eval(feats: pd.DataFrame, features: Optional[List[str]] = None,
             st_prior = block_stats(prior[f])
             if st_prior["n_blocks"] < MIN_BLOCKS:
                 status = "NEW"
-            elif st_prior["ic_mean"] > 0 and (st_prior["ic_t"] or 0) >= T_PASS and _all_oos_positive(oos, f, known_before):
+            elif st_prior["ic_mean"] > 0 and (st_prior["ic_t"] or 0) >= bar and _all_oos_positive(oos, f, known_before):
                 status = "PASS"
             else:
                 status = "PARKED"
@@ -141,7 +156,7 @@ def walk_forward_eval(feats: pd.DataFrame, features: Optional[List[str]] = None,
         st = block_stats(recent[f]); st_all = block_stats(oos[f]); st_tr = block_stats(full_tr[f])
         if st["n_blocks"] < MIN_BLOCKS:
             status = "NEW"
-        elif st["ic_mean"] > 0 and (st["ic_t"] or 0) >= T_PASS and (st_all["ic_mean"] or 0) > 0:
+        elif st["ic_mean"] > 0 and (st["ic_t"] or 0) >= bar and (st_all["ic_mean"] or 0) > 0:
             status = "PASS"
         else:
             status = "PARKED"
@@ -150,6 +165,7 @@ def walk_forward_eval(feats: pd.DataFrame, features: Optional[List[str]] = None,
                     "oos_ic_12m": st["ic_mean"], "oos_t_12m": st["ic_t"], "oos_blocks_12m": st["n_blocks"],
                     "oos_ic_all": st_all["ic_mean"], "oos_t_all": st_all["ic_t"], "oos_blocks_all": st_all["n_blocks"],
                     "coverage": float(feats[f].notna().mean()), "as_of": last.date().isoformat(),
+                    "pass_bar": round(bar, 2), "n_tested": len(features),
                     "description": cat.loc[f, "description"]})
     status_now = pd.DataFrame(now).sort_values(["status", "oos_t_12m"], ascending=[True, False])
     return EvalResult(monthly=monthly, oos_daily=oos, status_now=status_now)

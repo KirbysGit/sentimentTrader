@@ -1,5 +1,9 @@
 # Market Sentiment-Based Decision Making (MSBD)
 
+> **Start here: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** explains the current system end to end in plain
+> language (inputs, features, labels, scoring, ledger, confidence, picks, paper trading, report), with a flow
+> diagram and the known weak spots of each stage. Parts of the overview below describe the original design.
+
 ## Project Overview
 MSBD is a sophisticated data pipeline that analyzes social media sentiment to predict stock market movements. The system combines real-time Reddit data collection, natural language processing for sentiment analysis, and machine learning to generate trading insights.
 
