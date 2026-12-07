@@ -108,10 +108,16 @@ def ts_zscore(w: pd.DataFrame, window: int, min_periods: Optional[int] = None) -
 def known_day(dates: pd.DatetimeIndex, when: pd.Series, lag_days: int = 0) -> pd.Series:
     """Trading day on whose evening an event dated `when` is first usable: the first trading day on or
     after `when` (weekend/holiday filings roll forward), then `lag_days` more trading days."""
-    pos = np.searchsorted(dates.values, pd.to_datetime(when).values.astype("datetime64[ns]"), side="left") + lag_days
-    out = pd.Series(pd.NaT, index=when.index, dtype="datetime64[ns]")
-    ok = pos < len(dates)
-    out[ok] = dates.values[pos[ok]]
+    cal = pd.DatetimeIndex(dates).as_unit("ns").asi8
+    w = pd.to_datetime(pd.Series(when), errors="coerce")
+    w = w.where((w > pd.Timestamp("1990-01-01")) & (w < pd.Timestamp("2200-01-01")))
+    w = pd.DatetimeIndex(w).as_unit("ns")
+    wi = w.asi8
+    pos = np.searchsorted(cal, wi, side="left") + lag_days
+    ok = (~w.isna()) & (pos < len(cal))
+    res = np.full(len(wi), np.iinfo(np.int64).min, dtype=np.int64)    # NaT
+    res[ok] = cal[pos[ok]]
+    out = pd.Series(pd.DatetimeIndex(res.view("datetime64[ns]")), index=when.index)
     return out
 
 

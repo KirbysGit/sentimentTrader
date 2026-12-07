@@ -95,6 +95,9 @@ def congress_events(ctx) -> pd.DataFrame:
           fresh.assign(group="3 fresh purchase, filed <= 20 days after trade"),
           buys[buys["asset_type"] == "OP"].assign(group="4 option purchase (filing date)"),
           d[d["type"] == "sell"].assign(group="5 member SALE (filing date)"),
+          # the "Pelosi tracker" itself (her filings include her husband's trades). One member, so judge it
+          # with care: picked because she is famous, which is exactly how hindsight sneaks in.
+          buys[buys["member"].str.contains("Pelosi", case=False, na=False)].assign(group="6 Nancy Pelosi purchase (filing date)"),
           buys.assign(day=buys["trade_day"], group="9 purchase by TRADE date (NOT tradable: hindsight)")]
     lag = (d["filed_date"] - d["trade_date"]).dt.days
     print(f"  congress: {len(d):,} trades, {d['member'].nunique()} members, median filing lag {lag.median():.0f} days "
@@ -114,18 +117,27 @@ def fmt(df: pd.DataFrame) -> str:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-build", action="store_true")
+    ap.add_argument("--no-save", action="store_true", help="don't overwrite input_status.csv (the evening model's file)")
     a = ap.parse_args()
     paths.ensure_dirs()
     feats = load_features() if a.no_build else build_features()
+    # research only: never look at the locked holdout window (src/i_pipeline/holdout.py).
+    from src.i_pipeline import holdout
+    feats = holdout.clip_for_research(feats)
     print("walk-forward scoring (all inputs, so the bar counts every test)")
     res = walk_forward_eval(feats, verbose=False)
-    save_status(res)
+    if not a.no_save:
+        save_status(res)
     st = res.status_now
     new = st[st["source"].isin(NEW_SOURCES)]
     bar = float(st["pass_bar"].iloc[0])
 
     prices = load_prices()
     ctx = make_context(prices)
+    # event-study exits must also end before the holdout window: cut prices there (exit = NaN after it).
+    hs = pd.Timestamp(holdout.HOLDOUT_START)
+    ctx.open = ctx.open[ctx.open.index < hs]
+    ctx.extras["benchmark_open"] = ctx.extras["benchmark_open"][ctx.extras["benchmark_open"].index < hs]
     mem = membership(ctx)
     lines = [f"# Alternative inputs: honest test ({datetime.now():%Y-%m-%d})", "",
              f"Inputs scored: {len(st)} (bar to PASS: t >= {bar:.2f} over the last 12 unseen months). "

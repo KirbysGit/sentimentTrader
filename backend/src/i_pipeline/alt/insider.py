@@ -36,6 +36,15 @@ COLS = ["accession", "filing_date", "trans_date", "ticker", "issuer_cik", "owner
         "title", "code", "shares", "price", "value", "acq_disp", "shares_after", "direct", "plan_10b5_1", "feed"]
 
 
+class SecBlocked(RuntimeError):
+    """sec.gov answered with its block page: stop instead of hammering it (or mistaking it for no data)."""
+
+
+def _check_block(r) -> None:
+    if r.status_code == 403 and b"Rate Threshold" in r.content:
+        raise SecBlocked("sec.gov is refusing this connection (Request Rate Threshold Exceeded)")
+
+
 def _http() -> Polite:
     return Polite(min_gap=0.125)   # 8 requests/second, under SEC's 10/s fair-access limit
 
@@ -127,6 +136,9 @@ def fetch_datasets(first_year: int = FIRST_YEAR, verbose: bool = True) -> pd.Dat
         if f.exists():
             continue  # a published quarter never changes
         r = http.get(DATASET_URL.format(y=y, q=q))
+        if r.status_code == 403 and b"Rate Threshold" in r.content:
+            raise SecBlocked("sec.gov is refusing this connection (Request Rate Threshold Exceeded); "
+                             "it usually clears within hours. Check RTSA_SEC_USER_AGENT and any VPN.")
         if r.status_code != 200 or r.content[:2] != b"PK":
             if verbose:
                 print(f"  insider: {y}q{q} not published yet ({r.status_code})")
@@ -153,6 +165,7 @@ def cik_map(http: Optional[Polite] = None) -> Dict[int, str]:
     import json, time
     if not p.exists() or time.time() - p.stat().st_mtime > 7 * 86400:
         r = (http or _http()).get(TICKERS_URL)
+        _check_block(r)
         r.raise_for_status()
         p.write_bytes(r.content)
     d = json.loads(p.read_text())
@@ -212,6 +225,7 @@ def parse_form4_xml(xml: str, accession: str, filing_date) -> List[dict]:
 def daily_index(day: date, http: Polite) -> pd.DataFrame:
     q = (day.month - 1) // 3 + 1
     r = http.get(DAILY_INDEX_URL.format(y=day.year, q=q, d=day))
+    _check_block(r)
     if r.status_code != 200:
         return pd.DataFrame()
     lines = r.text.splitlines()
@@ -299,6 +313,11 @@ def load_insider() -> pd.DataFrame:
 
 
 def fetch_insider(verbose: bool = True) -> str:
+    import os
+    from .http import user_agent
+    user_agent()   # loads .env
+    if not os.getenv("RTSA_SEC_USER_AGENT"):
+        return "skipped (set RTSA_SEC_USER_AGENT: SEC requires a contact address)"
     ds = fetch_datasets(verbose=verbose)
     rec = fetch_recent(verbose=verbose)
     return f"{len(ds):,} dataset rows, {len(rec):,} recent rows"

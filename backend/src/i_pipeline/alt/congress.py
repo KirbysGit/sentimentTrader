@@ -35,6 +35,7 @@ FIRST_YEAR = 2017
 COLS = ["chamber", "member", "state", "doc_id", "filed_date", "trade_date", "owner", "ticker", "asset", "asset_type",
         "type", "amount_min", "amount_max", "amount_mid"]
 
+DEDUP = ["doc_id", "ticker", "trade_date", "type", "amount_min", "asset_type"]
 TYPE_MAP = {"P": "buy", "PURCHASE": "buy", "S": "sell", "S (PARTIAL)": "sell", "SALE (FULL)": "sell",
             "SALE (PARTIAL)": "sell", "SALE": "sell", "E": "exchange", "EXCHANGE": "exchange"}
 
@@ -88,7 +89,10 @@ def house_index(year: int, http: Polite) -> pd.DataFrame:
     return d.rename(columns={"DocID": "doc_id", "StateDst": "state"})[["doc_id", "member", "state", "filed_date", "Year"]]
 
 
-def fetch_house(first_year: int = FIRST_YEAR, verbose: bool = True) -> pd.DataFrame:
+MAX_NEW_PER_RUN = 1500   # first-time backfill is ~6,000 PDFs: spread over a few nights (~8 min each)
+
+
+def fetch_house(first_year: int = FIRST_YEAR, verbose: bool = True, max_new: int = MAX_NEW_PER_RUN) -> pd.DataFrame:
     import pypdf
     http = _http()
     out_dir = paths.congress_dir / "house"
@@ -97,12 +101,17 @@ def fetch_house(first_year: int = FIRST_YEAR, verbose: bool = True) -> pd.DataFr
     done = pd.read_csv(done_path, dtype={"doc_id": str}) if done_path.exists() else pd.DataFrame(columns=["doc_id", "n_rows", "status"])
     have = set(done["doc_id"].astype(str))
     new_rows, new_done = [], []
-    for y in range(first_year, date.today().year + 1):
+    # newest years first, so a capped first night already covers the recent filings that matter tonight.
+    for y in range(date.today().year, first_year - 1, -1):
+        if len(new_done) >= max_new:
+            break
         idx = house_index(y, http)
         todo = idx[~idx["doc_id"].astype(str).isin(have)]
         if verbose and len(todo):
             print(f"  congress/house {y}: {len(todo)} new PTRs")
         for _, f in todo.iterrows():
+            if len(new_done) >= max_new:
+                break
             doc = str(f["doc_id"]).strip()
             if not doc.startswith("2"):        # 8xxxxxxx / 9xxxxxxx = scanned paper filings
                 new_done.append({"doc_id": doc, "n_rows": 0, "status": "paper"})
@@ -136,8 +145,11 @@ def _save_house(out_dir, new_rows, done, new_done):
     new = pd.DataFrame(new_rows, columns=COLS)
     if len(new):
         new["amount_mid"] = (new["amount_min"] + new["amount_max"]) / 2
-    allr = pd.concat([old, new], ignore_index=True).drop_duplicates(
-        ["doc_id", "ticker", "trade_date", "type", "amount_min", "asset_type"], keep="last")
+    allr = pd.concat([old, new], ignore_index=True)
+    for c in ("filed_date", "trade_date"):
+        allr[c] = pd.to_datetime(allr[c], format="mixed", errors="coerce").dt.normalize()
+    allr["doc_id"] = allr["doc_id"].astype(str)
+    allr = allr.drop_duplicates(DEDUP, keep="last")
     allr.to_csv(p, index=False)
     pd.concat([done, pd.DataFrame(new_done)], ignore_index=True).drop_duplicates("doc_id", keep="last").to_csv(
         out_dir / "parsed_docs.csv", index=False)
@@ -241,13 +253,20 @@ def load_chamber(ch: str) -> pd.DataFrame:
     p = paths.congress_dir / ch / f"{ch}_trades.csv.gz"
     if not p.exists():
         return pd.DataFrame(columns=COLS)
-    return pd.read_csv(p, parse_dates=["filed_date", "trade_date"], dtype={"doc_id": str})
+    d = pd.read_csv(p, dtype={"doc_id": str})
+    for c in ("filed_date", "trade_date"):
+        d[c] = pd.to_datetime(d[c], format="mixed", errors="coerce").dt.normalize()
+    # typos in filings (year 3031, 1021 ...): a trade can't be after its filing or years before it.
+    bad = (d["trade_date"] > d["filed_date"]) | (d["trade_date"] < d["filed_date"] - pd.Timedelta(days=3 * 365))
+    d.loc[bad, "trade_date"] = pd.NaT
+    return d.drop_duplicates(DEDUP)
 
 
 def load_congress() -> pd.DataFrame:
-    d = pd.concat([load_chamber("house"), load_chamber("senate")], ignore_index=True)
-    if d.empty:
-        return d
+    parts = [x for x in (load_chamber("house"), load_chamber("senate")) if len(x)]
+    if not parts:
+        return pd.DataFrame(columns=COLS)
+    d = pd.concat(parts, ignore_index=True)
     d = d.dropna(subset=["filed_date", "ticker"])
     d["lag_days"] = (d["filed_date"] - d["trade_date"]).dt.days
     return d

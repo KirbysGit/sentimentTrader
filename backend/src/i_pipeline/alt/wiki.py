@@ -118,7 +118,11 @@ def fetch_views(titles: List[str], start: str = FIRST_DAY, end: Optional[str] = 
     return d
 
 
-def fetch_wiki(tickers: Optional[List[str]] = None, names: Optional[Dict[str, str]] = None, verbose: bool = True) -> str:
+MAX_NEW_PER_RUN = 150   # full histories for new articles; the first-time backfill is spread over a few nights
+
+
+def fetch_wiki(tickers: Optional[List[str]] = None, names: Optional[Dict[str, str]] = None, verbose: bool = True,
+               max_new: int = MAX_NEW_PER_RUN) -> str:
     """Nightly: refresh the map weekly-ish, add new days for every article (full history for new ones)."""
     paths.ensure_dirs()
     if tickers is None:
@@ -130,7 +134,7 @@ def fetch_wiki(tickers: Optional[List[str]] = None, names: Optional[Dict[str, st
     http = _http()
     have = set(old["title"])
     frames = [old]
-    new_titles = [t for t in titles if t not in have]
+    new_titles = [t for t in titles if t not in have][:max_new]
     if new_titles:
         if verbose:
             print(f"  wiki: full history for {len(new_titles)} articles")

@@ -31,12 +31,14 @@ def forward_excess(open_: pd.DataFrame, bench_open: pd.Series, h: int) -> pd.Dat
 def _week_t(x: pd.Series, days: pd.Series) -> Dict[str, float]:
     x = x.dropna()
     if len(x) < 5:
-        return {"n": len(x), "mean_%": np.nan, "hit_%": np.nan, "t": np.nan, "weeks": 0}
+        return {"n": len(x), "mean_%": np.nan, "event_mean_%": np.nan, "hit_%": np.nan, "t": np.nan, "weeks": 0}
     wk = pd.to_datetime(days.loc[x.index]).dt.to_period("W")
     b = x.groupby(wk.values).mean()
     t = b.mean() / b.std(ddof=1) * np.sqrt(len(b)) if len(b) > 2 and b.std(ddof=1) > 0 else np.nan
-    return {"n": int(len(x)), "mean_%": 100 * float(x.mean()), "hit_%": 100 * float((x > 0).mean()),
-            "t": float(t), "weeks": int(len(b))}
+    # mean_% is the average of WEEKLY averages (each week counts once, like the t-stat), so a week with 200
+    # filings doesn't outweigh 20 quiet weeks; event_mean_% is the plain average over every event.
+    return {"n": int(len(x)), "mean_%": 100 * float(b.mean()), "event_mean_%": 100 * float(x.mean()),
+            "hit_%": 100 * float((x > 0).mean()), "t": float(t), "weeks": int(len(b))}
 
 
 def study(events: pd.DataFrame, open_: pd.DataFrame, bench_open: pd.Series, member: Optional[pd.DataFrame] = None,

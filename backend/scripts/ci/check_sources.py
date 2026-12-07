@@ -9,7 +9,12 @@ import os
 import time
 from datetime import date, timedelta
 
+import sys
+from pathlib import Path
+
 import requests
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"}
 
@@ -62,8 +67,38 @@ def _alpaca():
     return f"HTTP {r.status_code}" if r.ok else None
 
 
+def _sec():
+    from src.i_pipeline.alt.http import Polite
+    if not os.getenv("RTSA_SEC_USER_AGENT"):
+        return "skipped (no RTSA_SEC_USER_AGENT secret: SEC needs a contact address)"
+    r = Polite().get("https://www.sec.gov/Archives/edgar/daily-index/")
+    if r.status_code == 403 and b"Rate Threshold" in r.content:
+        return None
+    return f"HTTP {r.status_code}" if r.ok else None
+
+
+def _finra():
+    r = requests.post("https://api.finra.org/data/group/otcMarket/name/consolidatedShortInterest",
+                      json={"limit": 1}, headers={"Accept": "application/json"}, timeout=20)
+    return f"HTTP {r.status_code}" if r.ok else None
+
+
+def _house():
+    r = requests.get(f"https://disclosures-clerk.house.gov/public_disc/financial-pdfs/{date.today().year}FD.zip", timeout=30)
+    return f"{len(r.content) // 1024} KB" if r.ok else None
+
+
+def _pageviews():
+    from src.i_pipeline.alt.http import Polite
+    r = Polite().get("https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/"
+                     f"Apple_Inc./daily/{date.today() - timedelta(days=5):%Y%m%d}/{date.today() - timedelta(days=1):%Y%m%d}")
+    return f"HTTP {r.status_code}" if r.ok else None
+
+
 CHECKS = [("Yahoo prices", _yahoo), ("Yahoo options", _yahoo_options), ("Nasdaq earnings", _nasdaq),
-          ("FRED", _fred), ("Wikipedia S&P list", _wikipedia), ("Reddit API", _reddit), ("Alpaca paper", _alpaca)]
+          ("FRED", _fred), ("Wikipedia S&P list", _wikipedia), ("Reddit API", _reddit), ("Alpaca paper", _alpaca),
+          ("SEC EDGAR (insider)", _sec), ("FINRA short interest", _finra), ("House disclosures (congress)", _house),
+          ("Wikipedia page views", _pageviews)]
 
 
 def main() -> None:
