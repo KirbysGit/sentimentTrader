@@ -135,7 +135,7 @@ def run(feats: Optional[pd.DataFrame] = None, judges: Optional[List[str]] = None
         verbose: bool = True) -> Dict:
     from src.i_pipeline import holdout
     from src.i_pipeline.build import build_features
-    judges = judges or list(J.JUDGES)
+    judges = judges or J.default_judges()
     judges = [j for j in judges if not load_scores(j).empty]
     if feats is None:
         only = ["reddit", "news"] + [f"nlp_{j}" for j in judges]

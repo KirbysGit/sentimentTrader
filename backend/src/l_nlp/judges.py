@@ -329,9 +329,16 @@ def get(name: str) -> Judge:
     return JUDGES[name]()
 
 
+# Benched after the first cloud run (2026-12-07): on a free 4-core runner zeroshot read 0.6 texts/s and the 0.5B LLM
+# 0.3 texts/s, slower than new texts arrive (~470 a day), and both failed the no-prices sanity check (zeroshot rated
+# headlines more hype than r/wallstreetbets; the LLM called 89% of headlines hype). Their code and scores stay:
+# RTSA_NLP_JUDGES=...,zeroshot,llm brings them back (e.g. on a PC with a GPU or a bigger model).
+BENCHED = ("zeroshot", "llm")
+
+
 def default_judges() -> List[str]:
-    """Judges the nightly step runs. RTSA_NLP_JUDGES=vader,finbert,... overrides."""
+    """Judges the nightly step runs and the feature store includes. RTSA_NLP_JUDGES=vader,finbert,... overrides."""
     env = os.getenv("RTSA_NLP_JUDGES", "").strip()
     if env:
         return [j.strip() for j in env.split(",") if j.strip() in JUDGES]
-    return ["vader", "hype_rules", "finbert", "zeroshot", "llm", "llm_api"]
+    return [j for j in ("vader", "hype_rules", "finbert", "zeroshot", "llm", "llm_api") if j not in BENCHED]

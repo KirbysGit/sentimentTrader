@@ -242,3 +242,16 @@ def test_evening_fetches_news_before_judging(monkeypatch):
     monkeypatch.setattr("src.i_pipeline.fetch.fetch_alpaca_news", lambda: (_ for _ in ()).throw(RuntimeError("alpaca down")))
     res = evening.run_evening(snapshots=False, model=False, ledger=False, paper=False, shadow=False, report=False, nlp=True)
     assert calls == ["nlp"] and res["nlp"].startswith("ok")
+
+
+def test_benched_judges_leave_the_store(tmp_path, monkeypatch):
+    monkeypatch.delenv("RTSA_NLP_JUDGES", raising=False)
+    monkeypatch.setattr(store, "nlp_dir", tmp_path)
+    for j in ("llm", "vader"):
+        store.save_scores(j, pd.DataFrame({"text_id": ["reddit:p1"], "kind": "reddit", "created_at": pd.Timestamp("2026-03-16", tz="UTC"),
+                                           "tone": [0.5], "hype": [0.5], "model": "m", "scored_at": "x"}))
+    ctx = _ctx()
+    assert "llm" not in J.default_judges() and "zeroshot" not in J.default_judges()
+    assert not SOURCES["nlp_llm"]().available(ctx) and SOURCES["nlp_vader"]().available(ctx)
+    monkeypatch.setenv("RTSA_NLP_JUDGES", "vader,llm")
+    assert SOURCES["nlp_llm"]().available(ctx)
