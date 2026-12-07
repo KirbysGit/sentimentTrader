@@ -408,7 +408,12 @@ and data snapshot health.
   over 60 days has t ~2.4, below the bar and in the "buying is bad" direction. Short interest, reaction and
   Wikipedia features are noise; Wikipedia attention per dollar traded flipped sign (t -3.5 against the learned
   direction), which is a warning sign, not an edge. "News that gets a shrug" looks promising (t ~2.1) on only
-  12 months. Insider buying awaits SEC access.
+  12 months.
+- Insider buying (2026-12-07, SEC data 2017 to mid-October, pre-holdout): **none passes**. Any insider purchase
+  in an S&P 500 stock is ~0 vs SPY at 5/20/60 days (4,061 events). The only lead is **cluster buying** (2+
+  insiders within ~2 months, 751 events): +0.39% over 5 days (t 1.7) and +1.23% over 60 days (t 1.7, positive
+  in 6 of 9 years), short of the bar. CEO/CFO buys show a small 5-day bump (t 1.3) and run the wrong way over
+  the full walk-forward record. Discretionary insider sales predict nothing.
 - On the live ledger replay, one signal (earnings hold window) rates HIGH confidence (+0.7% per 5 days,
   80% range +0.3% to +1.1%) while its 12-month backtest does not pass: worth watching, not trading.
 
