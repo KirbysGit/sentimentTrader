@@ -4,6 +4,8 @@ Each judge returns, per text, two numbers (NaN where a judge has no opinion on t
     tone   -1 (bearish) .. +1 (bullish)
     hype    0 (substance: numbers, filings, business facts) .. 1 (pure hype / meme / panic, no information)
 
+    meme        WSB slang reader (slang.py): emoji/spelling normalizer + meme lexicon. hype = meme intensity
+                (how much crowd language, not whether it is BS), tone = which way the memes lean. No model.
     vader       word-list sentiment (VADER). The "no model" baseline every other judge must beat. tone only.
     hype_rules  hand-written hype vs substance counter (rockets, YOLO, squeeze, ALL CAPS vs revenue, EPS, %,
                 $ figures, filings). No model. hype only.
@@ -150,6 +152,25 @@ class HypeRulesJudge(Judge):
 
     def score(self, texts):
         return np.column_stack([np.full(len(texts), np.nan), [hype_rule_score(t) for t in texts]])
+
+
+@register
+class MemeJudge(Judge):
+    """WSB slang reader (src/l_nlp/slang.py): normalizes emoji, stretched letters and crowd spellings first.
+    Unlike hype_rules it does not ask "is this BS?": hype = how much meme language (0 none .. 1 emoji wall),
+    tone = which way the memes lean (calls/moon/diamond hands vs puts/guh/bagholder; halved when sarcastic)."""
+    name = "meme"
+    axes = ("tone", "hype")
+    batch_size = 2000
+
+    def __init__(self):
+        from .slang import LEXICON_VERSION
+        self.model = LEXICON_VERSION      # editing the lexicon bumps the version and re-scores everything
+
+    def score(self, texts):
+        from .slang import score_many
+        m = score_many(list(texts))
+        return np.column_stack([m[:, 1], m[:, 0]])
 
 
 # ---- downloaded-model judges ------------------------------------------------------------------
@@ -341,4 +362,4 @@ def default_judges() -> List[str]:
     env = os.getenv("RTSA_NLP_JUDGES", "").strip()
     if env:
         return [j.strip() for j in env.split(",") if j.strip() in JUDGES]
-    return [j for j in ("vader", "hype_rules", "finbert", "zeroshot", "llm", "llm_api") if j not in BENCHED]
+    return [j for j in ("vader", "hype_rules", "meme", "finbert", "zeroshot", "llm", "llm_api") if j not in BENCHED]

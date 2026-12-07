@@ -1,5 +1,5 @@
 """Assemble the feature store: one row per (decision date, ticker) with every registered input and the
-5-day excess-return label. Writes data/pipeline/features.csv.gz and feature_catalog.csv."""
+5-day excess-return label (+ 1- and 2-day research labels). Writes data/pipeline/features.csv.gz and feature_catalog.csv."""
 from __future__ import annotations
 
 from typing import List, Optional
@@ -7,7 +7,7 @@ from typing import List, Optional
 import pandas as pd
 
 from . import paths
-from .labels import HORIZON, excess_labels, forward_returns
+from .labels import EXTRA_HORIZONS, HORIZON, excess_labels, forward_returns
 from .registry import SOURCES, BuildContext, catalog
 from .universe import BENCHMARK, TRADABLE, UNIVERSE_MODE
 from . import sources  # noqa: F401  (registers sources)
@@ -87,10 +87,14 @@ def build_features(prices: Optional[pd.DataFrame] = None, only: Optional[List[st
 
     lab = excess_labels(ctx.open, ctx.extras["benchmark_open"], HORIZON)
     fwd = forward_returns(ctx.open, HORIZON)
-    labels = pd.DataFrame({
+    lab_cols = {
         "y_excess_5d": lab.reindex(index=ctx.dates, columns=ctx.tickers).to_numpy().ravel(),
         "y_fwd_5d": fwd.reindex(index=ctx.dates, columns=ctx.tickers).to_numpy().ravel(),
-    }, index=pd.MultiIndex.from_product([ctx.dates, ctx.tickers], names=["date", "ticker"]))
+    }
+    for h in EXTRA_HORIZONS:
+        lh = excess_labels(ctx.open, ctx.extras["benchmark_open"], h)
+        lab_cols[f"y_excess_{h}d"] = lh.reindex(index=ctx.dates, columns=ctx.tickers).to_numpy().ravel()
+    labels = pd.DataFrame(lab_cols, index=pd.MultiIndex.from_product([ctx.dates, ctx.tickers], names=["date", "ticker"]))
     out = feats.join(labels, how="left").reset_index()
     out = out[out["date"] >= pd.Timestamp(start)]
     # drop rows where the ticker didn't trade yet (no close).
