@@ -58,3 +58,14 @@ is still saved).
 `scripts/ci/check_sources.py` runs first each night and prints which sources answered. Nasdaq's earnings
 calendar and Google Trends often refuse cloud machines; both already fall back (earnings dates from Yahoo,
 Trends skipped). If Yahoo starts refusing too, that shows up here first.
+
+## NLP bake-off job
+
+Actions > nlp-bakeoff > Run workflow scores the whole stored history of Reddit posts and headlines with every
+NLP judge (up to ~5 hours, default 4 hours of scoring), saves the scores into the snapshot and prints the
+comparison tables (numbers only; example texts stay in `data/pipeline/nlp_bakeoff/latest.md` in the snapshot).
+It shares the nightly run's lock, so the two never write the snapshot at the same time. The nightly run scores
+new texts on its own within 20 minutes.
+
+Optional free LLM API judge (`llm_api`): add a secret `RTSA_NLP_API_KEY` and two repository variables
+`RTSA_NLP_API_URL` (e.g. `https://api.groq.com/openai/v1`) and `RTSA_NLP_API_MODEL`. Without them it is skipped.

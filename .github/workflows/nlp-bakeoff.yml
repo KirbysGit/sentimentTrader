@@ -1,0 +1,74 @@
+# NLP bake-off: score the stored Reddit posts + Alpaca headlines with every judge (VADER, hype rules, FinBERT,
+# zero-shot, a small local LLM), save the scores into the encrypted data snapshot, and print the comparison.
+#
+# The nightly run already scores new texts within a 20-minute budget; this job is for the big backfill of
+# history (and for re-running the comparison by hand). Run it from Actions > nlp-bakeoff > Run workflow.
+# The public log shows only the number tables; the full report with example texts stays in the snapshot
+# (data/pipeline/nlp_bakeoff/latest.md). Research only: it never looks at the locked holdout window.
+name: nlp-bakeoff
+
+on:
+  workflow_dispatch:
+    inputs:
+      budget_min:
+        description: "Minutes of model scoring (all judges together)"
+        default: "240"
+      judges:
+        description: "Comma list, empty = all (vader,hype_rules,finbert,zeroshot,llm,llm_api)"
+        default: ""
+
+permissions:
+  contents: write   # upload the updated data snapshot
+
+concurrency:
+  group: nightly-data   # never at the same time as the nightly run (both write the snapshot)
+  cancel-in-progress: false
+
+jobs:
+  bakeoff:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      PYTHONUNBUFFERED: "1"
+      PYTHONIOENCODING: utf-8
+      GH_TOKEN: ${{ github.token }}
+      DATA_PASSPHRASE: ${{ secrets.DATA_PASSPHRASE }}
+      RTSA_NLP_API_KEY: ${{ secrets.RTSA_NLP_API_KEY }}
+      RTSA_NLP_API_URL: ${{ vars.RTSA_NLP_API_URL }}
+      RTSA_NLP_API_MODEL: ${{ vars.RTSA_NLP_API_MODEL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+
+      - name: Cache models
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-models-v2
+
+      - name: Pull data
+        id: pull
+        run: python scripts/ci/data_store.py pull
+
+      - name: Score + compare
+        timeout-minutes: 320
+        run: |
+          budget="${{ inputs.budget_min }}"
+          python scripts/eval/nlp_bakeoff.py --public --budget-min "${budget:-240}" ${{ inputs.judges && format('--judges {0}', inputs.judges) || '' }}
+
+      - name: Push data
+        if: always() && steps.pull.outcome == 'success'
+        run: python scripts/ci/data_store.py push

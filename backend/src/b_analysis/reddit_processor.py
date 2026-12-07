@@ -192,6 +192,10 @@ class RedditProcessor(Booster):
             alias_norm = alias.lower()
             if alias_norm in ticker_stop_terms:
                 continue
+            # cheap substring test first: the word-boundary regex can only match if the alias is in the text,
+            # and compiling ~10k patterns per post (the regex cache holds 512) was most of the processing time.
+            if alias not in norm_text:
+                continue
             pattern = rf"\b{re.escape(alias)}\b"
             if re.search(pattern, norm_text):
                 hits.add(ticker)
