@@ -28,6 +28,10 @@ class OptionsSource(Source):
     kind = "options"
     description = "ATM implied vol, IV vs realized vol, put/call ratios from daily chain snapshots."
     min_history_months = 4
+    data_source = "Yahoo option chains, our own nightly snapshots"
+    history = "since 2026-12 (no free history)"
+    timing = "snapshot taken at the 6 PM run"
+    cadence = "daily"
     features = {
         "atm_iv": "average ATM implied vol of the nearest expiry >= 7 days out",
         "iv_minus_rv": "atm_iv - annualized 20d realized vol (fear premium)",

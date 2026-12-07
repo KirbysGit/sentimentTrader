@@ -1,6 +1,7 @@
 """The evening steps that follow the 6 PM Reddit/price collection (src/orchestrator.py).
 
     1. snapshots   options chains + earnings calendar (no free history: a missed evening is lost for good)
+    1b. altdata    insider Form 4, congress trades, Wikipedia views, FINRA short interest (each on its own)
     2. model       free data refresh, feature store, monthly input re-check, tonight's ranked signals
     3. segments    monthly: each input's weight by size / sector / market regime, shrunk when data is thin
     4. ledger      every signal's picks recorded, old picks scored vs SPY, weights updated
@@ -56,7 +57,7 @@ def _step(results: Dict[str, str], name: str, fn):
 def run_evening(run_id: Optional[str] = None, snapshots: bool = True, model: bool = True, ledger: bool = True,
                 paper: bool = True, report: bool = True, fetch: bool = True, replay_days: Optional[int] = None,
                 dry_run: bool = False, segments: Optional[bool] = None, discovery: Optional[bool] = None,
-                confidence: Optional[bool] = None) -> Dict[str, str]:
+                confidence: Optional[bool] = None, altdata: Optional[bool] = None) -> Dict[str, str]:
     run_id = run_id or datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     results: Dict[str, str] = {}
     state = {}
@@ -71,6 +72,14 @@ def run_evening(run_id: Optional[str] = None, snapshots: bool = True, model: boo
             return "; ".join(f"{k}: {v}" for k, v in snapshot_all().items())
         _step(results, "snapshots", _snap)
 
+    if altdata is None:
+        altdata = model and fetch
+    if altdata:
+        def _alt():
+            from src.i_pipeline.fetch import fetch_alt
+            return "; ".join(f"{k}: {v}" for k, v in fetch_alt().items())
+        _step(results, "altdata", _alt)
+
     if model:
         def _model():
             from src.i_pipeline.run import daily
@@ -79,6 +88,14 @@ def run_evening(run_id: Optional[str] = None, snapshots: bool = True, model: boo
             n = int(out["pick"].sum()) if "pick" in out.columns else 0
             return f"{n} picks" if n else "no input passes -> hold SPY"
         _step(results, "model", _model)
+
+    if model:
+        def _dictionary():
+            from src.i_pipeline import dictionary
+            d = dictionary.build(state.get("feats"))
+            dictionary.save(d)
+            return f"{len(d)} inputs, {int((d['backtest_status'] == 'PASS').sum())} passing"
+        _step(results, "dictionary", _dictionary)
 
     if segments:
         def _segments():

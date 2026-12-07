@@ -92,9 +92,20 @@ def _signs_for(dates: List[pd.Timestamp], status_now: Optional[pd.DataFrame],
     return out
 
 
+def _sparse_features() -> set:
+    try:
+        from src.i_pipeline import sources  # noqa: F401  (registers sources)
+        from src.i_pipeline.registry import catalog
+        c = catalog()
+        return set(c.loc[c["sparse"], "feature"])
+    except Exception:
+        return set()
+
+
 def input_predictions(feats: pd.DataFrame, dates: List[pd.Timestamp], signs: Dict[pd.Timestamp, Dict[str, float]],
                       origin: str = "live") -> pd.DataFrame:
     """Top-N picks per (date, input). Rank is by sign * feature within that day's universe."""
+    sparse = _sparse_features()
     rows = []
     for d in dates:
         day = feats[feats["date"] == d]
@@ -108,6 +119,8 @@ def input_predictions(feats: pd.DataFrame, dates: List[pd.Timestamp], signs: Dic
             if ok.sum() < MIN_NAMES:
                 continue
             s = (sgn * v[ok]).rank(pct=True)
+            if f in sparse:   # event inputs: only stocks that actually had the event, never zero-padding
+                s = s[(sgn * v[ok]) > 0]
             top = s.sort_values(ascending=False).head(TOP_N)
             sid = f"input.{f}"
             ver = version_of(sid, f"sign={int(sgn)}")
@@ -349,6 +362,26 @@ def _load_status():
     return now, hist
 
 
+NEW_SIGNAL_REPLAY_DAYS = 120   # a newly added input gets the same ~6-month replayed record the first run got
+
+
+def _backfill_new_signals(feats: pd.DataFrame, now, hist) -> int:
+    """Inputs added after the ledger started (e.g. insider, congress) have no record. Replay them alone
+    over the last NEW_SIGNAL_REPLAY_DAYS so they don't sit in WARMING_UP for a month."""
+    have = _read(predictions_path, PRED_COLS)
+    if have.empty or now is None or now.empty:
+        return 0
+    known = set(have["signal_id"])
+    new = [f for f in now["feature"] if f"input.{f}" not in known and f in feats.columns]
+    if not new:
+        return 0
+    dates = [pd.Timestamp(d) for d in sorted(feats["date"].unique())[-(NEW_SIGNAL_REPLAY_DAYS + 1):-1]]
+    signs = {d: {f: s for f, s in sg.items() if f in new} for d, sg in _signs_for(dates, now, hist).items()}
+    n = record(input_predictions(feats, dates, signs, origin="replay"))
+    print(f"  ledger: replayed {len(new)} new input(s) over {len(dates)} days ({n} picks)")
+    return n
+
+
 def update(feats: Optional[pd.DataFrame] = None, signals: Optional[pd.DataFrame] = None,
            replay_days: int = 0) -> dict:
     """Record today's predictions for every signal, resolve old ones, rescore, reweigh.
@@ -367,6 +400,7 @@ def update(feats: Optional[pd.DataFrame] = None, signals: Optional[pd.DataFrame]
         live_dates = set(have.loc[have["origin"] == "live", "date"]) if not have.empty else set()
         dates = [pd.Timestamp(d) for d in dates if pd.Timestamp(d) not in live_dates]
         n += record(input_predictions(feats, dates, _signs_for(dates, now, hist), origin="replay"))
+    n += _backfill_new_signals(feats, now, hist)
     n += record(input_predictions(feats, [last], _signs_for([last], now, None), origin="live"))
     if signals is None:
         sp = paths.signals_dir / f"signals_{last:%Y%m%d}.csv"

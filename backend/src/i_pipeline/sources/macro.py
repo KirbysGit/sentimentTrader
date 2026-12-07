@@ -39,6 +39,10 @@ class MacroSource(Source):
     kind = "macro"
     description = "FRED macro levels/changes (lagged 1 day) and their interaction with stock beta."
     min_history_months = 12
+    data_source = "FRED (VIX, rates, credit, dollar, oil), Yahoo fallback"
+    history = "since 2017"
+    timing = "previous day's published value"
+    cadence = "daily"
     not_cross_sectional = ("vix", "vix_chg5", "curve_10y2y", "hy_spread_chg5", "dollar_chg20", "oil_chg20", "ust10y_chg20")
     features = {
         "vix": "VIX close (market level)",

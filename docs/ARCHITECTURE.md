@@ -6,15 +6,17 @@ explain the flow to someone else in a few minutes, and so the weak spots are eas
 **Keep this file current.** Any change to a stage (new input, new rule, new threshold, new step) updates
 the matching section here in the same pull request.
 
-Last updated: 2026-12-03 (discovery watchlist, segment weights, confidence and the multiple-testing bar).
+Last updated: 2026-12-07 (reaction features, Wikipedia attention, FINRA short interest, insider Form 4, congressional
+trades, event studies, feature dictionary).
 
 ---
 
 ## The idea in one paragraph
 
 We don't trade the news itself. We trade **how the crowd reacts** to it. Every evening the system
-collects what people are saying (Reddit, news headlines) and what prices did, turns that into a few dozen
-numbers per stock ("inputs"), and asks one question of each input: *does a higher value line up with a stock
+collects what people are saying (Reddit, news headlines), how much attention they pay (Wikipedia views),
+how they are positioned (short interest, insider and congressional trades) and how prices reacted, turns
+that into ~70 numbers per stock ("inputs"), and asks one question of each input: *does a higher value line up with a stock
 beating SPY over the next 5 trading days, on data it has never seen?* Only inputs that clear that bar are
 combined into picks. Every input also keeps a live paper record, and inputs that keep losing get turned
 down. When nothing clears the bar, which is the case today, we simply hold SPY.
@@ -30,8 +32,9 @@ flowchart TD
         E[Earnings dates<br/>+ calendar]
         M[Macro<br/>VIX, rates, oil]
         O[Options<br/>snapshots]
+        A[Alt data<br/>insider Form 4, congress,<br/>Wikipedia views, short interest]
     end
-    IN --> F["2. Feature store<br/>~37 inputs per stock per day<br/>point-in-time S&P 500"]
+    IN --> F["2. Feature store<br/>~70 inputs per stock per day<br/>point-in-time S&P 500<br/>+ feature dictionary"]
     F --> L["3. Label<br/>5-day return vs SPY<br/>from the next open"]
     L --> V["4. Input scoring<br/>monthly walk-forward<br/>PASS needs t above a rising bar"]
     V --> C["5. Combine passing inputs<br/>IC weights x ledger weights<br/>x segment weights"]
@@ -50,10 +53,14 @@ flowchart TD
 
 If the diagram doesn't render where you're reading this, the same flow in words:
 
-1. **Inputs** are collected every evening (Reddit, news, prices, earnings, macro, options).
-2. They become a **feature store**: one row per stock per day, ~37 numbers each.
+1. **Inputs** are collected every evening (Reddit, news, prices, earnings, macro, options, and the
+   alternative feeds: insider Form 4, congressional trades, Wikipedia views, FINRA short interest).
+2. They become a **feature store**: one row per stock per day, ~70 numbers each. The **feature dictionary**
+   (`docs/FEATURES.md`) lists every one: what it measures, source, history, timing, and status.
 3. Each row gets a **label**: how much the stock beat or lagged SPY over the next 5 trading days.
-4. **Input scoring** tests each input on months it never saw. Only inputs above the bar PASS.
+4. **Input scoring** tests each input on months it never saw. Only inputs above the bar PASS. Sparse
+   event inputs (insider buys, congress trades) also get an **event study**: after the filing went public,
+   did the stock beat SPY over 5, 20 and 60 days?
 5. Passing inputs are **combined** into one score per stock, adjusted by each input's live record and by
    stock segment (size, sector, market regime).
 6. The top 10 are **tonight's picks**. If nothing passes, the pick is "hold SPY".
@@ -73,7 +80,7 @@ One scheduled job on Colin's PC at **6 PM New York time**: `backend/src/orchestr
 | step | what | can it break collection? |
 |---|---|---|
 | collection (stages 1-4) | Reddit posts, processing, prices | it *is* collection |
-| evening steps (`src/evening.py`) | snapshots, model, segments, ledger, discovery, confidence, paper, report | **no**: each step is wrapped on its own, runs after collection, and a failure only marks that step FAILED in the report |
+| evening steps (`src/evening.py`) | snapshots, altdata, model, dictionary, segments, ledger, discovery, confidence, paper, report | **no**: each step is wrapped on its own, runs after collection, and a failure only marks that step FAILED in the report |
 
 Turn every evening step off with `RTSA_EVENING=0`. Run them by hand: `python scripts/pipeline/run_evening.py`
 (flags: `--no-fetch`, `--dry-run`, `--discovery-only`, `--segments-now`, `--report-only`).
@@ -97,6 +104,10 @@ worth poking at when you look for flaws.
 | Macro | VIX, yield curve, credit spreads, dollar, oil, 10-year | free (FRED, Yahoo fallback) | `sources/macro.py` |
 | Options | nightly IV, put/call, skew per stock | free (yfinance), **no history**: we build our own | `fetch.py` |
 | Sectors | GICS sector per S&P 500 stock | free (GitHub CSV) | `src/j_ledger/segments.py` |
+| Insider trades | SEC Form 4 open-market purchases and sales, by **filing** date, since 2017 | free (SEC quarterly data sets + EDGAR daily index) | `src/i_pipeline/alt/insider.py` |
+| Congress trades | House members' stock trades (STOCK Act reports), by **filing** date, since 2017 | free (House Clerk PDFs; Senate eFD optional) | `src/i_pipeline/alt/congress.py` |
+| Wikipedia views | daily human page views per company since 2015 | free (Wikimedia API) | `src/i_pipeline/alt/wiki.py` |
+| Short interest | shares sold short per stock, twice a month since Dec 2017 | free (FINRA API) | `src/i_pipeline/alt/short_interest.py` |
 
 Weaknesses and bottlenecks:
 - **One machine.** Yahoo, FRED and Nasdaq only answer from Colin's PC (not from the cloud), so a PC that is
@@ -108,6 +119,20 @@ Weaknesses and bottlenecks:
   refreshed for a week after posting (slight lookahead, being phased out with point-in-time snapshots).
 - **Survivorship leftover.** ~4% of S&P 500 member-days have no Yahoo prices (acquired/delisted companies).
 - **Rate limits.** The full options snapshot takes 15-20 minutes for ~550 names; Yahoo throttles bursts.
+  SEC allows 10 requests/second and needs a contact address in the User-Agent (`RTSA_SEC_USER_AGENT` in
+  `.env`); shared cloud addresses get blocked by SEC, Colin's PC does not.
+- **Disclosure lag.** Congressional trades are public only when filed, up to 45 days after the trade
+  (median ~2-4 weeks). Every congress feature uses the filing date, so backtests only see what a real
+  follower could have seen. The paid tracker apps chart trades by trade date, which looks better than
+  anyone can actually trade.
+- **Senate is off by default.** The Senate disclosure site makes visitors accept its terms (no
+  commercial use) before searching. The code is there; set `RTSA_SENATE_EFD=1` only after reading and
+  accepting those terms yourself. Until then congress data is House only. Scanned paper filings are skipped.
+- **Wikipedia mapping.** Articles are mapped for today's S&P 500 names (from Wikipedia's own list);
+  former members are mostly unmapped, so the Wikipedia history is survivor-only. A renamed article
+  splits its history (old views sit under the old title). Fix a bad match by editing `wiki_articles.csv`.
+- **No share float.** Free short-interest data has no float, so "how crowded" uses days-to-cover
+  (short shares / average daily volume) instead of % of float.
 
 ### 2. Feature store (organizing the inputs)
 
