@@ -95,16 +95,21 @@ class EvalResult:
 
 
 def walk_forward_eval(feats: pd.DataFrame, features: Optional[List[str]] = None, first_test: str = "2020-01-01",
-                      verbose: bool = True, live: bool = False) -> EvalResult:
+                      verbose: bool = True, live: bool = False, label: str = LABEL, horizon: int = HORIZON,
+                      n_tested: Optional[int] = None) -> EvalResult:
     """live=True only for the evening job, which must use every day to make tonight's picks. Anything else
-    (research, notebooks, scripts) is refused labels from the locked holdout window: see holdout.py."""
+    (research, notebooks, scripts) is refused labels from the locked holdout window: see holdout.py.
+    label/horizon: research can score another horizon (e.g. y_excess_1d, horizon=1); the embargo and the
+    non-overlapping blocks follow the horizon. n_tested: count for the pass bar when several horizons or
+    feature sets are tested together (default: the number of features)."""
     if not live:
         from . import holdout
-        holdout.assert_research_safe(feats[["date", LABEL]], "walk_forward_eval")
+        holdout.assert_research_safe(feats[["date"] + sorted({LABEL, label} & set(feats.columns))], "walk_forward_eval")
     cat = catalog().set_index("feature")
     if features is None:
         features = [f for f in cat.index if f in feats.columns and bool(cat.loc[f, "cross_sectional"])]
-    y = to_wide(feats, LABEL)
+    y = to_wide(feats, label)
+    embargo = horizon + 1
     dates = y.index
     months = [m for m in month_starts(dates) if m >= pd.Timestamp(first_test)]
     months_next = months[1:] + [dates[-1] + pd.Timedelta(days=1)]
@@ -115,12 +120,12 @@ def walk_forward_eval(feats: pd.DataFrame, features: Optional[List[str]] = None,
         ic_all[f] = daily_rank_ic(to_wide(feats, f).reindex(index=dates, columns=y.columns), y)
     ic_all = pd.DataFrame(ic_all)
 
-    bar = pass_bar(len(features))
+    bar = pass_bar(n_tested or len(features))
     rows = []
     oos = pd.DataFrame(np.nan, index=dates, columns=features)
     for ms, me in zip(months, months_next):
         i0 = pos[ms]
-        train_end = dates[max(0, i0 - EMBARGO)]
+        train_end = dates[max(0, i0 - embargo)]
         train_start = ms - pd.DateOffset(months=TRAIN_LOOKBACK_MONTHS)
         tr = ic_all[(ic_all.index >= train_start) & (ic_all.index < train_end)]
         te_mask = (ic_all.index >= ms) & (ic_all.index < me)
@@ -130,18 +135,18 @@ def walk_forward_eval(feats: pd.DataFrame, features: Optional[List[str]] = None,
         for f in features:
             min_m = int(cat.loc[f, "min_history_months"])
             n_train_days = int(tr[f].notna().sum())
-            st_tr = block_stats(tr[f])
+            st_tr = block_stats(tr[f], horizon)
             sign = np.sign(st_tr["ic_mean"]) if n_train_days >= 21 * min_m and st_tr["ic_mean"] == st_tr["ic_mean"] else 0.0
             if sign != 0:
                 oos.loc[te_mask, f] = sign * ic_all.loc[te_mask, f]
-            st_prior = block_stats(prior[f])
+            st_prior = block_stats(prior[f], horizon)
             if st_prior["n_blocks"] < MIN_BLOCKS:
                 status = "NEW"
             elif st_prior["ic_mean"] > 0 and (st_prior["ic_t"] or 0) >= bar and _all_oos_positive(oos, f, known_before):
                 status = "PASS"
             else:
                 status = "PARKED"
-            st_te = block_stats(oos.loc[te_mask, f])
+            st_te = block_stats(oos.loc[te_mask, f], horizon)
             rows.append({
                 "month": ms.strftime("%Y-%m"), "feature": f, "source": cat.loc[f, "source"], "kind": cat.loc[f, "kind"],
                 "sign": sign, "train_ic": st_tr["ic_mean"], "train_t": st_tr["ic_t"], "train_days": n_train_days,
@@ -158,7 +163,7 @@ def walk_forward_eval(feats: pd.DataFrame, features: Optional[List[str]] = None,
     recent = oos[oos.index >= last - pd.DateOffset(months=STATUS_WINDOW_MONTHS)]
     full_tr = ic_all[ic_all.index >= last - pd.DateOffset(months=TRAIN_LOOKBACK_MONTHS)]
     for f in features:
-        st = block_stats(recent[f]); st_all = block_stats(oos[f]); st_tr = block_stats(full_tr[f])
+        st = block_stats(recent[f], horizon); st_all = block_stats(oos[f], horizon); st_tr = block_stats(full_tr[f], horizon)
         if st["n_blocks"] < MIN_BLOCKS:
             status = "NEW"
         elif st["ic_mean"] > 0 and (st["ic_t"] or 0) >= bar and (st_all["ic_mean"] or 0) > 0:
@@ -170,7 +175,7 @@ def walk_forward_eval(feats: pd.DataFrame, features: Optional[List[str]] = None,
                     "oos_ic_12m": st["ic_mean"], "oos_t_12m": st["ic_t"], "oos_blocks_12m": st["n_blocks"],
                     "oos_ic_all": st_all["ic_mean"], "oos_t_all": st_all["ic_t"], "oos_blocks_all": st_all["n_blocks"],
                     "coverage": float(feats[f].notna().mean()), "as_of": last.date().isoformat(),
-                    "pass_bar": round(bar, 2), "n_tested": len(features),
+                    "pass_bar": round(bar, 2), "n_tested": n_tested or len(features), "label": label,
                     "description": cat.loc[f, "description"]})
     status_now = pd.DataFrame(now).sort_values(["status", "oos_t_12m"], ascending=[True, False])
     return EvalResult(monthly=monthly, oos_daily=oos, status_now=status_now)

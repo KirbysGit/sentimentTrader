@@ -6,7 +6,8 @@ explain the flow to someone else in a few minutes, and so the weak spots are eas
 **Keep this file current.** Any change to a stage (new input, new rule, new threshold, new step) updates
 the matching section here in the same pull request.
 
-Last updated: 2026-12-07 (alternative inputs: reaction, Wikipedia page views, FINRA short interest, SEC insider
+Last updated: 2026-12-07 (WSB slang reader + `meme` judge, `crowd` spread input, 1- and 2-day research labels;
+earlier: alternative inputs: reaction, Wikipedia page views, FINRA short interest, SEC insider
 buying and congressional trades by filing date, plus event studies and a feature dictionary; earlier: NLP bake-off
 (zero-shot and the small LLM benched after the first cloud run), discovery watchlist, segment weights, confidence and the multiple-testing bar,
 exit and risk rules option B, discovery sleeve in the paper book).
@@ -176,6 +177,7 @@ headline + summary) and gives each a **tone** (-1 bearish .. +1 bullish) and/or 
 |---|---|---|
 | `vader` | word-list sentiment, no model: the baseline every model must beat | tone |
 | `hype_rules` | hand-written counter: rockets, YOLO, squeeze, SHOUTING vs revenue, EPS, %, $ figures, filings | hype |
+| `meme` | WSB slang reader (`slang.py`, see 2c): emoji/spelling normalizer + meme lexicon. Not a BS detector: hype = how much meme language, tone = which way the memes lean | tone + hype |
 | `finbert` | ProsusAI/finbert, finance-tuned BERT (~440 MB) | tone |
 | `zeroshot` | small NLI model (deberta-v3-xsmall) asked the five-way question below. **Benched** (see result) | tone + hype |
 | `llm` | Qwen2.5-0.5B-Instruct (~1 GB) asked the same question; answer read from the five letters' probabilities. **Benched** | tone + hype |
@@ -233,13 +235,71 @@ Weaknesses and bottlenecks:
 - **Runtime.** The model judges need ~1.6 GB of downloads (cached) and share the 20-minute nightly budget;
   until the backfill finishes, their features only cover recent months.
 
+### 2c. Crowd language and spread (memes are information about the crowd)
+
+`src/l_nlp/slang.py` (normalizer + lexicon), the `meme` judge (input `nlp_meme`), `src/i_pipeline/sources/crowd.py`
+(input `crowd`), report `src/l_nlp/meme_eval.py` / `scripts/eval/meme_eval.py` -> `data/pipeline/meme_eval/latest.md`
+
+Why: `hype_rules` asks "is this BS?" and treats meme words as noise. But a popular meme says something about
+the crowd even when it says nothing about the business, so meme language gets its own score instead of being
+thrown away.
+
+1. **Normalize the broken English first.** Emoji become words (🚀 rocket, 💎🙌 diamond hands, 🦍 ape, 🤡 clown),
+   stretched letters are squashed ("MOOOOON" -> moon, "guhhh"), crowd spellings are mapped (tendiez, stonks, hodl,
+   regarded, ur, r), `/s` becomes a sarcasm tag, and `$TICKER` is masked so `$APE` or `$MOON` don't read as memes.
+2. **Lexicon by category:** bull memes (calls, moon, tendies, squeeze, LFG), bear memes (puts, drill, rug pull),
+   loss memes (guh, bagholder, rope, loss porn), crowd identity (apes, casino, wife's boyfriend, YOLO, 0DTE),
+   sarcasm (/s, clown, "can't go tits up", copium), DD/research words, and plain investor words (bullish,
+   overvalued, crash) that count for direction but never as meme language.
+3. **Per post:** `meme_intensity` 0..1 (meme words per ~40 words, saturating; shouting and !!! add a little),
+   `meme_direction` -1..+1 (bull vs bear/loss memes; halved when sarcastic), `sarcasm` and `dd` flags. Plain
+   regex, ~4,000 texts/s; posts are cached in `data/nlp/slang_posts.csv.gz` by lexicon version.
+4. **Inputs.** The `meme` judge feeds the usual per-judge features (`nlp_meme.reddit_hype_5d` = meme intensity,
+   `reddit_tone_5d` = meme direction, x attention, news versions). The `crowd` input adds spread and virality:
+   `posts_accel` (last 2 days vs the 10 before), `sub_breadth_3d`, `new_subs_3d` (subreddits that hadn't
+   mentioned the stock in the 20 days before: a WSB story reaching r/stocks), `viral_meme_5d` (meme intensity x
+   engagement), `meme_x_accel`, `top_post_5d`, `sarcasm_share_5d`, `dd_share_5d`.
+5. **Iterate the lexicon.** `meme_eval` prints the most frequent lexicon hits and meme intensity per subreddit.
+   v1 counted "money", "hold", "bullish", "overvalued" as memes, which made r/valueinvesting look meme-y; v2
+   moved them out. When new slang shows up, add it and bump `LEXICON_VERSION` (everything is re-scored).
+
+First results (2026-12-07, 104k texts, pre-holdout sample Oct 2025 to Nov 2026, Reddit-era months for the
+walk-forward; 22 features x 3 horizons = 66 tests, bar t >= 2.96):
+- **Sanity check passes.** Meme intensity: r/wallstreetbets 0.19 vs r/stocks 0.04, r/valueinvesting 0.03,
+  r/SecurityAnalysis 0.01. It overlaps with `hype_rules` (Spearman 0.60) but isn't the same thing: DD posts
+  written in crowd language score on both meme and DD.
+- **Nothing passes at 1, 2 or 5 days.** Best in the S&P 500: `crowd.dd_share_5d` t -1.9 (5 days),
+  `nlp_meme.news_tone_5d` t 1.5 (2 days). Some walk-forward t-stats near -2.3 (viral memes, sarcasm share) mean
+  the direction learned from earlier months flipped later: unstable, not an edge.
+- **The lexicon lesson.** v1 showed `nlp_meme.news_tone_5d` at t 2.7 (2 days); it was plain words like
+  "bullish" / "crash" in headlines, not memes. After v2 moved them out it fell to 1.5. One more reason the
+  multiple-testing bar exists.
+- **Outside the S&P 500** (376 discovery names, pooled, biased sample): leads only. A story reaching *new*
+  subreddits was followed by +0.75% over 5 days (top vs bottom third, t 1.7); the stock's single most popular
+  post marked a short-term top (-0.10% over 2 days, t -2.3; -0.24% over 5 days, t -1.7). Both fit "spread
+  is early, peak virality is late", but neither clears a bar that counts ~30 tests.
+
+Weaknesses and bottlenecks:
+- **Meme stocks are mostly outside the S&P 500 universe**, so the core test barely sees them. The report also
+  checks the discovery names (small caps), but those were picked *because* attention rose: a biased sample.
+- **Engagement isn't point-in-time.** `posts_all.csv` keeps the highest score/comments ever seen, so true
+  upvote/comment *velocity* can't be measured yet and `viral_meme_5d` / `top_post_5d` lean slightly on the
+  future. Fix: store a timestamped engagement snapshot per post at each collection.
+- **Comments aren't stored for old posts**, and most meme language lives in comments; only ~half of WSB posts
+  (title + body) contain any meme words.
+- **Hand-written lexicon:** misses new slang until someone adds it; sarcasm detection is only marker-based.
+
 ### 3. Label (what "good" means)
 
 `src/i_pipeline/labels.py`. For each stock and day: return from the **next open** to the open 5 trading
 days later, **minus SPY** over the same window. Beating SPY is the whole goal; if we can't, we hold SPY.
 
+The store also keeps `y_excess_1d` and `y_excess_2d` (same entry, shorter exit) for research on fast crowd moves
+(`walk_forward_eval(label=..., horizon=...)`; embargo and t-stat blocks follow the horizon). The live status,
+ledger and holdout still use 5 days only.
+
 Weaknesses: 5 days is one choice of horizon; some crowd effects play out in 1 day, others over months.
-Labels overlap day to day, so every t-stat uses non-overlapping weekly blocks to avoid overcounting.
+Testing three horizons triples the number of tests, so the meme report raises its pass bar to match. Labels overlap day to day, so every t-stat uses non-overlapping weekly blocks to avoid overcounting.
 
 ### 4. Input scoring (is an input real?)
 
@@ -401,6 +461,9 @@ and data snapshot health.
 - NLP bake-off (2026-12-07): no text judge predicts 5-day returns yet (best |t| ~1.7). Hand-written hype rules
   are the only judge that tells WSB from SecurityAnalysis; the small zero-shot model and 0.5B LLM failed that
   check and are too slow on a free runner, so they are benched. See stage 2b.
+- Meme language + crowd spread (2026-12-07): the slang reader tells WSB from the serious subs (0.19 vs <= 0.04),
+  but no meme or spread feature passes at 1, 2 or 5 days. Leads on small caps outside the S&P 500: spread to
+  new subreddits (+0.75%/5 days, t 1.7) and "most popular post = short-term top" (t -2.3 at 2 days). See 2c.
 - Alternative inputs (2026-12-07, research run before the holdout): **none passes** (54 inputs in that run, bar
   t >= 2.9). Congress trades are lagged noise: by filing date, member purchases beat SPY by -0.05% (5 days),
   +0.17% (20), +0.45% (60), all with |t| < 1.4, and by *trade* date (hindsight) there is nothing either.
@@ -421,12 +484,16 @@ and data snapshot health.
    ledger shows in that window.
 3. **Strict bar vs weak signals.** The multiple-testing bar protects against luck but can hide small real
    effects. Fewer, better-motivated inputs lower the bar.
-4. **Horizon.** Only 5-day returns are tested. Crowd effects may live at 1 day or 1-3 months.
+4. **Horizon.** The live system tests 5-day returns; 1- and 2-day labels now exist for research (stage 3).
+   Nothing has passed at 1 or 2 days either. 1-3 month horizons are untested.
 5. **Costs.** Backtests assume 5 bps per side; real small-cap and discovery trades cost more.
 6. **Confidence isn't used for sizing yet.** Picks are equal weight regardless of confidence.
 7. **Reading text vs reading the crowd.** The NLP judges score what a text *says*; the thesis is about how
    the crowd *reacts*. `news_reaction_vs_tone_5d` is the first bridge; reaction features (price and volume
    right after a headline or Reddit spike) now exist as the `reaction` inputs; none passes yet.
+8. **Meme stocks vs the universe.** The crowd's favourite names are mostly small caps outside the S&P 500, and
+   Reddit engagement isn't stored point-in-time, so meme spread and upvote velocity are measured on the wrong
+   stocks with a blurred clock (stage 2c).
 
 ## Where the files are
 
@@ -439,6 +506,7 @@ and data snapshot health.
 | alternative data (download) | `src/i_pipeline/alt/` (insider, congress, wiki, short_interest) |
 | event studies, feature dictionary | `src/i_pipeline/event_study.py`, `dictionary.py`, `scripts/eval/run_alt_inputs.py`, `docs/FEATURES.md` |
 | NLP judges + bake-off | `src/l_nlp/`, `src/i_pipeline/sources/nlp.py`, `scripts/eval/nlp_bakeoff.py` |
+| WSB slang, meme + crowd spread | `src/l_nlp/slang.py`, `src/l_nlp/meme_eval.py`, `src/i_pipeline/sources/crowd.py`, `scripts/eval/meme_eval.py` |
 | paper trading | `src/h_trade/` |
 | detailed notes | `INPUT_PIPELINE.md`, `EVENING.md` |
 | outputs | `data/pipeline/`, `data/nlp/`, `data/ledger/`, `data/discovery/`, `data/trading/`, `data/reports/` |
