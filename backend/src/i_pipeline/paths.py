@@ -40,7 +40,20 @@ reports_dir = data_dir / "reports"
 discovery_dir = data_dir / "discovery"
 
 
+# alternative data (insider Form 4, congressional trades, Wikipedia attention, FINRA short interest).
+insider_dir = market_dir / "insider"
+insider_path = insider_dir / "insider_trades.csv.gz"
+congress_dir = market_dir / "congress"
+congress_path = congress_dir / "congress_trades.csv.gz"
+wiki_dir = market_dir / "wiki"
+wiki_map_path = wiki_dir / "wiki_articles.csv"
+wiki_views_path = wiki_dir / "wiki_pageviews.csv.gz"
+short_interest_path = market_dir / "short_interest.csv.gz"
+feature_dictionary_path = pipeline_dir / "feature_dictionary.csv"
+event_study_dir = pipeline_dir / "event_study"
+
+
 def ensure_dirs() -> None:
-    for d in (market_dir, options_dir, earnings_calendar_dir, news_dir, pipeline_dir, backtest_dir, signals_dir,
+    for d in (insider_dir, congress_dir, wiki_dir, event_study_dir, market_dir, options_dir, earnings_calendar_dir, news_dir, pipeline_dir, backtest_dir, signals_dir,
               reddit_snapshots_dir, ledger_dir, trading_dir, reports_dir, discovery_dir):
         d.mkdir(parents=True, exist_ok=True)
