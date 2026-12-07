@@ -52,6 +52,10 @@ jobs:
       REFRESH_TOKEN: ${{ secrets.REFRESH_TOKEN }}
       ALPACA_PAPER_API_KEY: ${{ secrets.ALPACA_PAPER_API_KEY }}
       ALPACA_PAPER_SECRET_KEY: ${{ secrets.ALPACA_PAPER_SECRET_KEY }}
+      # optional free LLM API judge for the NLP bake-off (off unless the secret + two variables are set)
+      RTSA_NLP_API_KEY: ${{ secrets.RTSA_NLP_API_KEY }}
+      RTSA_NLP_API_URL: ${{ vars.RTSA_NLP_API_URL }}
+      RTSA_NLP_API_MODEL: ${{ vars.RTSA_NLP_API_MODEL }}
       RTSA_RUNNER: github-actions
     steps:
       - uses: actions/checkout@v4
@@ -76,11 +80,11 @@ jobs:
           pip install torch --index-url https://download.pytorch.org/whl/cpu
           pip install -r requirements.txt
 
-      - name: Cache sentiment models
+      - name: Cache sentiment + NLP bake-off models
         uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface
-          key: hf-models-v1
+          key: hf-models-v2
 
       - name: Check data sources
         continue-on-error: true

@@ -11,6 +11,7 @@ none of them can break collection. Turn them all off with `RTSA_EVENING=0` in `.
 | # | step | what it does | output |
 |---|---|---|---|
 | 1 | snapshots | option chains per stock (nearest expiry + ~30-day IV, put/call volume and OI, 90/110 skew) and the earnings calendar for the next 2 weeks as known tonight. No free history exists for either, so these run first. | `data/market/options/options_YYYYMMDD.csv`, `data/market/earnings_calendar/earnings_cal_YYYYMMDD.csv` |
+| 1b | nlp | NLP bake-off: every judge (VADER, hype rules, FinBERT, zero-shot, small LLM) scores new Reddit posts and headlines, newest first, within 20 minutes (`RTSA_NLP_BUDGET_MIN`; `RTSA_NLP=0` off). Each judge is its own input in step 2. See docs/ARCHITECTURE.md stage 2b. | `data/nlp/scores_<judge>.csv.gz` |
 | 2 | model | free data refresh, feature store, monthly input re-check, tonight's ranked list (see INPUT_PIPELINE.md) | `data/pipeline/signals/signals_YYYYMMDD.csv` |
 | 3 | segments | monthly: each input's strength by size / sector / market regime, shrunk when data is thin, used only past the multiple-testing bar | `data/pipeline/segment_weights.csv` |
 | 4 | ledger | every signal's picks recorded with an ID and version, picks from 6+ trading days ago scored vs SPY, weights updated, evidence tier vs the rising bar | `data/ledger/` |
@@ -28,6 +29,7 @@ python scripts/pipeline/run_evening.py --segments-now   # recompute segment weig
 python scripts/pipeline/run_evening.py --snapshots-only # re-run the snapshots (resumable: fills only missing names)
 python scripts/pipeline/run_evening.py --no-fetch --dry-run
 python scripts/pipeline/run_evening.py --report-only
+python scripts/eval/nlp_bakeoff.py                      # NLP judges: score + side-by-side report (pre-holdout only)
 python scripts/pipeline/run_paper_trade.py --status     # account, positions, kill switch
 python scripts/pipeline/run_paper_trade.py --kill       # close everything + kill switch on
 python scripts/pipeline/run_paper_trade.py --resume     # kill switch off

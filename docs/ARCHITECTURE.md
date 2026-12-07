@@ -6,8 +6,9 @@ explain the flow to someone else in a few minutes, and so the weak spots are eas
 **Keep this file current.** Any change to a stage (new input, new rule, new threshold, new step) updates
 the matching section here in the same pull request.
 
-Last updated: 2026-12-03 (discovery watchlist, segment weights, confidence and the multiple-testing bar;
-exit and risk rules option B; discovery picks now trade in the paper book's discovery sleeve).
+Last updated: 2026-12-07 (NLP bake-off: six free text judges read every Reddit post and headline, each one
+scored as its own input; earlier: discovery watchlist, segment weights, confidence and the multiple-testing bar,
+exit and risk rules option B, discovery sleeve in the paper book).
 
 ---
 
@@ -32,7 +33,9 @@ flowchart TD
         M[Macro<br/>VIX, rates, oil]
         O[Options<br/>snapshots]
     end
-    IN --> F["2. Feature store<br/>~37 inputs per stock per day<br/>point-in-time S&P 500"]
+    R & N --> NL["2b. NLP judges<br/>VADER, hype rules, FinBERT,<br/>zero-shot, small LLM<br/>tone + hype per text"]
+    NL --> F
+    IN --> F["2. Feature store<br/>~66 inputs per stock per day<br/>point-in-time S&P 500"]
     F --> L["3. Label<br/>5-day return vs SPY<br/>from the next open"]
     L --> V["4. Input scoring<br/>monthly walk-forward<br/>PASS needs t above a rising bar"]
     V --> C["5. Combine passing inputs<br/>IC weights x ledger weights<br/>x segment weights"]
@@ -53,7 +56,9 @@ flowchart TD
 If the diagram doesn't render where you're reading this, the same flow in words:
 
 1. **Inputs** are collected every evening (Reddit, news, prices, earnings, macro, options).
-2. They become a **feature store**: one row per stock per day, ~37 numbers each.
+2. They become a **feature store**: one row per stock per day, ~66 numbers each. Reddit posts and headlines
+   are also read by several **NLP judges** (word lists, finance BERT, a small LLM); each judge's
+   tone and hype scores become inputs of their own, so the judges compete on the same test (the bake-off).
 3. Each row gets a **label**: how much the stock beat or lagged SPY over the next 5 trading days.
 4. **Input scoring** tests each input on months it never saw. Only inputs above the bar PASS.
 5. Passing inputs are **combined** into one score per stock, adjusted by each input's live record and by
@@ -79,7 +84,7 @@ snapshots on the `data-store` release (`backend/scripts/ci/data_store.py`, 10 ni
 | step | what | can it break collection? |
 |---|---|---|
 | collection (stages 1-4) | Reddit posts, processing, prices | it *is* collection |
-| evening steps (`src/evening.py`) | snapshots, model, segments, ledger, discovery, confidence, paper, shadow, report | **no**: each step is wrapped on its own, runs after collection, and a failure only marks that step FAILED in the report |
+| evening steps (`src/evening.py`) | snapshots, nlp, model, segments, ledger, discovery, confidence, paper, shadow, report | **no**: each step is wrapped on its own, runs after collection, and a failure only marks that step FAILED in the report |
 
 Turn every evening step off with `RTSA_EVENING=0`. Run them by hand: `python scripts/pipeline/run_evening.py`
 (flags: `--no-fetch`, `--dry-run`, `--discovery-only`, `--segments-now`, `--report-only`).
@@ -125,12 +130,70 @@ produces numbers per (decision day, stock) under a **timing contract**: a value 
 public by D's 6 PM run, and trades enter at the next morning's open. Missing data stays missing (not zero).
 Only stocks that were S&P 500 members on D are included on D (point-in-time universe).
 
-Inputs today (~37): price (momentum, reversal, volume spikes, volatility, 52-week high, beta...), Reddit
+Inputs today (~66): price (momentum, reversal, volume spikes, volatility, 52-week high, beta...), Reddit
 (mentions, abnormal attention, sentiment, breadth), news (count, expected reaction learned from past
 reactions, realized reaction, surprise), earnings (days to/since, surprise, drift), macro x beta, options.
 
 Weaknesses: inputs are heavily correlated (several reversal variants are nearly the same signal); the
 combiner drops near-duplicates but the scoring still tests them all, which raises the multiple-testing bar.
+
+### 2b. NLP judges (the bake-off)
+
+`src/l_nlp/` (judges, score cache, bake-off report), `src/i_pipeline/sources/nlp.py` (one input source per
+judge) -> `data/nlp/scores_<judge>.csv.gz`, `data/pipeline/nlp_bakeoff/latest.md`
+
+Question: which way of *reading* the text (if any) tells us how the crowd will move the stock, and can any
+of them tell real information from hype, memes and BS? Every judge reads the same texts (Reddit title + body,
+headline + summary) and gives each a **tone** (-1 bearish .. +1 bullish) and/or a **hype** score (0 substance
+.. 1 pure hype/meme/panic). All free, all on a CPU:
+
+| judge | what it is | gives |
+|---|---|---|
+| `vader` | word-list sentiment, no model: the baseline every model must beat | tone |
+| `hype_rules` | hand-written counter: rockets, YOLO, squeeze, SHOUTING vs revenue, EPS, %, $ figures, filings | hype |
+| `finbert` | ProsusAI/finbert, finance-tuned BERT (~440 MB) | tone |
+| `zeroshot` | small NLI model (deberta-v3-xsmall) asked the five-way question below | tone + hype |
+| `llm` | Qwen2.5-0.5B-Instruct (~1 GB) asked the same question; answer read from the five letters' probabilities | tone + hype |
+| `llm_api` | optional: any OpenAI-compatible free tier (e.g. Groq). Off unless `RTSA_NLP_API_KEY` secret + `RTSA_NLP_API_URL` / `RTSA_NLP_API_MODEL` variables are set | tone + hype |
+
+The five-way question, built on the thesis: (A) hype/meme bullish, (B) hype/meme bearish (panic, doom),
+(C) substantive bullish, (D) substantive bearish, (E) neutral / not about a stock. tone = A+C-B-D,
+hype = (A+B) / (A+B+C+D).
+
+Per judge, per stock, per day (only the axes a judge scores): `reddit_tone_5d`, `reddit_hype_5d` (engagement
+weighted, last 5 trading days), `reddit_tone_x_attention`, `reddit_hype_x_attention` (times abnormal mention
+count: a loud one-sided or loud meme crowd), `news_tone_5d`, `news_hype_5d`, `news_reaction_vs_tone_5d`
+(news-day excess return minus 1% per unit of tone: did the crowd react better or worse than the words?), and
+`crowd_minus_news_tone` (is Reddit more bullish than the news?). Same timing contract as everything else
+(before D's 6 PM run). Missing = the judge read nothing about the stock.
+
+How a judge is graded: like every input (stage 4) and in the ledger (stage 7), on the 5-day return vs SPY,
+never on whether it "sounds right". `scripts/eval/nlp_bakeoff.py` adds a side-by-side report on the
+pre-holdout sample: IC and t per feature, top-minus-bottom spread, walk-forward status, how much the judges
+agree, and a no-prices sanity check (mean hype per subreddit: a judge that can't tell r/wallstreetbets from
+r/SecurityAnalysis isn't detecting BS), plus example texts each judge found most hype / most substantive.
+
+Running it: the evening step `nlp` scores new texts newest-first within 20 minutes (`RTSA_NLP_BUDGET_MIN`;
+`RTSA_NLP=0` turns it off, `RTSA_NLP_JUDGES` picks judges). History fills in a bit more every night, or in one go
+with Actions > nlp-bakeoff (up to ~5 hours). A text is scored once per judge; swapping a judge's model starts a
+fresh score file and keeps the old one aside. Old Reddit posts are mapped to tickers once by the live extractor
+(title + body only; comments weren't stored) into `data/nlp/post_tickers_backfill.csv.gz`.
+
+First result (2026-12-07, VADER + hype rules on 103k texts, Jan-Nov 2026): no NLP feature gets near |t| = 2.
+Hype rules do pass the sanity check (r/wallstreetbets 0.21 vs r/SecurityAnalysis 0.06, headlines 0.00), and the
+most-hyped fifth of Reddit-discussed stocks lagged the least-hyped fifth by ~1.5% per 5 days, but with t 0.7:
+a lead to watch, not a signal. The model judges (FinBERT, zero-shot, LLM) run in the cloud next.
+
+Weaknesses and bottlenecks:
+- **Small sample.** ~7 months of news, ~11 of Reddit before the holdout. Anything found here is a lead.
+- **More inputs, higher bar.** ~29 NLP features (37 with the API judge) raise the multiple-testing bar for
+  every input from ~2.8 to ~3.0. If a judge is clearly useless after a few months, drop it to lower the bar.
+- **Small models.** The 0.5B LLM and xsmall zero-shot model are chosen to fit a free runner; they misread
+  sarcasm and WSB slang. `RTSA_NLP_LLM_MODEL` can point at a bigger model on a PC.
+- **Crude rules.** `hype_rules` counts "$37 into NVDA" as substance (a $ figure) and some caps-heavy rants
+  as hype; it is a baseline, not a detector.
+- **Runtime.** The model judges need ~1.6 GB of downloads (cached) and share the 20-minute nightly budget;
+  until the backfill finishes, their features only cover recent months.
 
 ### 3. Label (what "good" means)
 
@@ -150,7 +213,8 @@ unseen months have a positive rank correlation with the label at **t >= the mult
 whole unseen record is positive too. Inputs that don't pass are PARKED (kept and re-checked monthly).
 
 **Multiple-testing bar** (`pass_bar`): if you flip 37 coins, one will look lucky. So the bar rises with the
-number of things tested: t >= 2.0 for one input, ~2.8 for the ~37 tested today, ~3.1 for 100.
+number of things tested: t >= 2.0 for one input, ~2.8 for 37, ~3.0 for the ~66 tested since the NLP
+judges were added, ~3.1 for 100.
 `RTSA_PASS_BAR=fixed` restores the old flat 2.0.
 
 Weaknesses: the bar is strict on purpose, so a genuinely weak-but-real input can stay parked for a long
@@ -286,6 +350,8 @@ and data snapshot health.
 - No input passes the out-of-sample bar, so the strategy holds SPY. The earlier "edge" on a hand-picked
   list was hindsight; on the point-in-time S&P 500 nothing beats SPY reliably yet.
 - Reddit inputs add nothing so far; news inputs have only ~7 months of history.
+- NLP bake-off (2026-12-07): VADER and the hype rules add nothing yet (best |t| ~1.1); the model judges
+  are scored in the cloud next. See stage 2b.
 - On the live ledger replay, one signal (earnings hold window) rates HIGH confidence (+0.7% per 5 days,
   80% range +0.3% to +1.1%) while its 12-month backtest does not pass: worth watching, not trading.
 
@@ -301,6 +367,9 @@ and data snapshot health.
 4. **Horizon.** Only 5-day returns are tested. Crowd effects may live at 1 day or 1-3 months.
 5. **Costs.** Backtests assume 5 bps per side; real small-cap and discovery trades cost more.
 6. **Confidence isn't used for sizing yet.** Picks are equal weight regardless of confidence.
+7. **Reading text vs reading the crowd.** The NLP judges score what a text *says*; the thesis is about how
+   the crowd *reacts*. `news_reaction_vs_tone_5d` is the first bridge; reaction features (price and volume
+   right after a headline or Reddit spike) are being built separately.
 
 ## Where the files are
 
@@ -310,6 +379,7 @@ and data snapshot health.
 | inputs and features | `src/i_pipeline/` (`sources/` = one file per data source) |
 | ledger, confidence, segments, report | `src/j_ledger/` |
 | discovery | `src/k_discovery/` |
+| NLP judges + bake-off | `src/l_nlp/`, `src/i_pipeline/sources/nlp.py`, `scripts/eval/nlp_bakeoff.py` |
 | paper trading | `src/h_trade/` |
 | detailed notes | `INPUT_PIPELINE.md`, `EVENING.md` |
-| outputs | `data/pipeline/`, `data/ledger/`, `data/discovery/`, `data/trading/`, `data/reports/` |
+| outputs | `data/pipeline/`, `data/nlp/`, `data/ledger/`, `data/discovery/`, `data/trading/`, `data/reports/` |
