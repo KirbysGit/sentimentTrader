@@ -43,6 +43,7 @@ MIN_PRICE = 5.0
 MIN_DOLLAR_VOL = 2_000_000.0
 REFRESH_DAYS = 25                # re-check for a new month-end file after this many days
 UA = {"User-Agent": "Mozilla/5.0 (rtsa research script)"}
+LAST_ERROR: Dict[str, str] = {}
 
 membership_path = paths.market_dir / "smallcap_membership.csv"
 prices_path = paths.market_dir / "prices_smallcap.csv.gz"
@@ -111,12 +112,15 @@ def fetch_holdings(day: Optional[pd.Timestamp], get=None, tries_back: int = 6) -
         url = IWM_URL + ("" if d is None else f"&asOfDate={d:%Y%m%d}")
         try:
             r = get(url)
-        except Exception:
+        except Exception as ex:
+            LAST_ERROR["ishares"] = f"{type(ex).__name__}: {str(ex)[:120]}"
             continue
         if getattr(r, "status_code", 200) != 200:
+            LAST_ERROR["ishares"] = f"HTTP {r.status_code}"
             continue
         h = parse_holdings(r.text)
         if len(h["tickers"]) < 500:          # an empty / error page, or a partial file
+            LAST_ERROR["ishares"] = f"{len(h['tickers'])} tickers parsed from a {len(r.text)}-byte answer"
             continue
         if d is not None and (h["as_of"] is None or abs((h["as_of"] - d).days) > 7):
             continue
@@ -152,8 +156,9 @@ def download_membership(start: str = HISTORY_START, get=None, pause: float = 0.5
             failed += 1
             if verbose:
                 print(f"  smallcap: no IWM file for {d:%Y-%m}")
-            # two misses in a row at the start usually means the site refuses history: stop early.
-            if failed >= 3 and not rows and not have_months:
+            # misses at the very start usually mean the site refuses us: stop early instead of asking 70 times.
+            refused = LAST_ERROR.get("ishares", "").startswith(("HTTP 4", "ConnectionError", "SSLError"))
+            if not rows and not have_months and (failed >= 3 or refused):
                 break
             continue
         rows.append({"date": h["as_of"].normalize(), "tickers": ",".join(h["tickers"]), "source": "ishares_monthly"})
@@ -166,7 +171,8 @@ def download_membership(start: str = HISTORY_START, get=None, pause: float = 0.5
     if out.empty or (out["source"] == "ishares_monthly").sum() == 0:
         h = fetch_holdings(None, get=get)
         if h is None:
-            raise RuntimeError("could not download IWM holdings (neither past nor current files)")
+            raise RuntimeError("could not download IWM holdings (neither past nor current files): "
+                               + LAST_ERROR.get("ishares", "no detail"))
         out = pd.DataFrame([{"date": pd.Timestamp(HISTORY_START), "tickers": ",".join(h["tickers"]), "source": "current_only"}])
         mode = "current_only"
         if verbose:
@@ -178,18 +184,123 @@ def download_membership(start: str = HISTORY_START, get=None, pause: float = 0.5
     return {"mode": mode, "snapshots": int(len(out)), "new": len(rows), "missing_months": failed}
 
 
+# ---- fallback: a Russell-2000-like list built from prices (no index provider needed) -----------------
+
+SEC_EXCHANGE_URL = "https://www.sec.gov/files/company_tickers_exchange.json"
+DV_TOP_N = 2000
+DV_EXCHANGES = {"nasdaq", "nyse", "nyse american", "nyse arca", "cboe", "nyse mkt"}
+
+
+def sec_listed_symbols(http=None) -> List[str]:
+    """Every exchange-listed (not OTC) ticker in SEC's company list, Yahoo style, without obvious warrants/units.
+    Uses the same polite SEC client (and contact User-Agent) as the insider feed."""
+    import json
+    from .alt.insider import _check_block, _http
+    http = http or _http()
+    r = http.get(SEC_EXCHANGE_URL)
+    _check_block(r)
+    r.raise_for_status()
+    d = json.loads(r.text)
+    f = d.get("fields", [])
+    out = set()
+    for x in (dict(zip(f, row)) for row in d.get("data", [])):
+        ex = str(x.get("exchange") or "").strip().lower()
+        t = yahoo_symbol(x.get("ticker") or "")
+        if ex in DV_EXCHANGES and re.match(r"^[A-Z]{1,4}(-[A-Z])?$", t):
+            out.add(t)
+    return sorted(out)
+
+
+def dollar_volume_membership(prices: pd.DataFrame, sp500_mask: Optional[pd.DataFrame] = None, top_n: int = DV_TOP_N,
+                             start: str = HISTORY_START) -> pd.DataFrame:
+    """One row per month-end: the top_n names by 60-day average dollar volume (price >= $1), leaving out names that
+    were S&P 500 members that day. Uses only prices up to each month-end."""
+    p = prices[["date", "ticker", "close", "volume"]].copy()
+    p["dv"] = p["close"] * p["volume"]
+    dv = p.pivot_table(index="date", columns="ticker", values="dv").sort_index().rolling(60, min_periods=40).mean()
+    px = p.pivot_table(index="date", columns="ticker", values="close").reindex(dv.index)
+    rows = []
+    me = dv.index.to_series().groupby(dv.index.to_period("M")).max()
+    for d in me[me >= pd.Timestamp(start)]:
+        v = dv.loc[d].where(px.loc[d] >= 1.0).dropna()
+        if sp500_mask is not None and d in sp500_mask.index:
+            members = set(sp500_mask.columns[sp500_mask.loc[d].to_numpy(dtype=bool)])
+            v = v[~v.index.isin(members)]
+        if len(v) < min(200, top_n):
+            continue
+        rows.append({"date": d, "tickers": ",".join(sorted(v.nlargest(top_n).index)), "source": "dollar_volume"})
+    return pd.DataFrame(rows, columns=["date", "tickers", "source"])
+
+
+def build_dollar_volume_universe(download=None, symbols: Optional[List[str]] = None, verbose: bool = True,
+                                 start: str = PRICE_START, top_n: int = DV_TOP_N) -> Dict[str, object]:
+    """Fallback when iShares refuses: price every SEC-listed stock, rank monthly by dollar volume, then keep
+    prices only for names that were ever in the list (keeps the data snapshot small)."""
+    _refresh_paths()
+    syms = symbols if symbols is not None else sec_listed_symbols()
+    if verbose:
+        print(f"  smallcap: building a dollar-volume universe from {len(syms)} listed symbols")
+    fetch_prices(start=start, download=download, verbose=verbose, symbols=syms)
+    sc = load_prices()
+    sp_mask = None
+    try:
+        from .membership import membership_mask as mm
+        if paths.membership_path.exists():
+            dates = pd.DatetimeIndex(sorted(sc["date"].unique()))
+            sp_mask = mm(dates, set(sc["ticker"]) | core_price_symbols())
+    except Exception as ex:
+        if verbose:
+            print(f"  smallcap: S&P 500 membership unavailable ({ex}); not excluding members")
+    m = dollar_volume_membership(sc, sp_mask, top_n=top_n, start=start)
+    if m.empty:
+        raise RuntimeError("dollar-volume universe came out empty (no prices?)")
+    m.assign(date=m["date"].dt.strftime("%Y-%m-%d")).to_csv(membership_path, index=False)
+    keep = set()
+    for ts in m["tickers"]:
+        keep |= set(ts.split(","))
+    raw = pd.read_csv(prices_path)
+    raw[raw["ticker"].isin(keep)].to_csv(prices_path, index=False, compression="gzip", float_format="%.6g")
+    return {"mode": "dollar_volume", "snapshots": int(len(m)), "names_ever": len(keep), "candidates": len(syms)}
+
+
+def ensure_universe(verbose: bool = True, **kw) -> Dict[str, object]:
+    """iShares point-in-time files first; if they can't be had, the dollar-volume list. (download_membership's own
+    last resort, today's holdings, is only used if iShares answers for today but not for the past.)"""
+    try:
+        r = download_membership(verbose=verbose, **kw)
+        if r["mode"] == "ishares_monthly":
+            return r
+        ishares_note = "iShares: past files refused, only today's list"
+    except Exception as ex:
+        ishares_note = f"iShares unavailable ({str(ex)[:200]})"
+    if verbose:
+        print(f"  smallcap: {ishares_note}; building the dollar-volume universe instead")
+    r = build_dollar_volume_universe(verbose=verbose)
+    r["note"] = ishares_note
+    return r
+
+
 def mode(path=None) -> str:
     """'ishares_monthly' (point-in-time), 'current_only' (survivorship bias) or 'none'."""
     d = load_membership_raw(path)
     if d.empty:
         return "none"
-    return "ishares_monthly" if (d["source"] == "ishares_monthly").any() else "current_only"
+    srcs = set(d["source"].astype(str))
+    for m in ("ishares_monthly", "dollar_volume", "current_only"):
+        if m in srcs:
+            return m
+    return "current_only"
 
 
 def survivorship_note(path=None) -> str:
     m = mode(path)
     if m == "ishares_monthly":
         return "Universe: point-in-time Russell 2000 (iShares IWM month-end holdings). Delisted names without Yahoo prices drop out."
+    if m == "dollar_volume":
+        return ("Universe: Russell-2000-LIKE, rebuilt at each month-end from prices: the {n} most traded US-listed stocks "
+                "(60-day dollar volume, price >= $1) that were not S&P 500 members that day. Survivorship bias: the "
+                "candidate list is today's SEC listing, so companies that delisted before today are missing (results "
+                "lean optimistic).".format(n=DV_TOP_N))
     if m == "current_only":
         return ("WARNING, survivorship bias: universe is TODAY's Russell 2000 applied to the past, so it includes "
                 "winners that grew into the index and misses losers that fell out. Results lean optimistic.")
@@ -281,10 +392,14 @@ def fetch_prices(start: str = PRICE_START, download=None, verbose: bool = True, 
     new = [s for s in want if s not in have]
     known = [s for s in want if s in have]
     if known:
-        recent = (pd.to_datetime(old["date"]).max() - pd.Timedelta(days=10)).strftime("%Y-%m-%d")
-        d = download(known, recent)
-        if d is not None and len(d):
-            frames.append(d)
+        # each symbol from its own last stored day (names not refreshed every night would otherwise get gaps),
+        # grouped by week so the number of download calls stays small.
+        last = pd.to_datetime(old[old["ticker"].isin(known)].groupby("ticker")["date"].max())
+        wk = (last - pd.Timedelta(days=7)).dt.to_period("W").dt.start_time
+        for st, g in wk.groupby(wk):
+            d = download(sorted(g.index), st.strftime("%Y-%m-%d"))
+            if d is not None and len(d):
+                frames.append(d)
     if new:
         if verbose:
             print(f"  smallcap prices: {len(new)} new symbols from {start}")
@@ -321,12 +436,24 @@ def coverage(dates: pd.DatetimeIndex, have_prices: Set[str], start: str = PRICE_
 
 
 def refresh(verbose: bool = False) -> str:
-    """Evening step: monthly membership check + incremental prices. Never raises past the caller's _step."""
+    """Evening step: monthly membership check + incremental prices for recent members. Never raises past the
+    caller's _step (each part catches its own errors)."""
+    _refresh_paths()
     parts = []
+    m = mode()
+    if m == "none":
+        return "no universe yet: run Actions > nlp-bakeoff > task smallcap_eval once"
     try:
-        parts.append(f"members {fetch_membership()}")
+        if m == "dollar_volume":
+            if (time.time() - membership_path.stat().st_mtime) >= REFRESH_DAYS * 86400:
+                r = build_dollar_volume_universe(verbose=verbose)
+                parts.append(f"members rebuilt ({r['snapshots']} month-ends)")
+            else:
+                parts.append("members fresh (dollar_volume)")
+        else:
+            parts.append(f"members {fetch_membership()}")
     except Exception as ex:
         parts.append(f"members failed ({type(ex).__name__}: {str(ex)[:80]})")
-    if membership_path.exists():
-        parts.append(f"prices {fetch_prices(verbose=verbose)}")
+    recent = symbols_since(str((pd.Timestamp.today() - pd.Timedelta(days=100)).date()))
+    parts.append(f"prices {fetch_prices(verbose=verbose, symbols=recent)}")
     return "; ".join(parts)

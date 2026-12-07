@@ -120,11 +120,11 @@ def run(fetch: bool = False, save: bool = True, verbose: bool = True, feature_st
     notes = []
     if fetch:
         try:
-            r = smallcap.download_membership(verbose=verbose)
-            notes.append(f"membership: {r}")
+            r = smallcap.ensure_universe(verbose=verbose)
+            notes.append(f"universe: {r}")
         except Exception as ex:
-            notes.append(f"membership download failed: {type(ex).__name__}: {ex}")
-        if smallcap.membership_path.exists():
+            notes.append(f"universe download failed: {type(ex).__name__}: {str(ex)[:300]}")
+        if smallcap.membership_path.exists() and smallcap.mode() == "ishares_monthly":
             notes.append(f"prices: {smallcap.fetch_prices(verbose=verbose)}")
     if not smallcap.membership_path.exists() or not smallcap.prices_path.exists():
         return {"report": "No small-cap universe/prices on disk (run with --fetch from a machine that reaches iShares + Yahoo).\n" + "\n".join(notes)}

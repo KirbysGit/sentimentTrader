@@ -47,6 +47,8 @@ jobs:
       RTSA_NLP_API_KEY: ${{ secrets.RTSA_NLP_API_KEY }}
       RTSA_NLP_API_URL: ${{ vars.RTSA_NLP_API_URL }}
       RTSA_NLP_API_MODEL: ${{ vars.RTSA_NLP_API_MODEL }}
+      # SEC contact for its company list (smallcap_eval's fallback universe); a secret because the repo is public.
+      RTSA_SEC_USER_AGENT: ${{ secrets.RTSA_SEC_USER_AGENT }}
     steps:
       - uses: actions/checkout@v4
 

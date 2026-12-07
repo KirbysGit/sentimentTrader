@@ -247,3 +247,33 @@ def test_smallcap_feature_build_and_eval_smoke(env, monkeypatch):
     res = smallcap_eval.run(fetch=False, verbose=False, feature_start="2025-06-01")
     assert "Small-cap re-test" in res["report"] and "point-in-time" in res["report"]
     assert len(res["tests"]) and (res["tests"]["feature"].str.startswith("reaction.")).any()
+
+
+def test_dollar_volume_fallback_universe(env):
+    """When iShares refuses, the list is rebuilt monthly from prices: most-traded names, S&P 500 members left out,
+    penny stocks left out, and only prices up to each month-end used."""
+    dates = pd.bdate_range("2021-01-01", "2021-06-30")
+    syms = names(30)
+    rows = []
+    for i, t in enumerate(syms):
+        vol = 1e6 * (i + 1) if t != syms[-1] else 1.0          # last name: rank jumps only in June
+        v = np.full(len(dates), vol)
+        if t == syms[-1]:
+            v[dates >= "2021-06-01"] = 1e9
+        px = 0.5 if t == syms[0] else 10.0
+        rows.append(pd.DataFrame({"date": dates.strftime("%Y-%m-%d"), "ticker": t, "open": px, "close": px,
+                                  "adj_close": px, "volume": v}))
+    S._refresh_paths()
+
+    def dl(symbols, start):
+        p = pd.concat(rows)
+        return p[p["ticker"].isin(symbols) & (p["date"] >= start)]
+    r = S.build_dollar_volume_universe(download=dl, symbols=syms, verbose=False, start="2021-01-01", top_n=10)
+    assert r["mode"] == "dollar_volume" and S.mode() == "dollar_volume" and "survivorship" in S.survivorship_note().lower()
+    m = S.load_membership_raw().set_index("date")
+    may = set(m.loc["2021-05-31", "tickers"].split(","))
+    assert may == set(syms[19:29])                       # top 10 by dollar volume; the last name is not big yet
+    assert syms[-1] in set(m.loc["2021-06-30", "tickers"].split(","))   # ... and joins once it trades heavily
+    jun = set(m.loc["2021-06-30", "tickers"].split(","))
+    assert syms[0] not in may | jun                     # $0.50 stock never in
+    assert set(S.load_prices()["ticker"]) <= set(syms[18:])   # prices pruned to names ever listed
