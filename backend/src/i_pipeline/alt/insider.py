@@ -270,14 +270,16 @@ def fetch_recent(since: Optional[date] = None, until: Optional[date] = None, cik
         if idx.empty:
             continue
         idx = idx[idx["cik"].isin(ciks)].drop_duplicates("file")
-        rows = []
+        rows, complete = [], True
         for _, r in idx.iterrows():
             if n_fetched >= max_filings:
+                complete = False
                 break
             acc = r["file"].rsplit("/", 1)[-1].replace(".txt", "")
             resp = http.get(f"https://www.sec.gov/Archives/{r['file']}")
             n_fetched += 1
             if resp.status_code != 200:
+                complete = complete and resp.status_code == 404
                 continue
             m = re.search(r"<XML>\s*(.*?)\s*</XML>", resp.text, re.S)
             if not m:
@@ -286,6 +288,13 @@ def fetch_recent(since: Optional[date] = None, until: Optional[date] = None, cik
                 rows += parse_form4_xml(m.group(1), acc, day)
             except ET.ParseError:
                 continue
+        if not complete:
+            # cap reached or a transient error: leave the day uncached so the next run fetches it again.
+            if verbose:
+                print(f"  insider: {day:%Y-%m-%d} incomplete, retried next run")
+            if n_fetched >= max_filings:
+                break
+            continue
         pd.DataFrame(rows, columns=COLS).to_csv(f, index=False)
         if verbose:
             print(f"  insider: {day:%Y-%m-%d} {len(idx)} filings, {sum(1 for x in rows if x['code'] == 'P')} purchase rows")

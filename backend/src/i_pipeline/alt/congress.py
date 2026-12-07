@@ -99,26 +99,31 @@ def fetch_house(first_year: int = FIRST_YEAR, verbose: bool = True, max_new: int
     out_dir.mkdir(parents=True, exist_ok=True)
     done_path = out_dir / "parsed_docs.csv"
     done = pd.read_csv(done_path, dtype={"doc_id": str}) if done_path.exists() else pd.DataFrame(columns=["doc_id", "n_rows", "status"])
+    # only finished documents count as done; failed downloads (other than 404) are retried next run.
+    ok = done["status"].astype(str).isin(["ok", "paper", "http 404"]) | done["status"].astype(str).str.startswith("pdf error")
+    done = done[ok]
     have = set(done["doc_id"].astype(str))
-    new_rows, new_done = [], []
+    new_rows, new_done, tried = [], [], 0
     # newest years first, so a capped first night already covers the recent filings that matter tonight.
     for y in range(date.today().year, first_year - 1, -1):
-        if len(new_done) >= max_new:
+        if tried >= max_new:
             break
         idx = house_index(y, http)
         todo = idx[~idx["doc_id"].astype(str).isin(have)]
         if verbose and len(todo):
             print(f"  congress/house {y}: {len(todo)} new PTRs")
         for _, f in todo.iterrows():
-            if len(new_done) >= max_new:
+            if tried >= max_new:
                 break
+            tried += 1
             doc = str(f["doc_id"]).strip()
             if not doc.startswith("2"):        # 8xxxxxxx / 9xxxxxxx = scanned paper filings
                 new_done.append({"doc_id": doc, "n_rows": 0, "status": "paper"})
                 continue
             r = http.get(HOUSE_PTR.format(y=y, doc=doc))
             if r.status_code != 200 or not r.content.startswith(b"%PDF"):
-                new_done.append({"doc_id": doc, "n_rows": 0, "status": f"http {r.status_code}"})
+                if r.status_code == 404:      # permanent: the clerk has no PDF for it
+                    new_done.append({"doc_id": doc, "n_rows": 0, "status": "http 404"})
                 continue
             try:
                 text = "\n".join((p.extract_text() or "") for p in pypdf.PdfReader(io.BytesIO(r.content)).pages)

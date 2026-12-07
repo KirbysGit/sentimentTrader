@@ -18,3 +18,4 @@ scikit-learn>=1.4.0
 pytrends>=4.9.2
 cryptography>=42.0.0
 
+pypdf>=4.0.0          # House congressional trade PDFs (alt/congress.py)
