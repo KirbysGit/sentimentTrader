@@ -78,6 +78,14 @@ def run_evening(run_id: Optional[str] = None, snapshots: bool = True, model: boo
     if nlp:
         def _nlp():
             from src.l_nlp.store import run, summary
+            if fetch:
+                # tonight's headlines first, so they are judged before the model builds tonight's features
+                # (the model step's own fetch then finds nothing new). A failed fetch must not stop the scoring.
+                try:
+                    from src.i_pipeline.fetch import fetch_alpaca_news
+                    fetch_alpaca_news()
+                except Exception as ex:
+                    print(f"  nlp: news fetch failed ({type(ex).__name__}: {ex}), scoring what is on disk")
             return summary(run())
         _step(results, "nlp", _nlp)
 

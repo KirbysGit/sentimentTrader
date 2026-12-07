@@ -175,8 +175,10 @@ r/SecurityAnalysis isn't detecting BS), plus example texts each judge found most
 
 Running it: the evening step `nlp` scores new texts newest-first within 20 minutes (`RTSA_NLP_BUDGET_MIN`;
 `RTSA_NLP=0` turns it off, `RTSA_NLP_JUDGES` picks judges). History fills in a bit more every night, or in one go
-with Actions > nlp-bakeoff (up to ~5 hours). A text is scored once per judge; swapping a judge's model starts a
-fresh score file and keeps the old one aside. Old Reddit posts are mapped to tickers once by the live extractor
+with Actions > nlp-bakeoff (up to ~5 hours). The step fetches tonight's headlines first, so they are judged before tonight's
+features are built. A text is scored once per judge; swapping a judge's model (including the
+`RTSA_NLP_LLM_MODEL` / `RTSA_NLP_ZS_MODEL` overrides) starts a fresh score file and keeps the old one aside. A failed
+API request is left unscored and retried the next night. Old Reddit posts are mapped to tickers once by the live extractor
 (title + body only; comments weren't stored) into `data/nlp/post_tickers_backfill.csv.gz`.
 
 First result (2026-12-07, VADER + hype rules on 103k texts, Jan-Nov 2026): no NLP feature gets near |t| = 2.

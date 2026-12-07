@@ -57,6 +57,8 @@ class Judge:
     axes: tuple = ("tone", "hype")
     heavy: bool = False          # needs a downloaded model; gets a share of the nightly time budget
     batch_size: int = 32
+    # rows of the last score() call that failed (API error, quota): left unscored so a later run retries them.
+    last_failed: Optional[np.ndarray] = None
 
     def available(self) -> bool:
         return True
@@ -195,6 +197,10 @@ class ZeroShotJudge(Judge):
     heavy = True
     batch_size = 16
 
+    def __init__(self):
+        # the effective model is the judge's cache identity: an override starts its own score file.
+        self.model = os.getenv("RTSA_NLP_ZS_MODEL", type(self).model)
+
     def available(self) -> bool:
         return _has("transformers") and _has("torch")
 
@@ -202,7 +208,7 @@ class ZeroShotJudge(Judge):
         if getattr(self, "_pipe", None) is None:
             from transformers import pipeline
             _torch_threads()
-            self._pipe = pipeline("zero-shot-classification", model=os.getenv("RTSA_NLP_ZS_MODEL", self.model), device=-1)
+            self._pipe = pipeline("zero-shot-classification", model=self.model, device=-1)
         return self._pipe
 
     def score(self, texts):
@@ -230,6 +236,9 @@ class LocalLLMJudge(Judge):
     heavy = True
     batch_size = 8
 
+    def __init__(self):
+        self.model = os.getenv("RTSA_NLP_LLM_MODEL", type(self).model)
+
     def available(self) -> bool:
         return _has("transformers") and _has("torch")
 
@@ -237,7 +246,7 @@ class LocalLLMJudge(Judge):
         if getattr(self, "_m", None) is None:
             from transformers import AutoModelForCausalLM, AutoTokenizer
             _torch_threads()
-            name = os.getenv("RTSA_NLP_LLM_MODEL", self.model)
+            name = self.model
             tok = AutoTokenizer.from_pretrained(name)
             tok.padding_side = "left"
             tok.truncation_side = "left"   # if a prompt is ever too long, lose the start, never the question
@@ -272,10 +281,13 @@ class LocalLLMJudge(Judge):
 @register
 class ApiLLMJudge(Judge):
     name = "llm_api"
-    model = os.getenv("RTSA_NLP_API_MODEL", "")
+    model = "api"
     heavy = True
     batch_size = 1
-    pause = float(os.getenv("RTSA_NLP_API_PAUSE", "2.0"))   # stay well inside free-tier rate limits
+
+    def __init__(self):
+        self.model = "api:" + os.getenv("RTSA_NLP_API_MODEL", "")
+        self.pause = float(os.getenv("RTSA_NLP_API_PAUSE", "2.0"))   # stay well inside free-tier rate limits
 
     def available(self) -> bool:
         return all(os.getenv(k) for k in ("RTSA_NLP_API_KEY", "RTSA_NLP_API_URL", "RTSA_NLP_API_MODEL"))
@@ -284,11 +296,12 @@ class ApiLLMJudge(Judge):
         import requests
         url = os.environ["RTSA_NLP_API_URL"].rstrip("/") + "/chat/completions"
         hdr = {"Authorization": f"Bearer {os.environ['RTSA_NLP_API_KEY']}"}
-        rows = []
+        rows, failed = [], []
         for t in texts:
             body = {"model": os.environ["RTSA_NLP_API_MODEL"], "temperature": 0, "max_tokens": 2,
                     "messages": [{"role": "user", "content": llm_prompt(t)}]}
             p = np.full(5, np.nan)
+            ok = False
             try:
                 r = requests.post(url, json=body, headers=hdr, timeout=30)
                 if r.status_code == 429:
@@ -297,10 +310,13 @@ class ApiLLMJudge(Judge):
                 ans = r.json()["choices"][0]["message"]["content"].strip().upper()[:1]
                 if ans in LABELS:
                     p = np.eye(5)[LABELS.index(ans)]
+                ok = True                  # an answer that isn't a letter is a real "no opinion", not a failure
             except Exception:
                 pass
             rows.append(p)
+            failed.append(not ok)
             time.sleep(self.pause)
+        self.last_failed = np.array(failed, dtype=bool)
         P = np.array(rows)
         out = np.full((len(texts), 2), np.nan)
         ok = ~np.isnan(P).any(axis=1)

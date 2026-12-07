@@ -77,14 +77,22 @@ def score_judge(judge: J.Judge, texts: pd.DataFrame, budget_s: float, max_texts:
     if max_texts is not None:
         todo = todo.head(max_texts)
     t0 = time.time()
-    done, new_rows = 0, []
+    done, new_rows, failures = 0, [], 0
     bs = judge.batch_size
     last_save = t0
     for i in range(0, len(todo), bs):
         if time.time() - t0 > budget_s:
             break
         chunk = todo.iloc[i:i + bs]
+        judge.last_failed = None
         sc = judge.score(list(chunk["text"]))
+        if judge.last_failed is not None and judge.last_failed.any():
+            # failed requests stay pending for the next run instead of being saved as "no opinion".
+            keep = ~judge.last_failed
+            chunk, sc = chunk[keep], sc[keep]
+            failures += int((~keep).sum())
+            if not len(chunk):
+                continue
         new_rows.append(pd.DataFrame({
             "text_id": chunk["text_id"].values, "kind": chunk["kind"].values, "created_at": pd.to_datetime(chunk["created_at"], utc=True).values,
             "tone": sc[:, 0], "hype": sc[:, 1], "model": judge.model,
@@ -98,7 +106,7 @@ def score_judge(judge: J.Judge, texts: pd.DataFrame, budget_s: float, max_texts:
         save_scores(judge.name, pd.concat([old] + new_rows, ignore_index=True))
     left = len(texts) - len(old) - done
     r = {"judge": judge.name, "scored": done, "total_scored": len(old) + done, "left": max(left, 0),
-         "seconds": round(time.time() - t0, 1)}
+         "failed": failures, "seconds": round(time.time() - t0, 1)}
     if verbose:
         rate = done / max(r["seconds"], 0.1)
         print(f"  nlp {judge.name:10s} +{done:,} texts ({rate:.1f}/s), {r['total_scored']:,} scored, {r['left']:,} left")

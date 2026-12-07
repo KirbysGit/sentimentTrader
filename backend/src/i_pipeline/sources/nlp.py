@@ -105,7 +105,8 @@ def build_judge_features(ctx: BuildContext, judge: str, axes, scores: pd.DataFra
             den = wide(v, "decision_day", "w", "sum").fillna(0.0).rolling(5, min_periods=1).sum()
             val = mask(num / den.replace(0, np.nan), cov)
             feats[f"reddit_{ax}_5d"] = val
-            feats[f"reddit_{ax}_x_attention"] = mask(val.fillna(0.0) * mz, cov)
+            # no opinion stays missing (an unscored stock must not look neutral to the evaluator).
+            feats[f"reddit_{ax}_x_attention"] = mask(val * mz, cov)
     n_all = shared["news"]
     nt = n_all[n_all["text_id"].isin(sc.index)] if len(n_all) else n_all
     if len(nt):

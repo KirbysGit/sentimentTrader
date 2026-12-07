@@ -187,3 +187,58 @@ def test_evening_runs_nlp_step_before_model(monkeypatch):
     res = evening.run_evening(snapshots=False, model=False, ledger=False, paper=False, shadow=False, report=False,
                               nlp=True)
     assert res["nlp"].startswith("FAILED")
+
+
+def test_failed_requests_stay_pending(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "nlp_dir", tmp_path)
+
+    class Flaky(CountingJudge):
+        name = "flaky"
+
+        def score(self, ts):
+            out = super().score(ts)
+            self.last_failed = np.array(["1" in t for t in ts])   # "post 1" fails (quota / timeout)
+            return out
+
+    j = Flaky()
+    r = store.score_judge(j, _texts(3), budget_s=60, verbose=False)
+    assert r["scored"] == 2 and r["failed"] == 1
+    assert "reddit:1" not in set(store.load_scores("flaky")["text_id"])
+    j.score = CountingJudge.score.__get__(j)                         # API back: the failed text is retried
+    j.last_failed = None
+    r = store.score_judge(j, _texts(3), budget_s=60, verbose=False)
+    assert r["scored"] == 1 and j.seen[-1] == "post 1"
+
+
+def test_model_override_is_the_cache_identity(monkeypatch):
+    monkeypatch.setenv("RTSA_NLP_LLM_MODEL", "Qwen/Qwen2.5-1.5B-Instruct")
+    monkeypatch.setenv("RTSA_NLP_ZS_MODEL", "some/bigger-nli")
+    assert J.get("llm").model == "Qwen/Qwen2.5-1.5B-Instruct"
+    assert J.get("zeroshot").model == "some/bigger-nli"
+    monkeypatch.delenv("RTSA_NLP_LLM_MODEL")
+    assert J.get("llm").model == "Qwen/Qwen2.5-0.5B-Instruct"
+
+
+def test_unscored_stock_has_no_attention_interaction():
+    ctx = _ctx()
+    sh = _shared(ctx)
+    # pad attention history so the z-score exists on day 30, where AAA's post (p3) was never scored.
+    extra = pd.DataFrame({"text_id": [f"reddit:x{i}" for i in range(30)], "post_id": [f"x{i}" for i in range(30)],
+                          "decision_day": list(ctx.dates[:30]), "ticker": ["AAA", "BBB"] * 15, "engagement": 1.0})
+    sh["reddit"] = pd.concat([sh["reddit"], extra], ignore_index=True)
+    scores = pd.DataFrame({"text_id": ["reddit:p1"], "tone": [0.8], "hype": [0.9]})
+    w = S.build_judge_features(ctx, "t", ("tone", "hype"), scores, sh)
+    assert np.isnan(w["reddit_tone_5d"].loc[ctx.dates[30], "AAA"])
+    assert np.isnan(w["reddit_tone_x_attention"].loc[ctx.dates[30], "AAA"])
+
+
+def test_evening_fetches_news_before_judging(monkeypatch):
+    calls = []
+    monkeypatch.setattr("src.i_pipeline.fetch.fetch_alpaca_news", lambda: calls.append("fetch"))
+    monkeypatch.setattr("src.l_nlp.store.run", lambda **k: calls.append("nlp") or {})
+    evening.run_evening(snapshots=False, model=False, ledger=False, paper=False, shadow=False, report=False, nlp=True)
+    assert calls == ["fetch", "nlp"]
+    calls.clear()
+    monkeypatch.setattr("src.i_pipeline.fetch.fetch_alpaca_news", lambda: (_ for _ in ()).throw(RuntimeError("alpaca down")))
+    res = evening.run_evening(snapshots=False, model=False, ledger=False, paper=False, shadow=False, report=False, nlp=True)
+    assert calls == ["nlp"] and res["nlp"].startswith("ok")
