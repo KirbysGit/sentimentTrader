@@ -30,6 +30,14 @@ def main() -> int:
         if status == "FAILED":
             failed.append(k)
         lines.append(f"| {k} | {status} |")
+    # collection (Reddit, stages 1-4) runs before the evening steps and is not in evening_runs.csv: read the log.
+    logs = sorted((backend_dir / "data" / "logs").glob("nightly_*.log"))
+    if logs:
+        txt = logs[-1].read_text(encoding="utf-8", errors="replace")
+        bad = "collection crashed" in txt or "FAIL stage" in txt
+        lines.append(f"| collection (Reddit, prices) | {'FAILED' if bad else 'ok'} |")
+        if bad:
+            failed.append("collection")
     text = "\n".join(lines)
     print(text)
     summary = os.getenv("GITHUB_STEP_SUMMARY")

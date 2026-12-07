@@ -14,3 +14,5 @@ reddit_config.py
 diagnostics/
 models/
 data/
+# ticker lists the Reddit processor needs (the nightly cloud run has no other copy)
+!backend/tickers/*.csv

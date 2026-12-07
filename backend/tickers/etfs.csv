@@ -1,0 +1,2192 @@
+symbol,name,exchange,category_group,category
+^ADFI-IV,NFIELD DYNAMIC FIXED INCOME ETF,ASE,Fixed Income,Corporate Bonds
+^ARB-EU,ALTSHARES MERGER ARBITRAGE ETF,ASE,Alternatives,
+^ARB-IV,ALTSHARES MERGER ARBITRAGE ETF,ASE,Alternatives,
+^ARB-NV,ALTSHARES MERGER ARBITRAGE ETF,ASE,Alternatives,
+^ARB-TC,ALTSHARES MERGER ARBITRAGE ETF,ASE,Alternatives,
+^EBLU-EU,ECOFIN GLOBAL WATER ESG FUND Es,ASE,Utilities,
+^EBLU-NV,ECOFIN GLOBAL WATER ESG FUND Ne,ASE,Utilities,
+^EBLU-TC,ECOFIN GLOBAL WATER ESG FUND To,ASE,Utilities,
+AAA,AAF First Priority CLO Bond ETF,PCX,Fixed Income,Corporate Bonds
+AAAU,Goldman Sachs Physical Gold ETF,PCX,Commodities,
+AADR,AdvisorShares Dorsey Wright ADR ETF,NMS,Financials,Emerging Markets
+AAXJ,iShares MSCI All Country Asia ex Japan ETF,NMS,Financials,Emerging Markets
+ABCS,Guggenheim ABC High Dividend ET,PCX,Financials,
+ABEQ,Absolute Core Strategy ETF,PCX,Alternatives,Blend
+ACES,ALPS Clean Energy ETF,PCX,Energy,Energy
+ACSG,Xtrackers MSCI ACWI ex USA ESG Leaders Equity ETF,PCX,Alternatives,Blend
+ACTV,LeaderShares Activist Leaders ETF,PCX,Financials,Growth
+ACVF,American Conservative Values ETF,PCX,Financials,Value
+ACWF,iShares MSCI Global Multifactor ETF,PCX,Alternatives,Blend
+ACWI,iShares MSCI ACWI ETF,NGM,Alternatives,Blend
+ACWX,iShares MSCI ACWI ex U.S. ETF,NMS,Alternatives,Blend
+ADIV,SmartETFs Asia Pacific Dividend Builder ETF,PCX,Financials,Developed Markets
+ADRE,Invesco BLDRS Emerging Markets 50 ADR Index Fund,NGM,Financials,Emerging Markets
+AEB,Aegon N.V. PERP CAP FLTG RT,NYQ,Fixed Income,Corporate Bonds
+AFK,VanEck Vectors Africa Index ETF,PCX,Equities,Frontier Markets
+AFLG,First Trust Active Factor Large Cap ETF,PCX,Equities,Large Cap
+AFSM,First Trust Active Factor Small Cap ETF,PCX,Equities,Small Cap
+AFTY,Pacer CSOP FTSE China A50 ETF,PCX,Equities,Large Cap
+AGG,iShares Core U.S. Aggregate Bond ETF,PCX,Fixed Income,Investment Grade Bonds
+AGGY,WisdomTree Yield Enhanced U.S. Aggregate Bond Fund,PCX,Fixed Income,Investment Grade Bonds
+AGNG,Global X Aging Population ETF,NMS,Health Care,Developed Markets
+AGQ,ProShares Ultra Silver,PCX,Commodities,Trading
+AGZ,iShares Agency Bond ETF,PCX,Fixed Income,Government Bonds
+AGZD,WisdomTree Interest Rate Hedged U.S. Aggregate Bond Fund,NMS,Fixed Income,Corporate Bonds
+AIA,iShares Asia 50 ETF,NMS,Financials,Emerging Markets
+AIEQ,AI Powered Equity ETF,PCX,Financials,Factors
+AIIQ,AI Powered International Equity ETF,PCX,Financials,
+AIQ,Global X Artificial Intelligence & Technology ETF,NMS,Information Technology,Technology
+AIRR,First Trust RBA American Industrial RenaissanceTM ETF,NGM,Industrials,Industrials
+AJXA,Great Ajax Corp. 7.25 CV SR NT 24,NYQ,Real Estate,Corporate Bonds
+ALTL,Pacer Lunt Large Cap Alternator ETF,PCX,Financials,Large Cap
+ALTY,Global X SuperDividend Alternatives ETF,NGM,Alternatives,
+ALUM,Global X Aluminum ETF,PCX,Materials,
+AMCA,iShares Russell 1000 Pure U.S. Revenue ETF,NGM,,
+AMJ,JPMorgan Alerian MLP Index ETN,PCX,Equities,Energy
+AMLP,Alerian MLP ETF,PCX,Equities,Energy
+AMNA,ETRACS Alerian Midstream Energy Index ETN,PCX,,
+AMND,ETRACS Alerian Midstream Energy High Dividend Index ETN,PCX,Equities,Energy
+AMOM,QRAFT AI-Enhanced U.S. Large Cap Momentum ETF,PCX,Equities,Factors
+AMUB,UBS ETRACS Alerian MLP Index ETN Series B,PCX,Equities,Energy
+AMZA,InfraCap MLP ETF,PCX,Equities,Energy
+ANEW,ProShares MSCI Transformational Changes ETF,PCX,Information Technology,
+ANGL,VanEck Vectors Fallen Angel High Yield Bond ETF,NMS,Fixed Income,High Yield Bonds
+AOA,iShares Core Aggressive Allocation ETF,PCX,Alternatives,Equities
+AOK,iShares Core Conservative Allocation ETF,PCX,Alternatives,Equities
+AOM,iShares Core Moderate Allocation ETF,PCX,Alternatives,Equities
+AOR,iShares Core Growth Allocation ETF,PCX,Alternatives,Equities
+AQWA,Global X Clean Water ETF,NMS,Utilities,Materials
+ARB,AltShares Merger Arbitrage ETF,PCX,Alternatives,
+ARGD,"Argo Group US, Inc. 6.5% SR NTS 42",NYQ,Fixed Income,Corporate Bonds
+ARGT,Global X MSCI Argentina ETF,PCX,Financials,Emerging Markets
+ARKF,ARK Fintech Innovation ETF,PCX,Financials,Technology
+ARKK,ARK Innovation ETF,PCX,Information Technology,Factors
+ARKW,ARK Next Generation Internet ETF,PCX,Information Technology,Technology
+ARMR,Armor US Equity Index ETF,PCX,Financials,Factors
+ASEA,Global X FTSE Southeast Asia ETF,PCX,Equities,Emerging Markets
+ASET,FlexShares Real Assets Allocation Index Fund,NGM,Alternatives,
+ASGI,Aberdeen Standard Global Infrastructure Income Fund,NYQ,Equities,
+ASHR,Xtrackers Harvest CSI 300 China A-Shares ETF,PCX,Equities,Emerging Markets
+ASHS,Xtrackers Harvest CSI 500 China-A Shares Small Cap ETF,PCX,Equities,Small Cap
+ASHX,Xtrackers MSCI China A Inclusion Equity ETF,PCX,Equities,
+ASPY,ASYMshares ASYMmetric 500 ETF,PCX,Equities,Equities
+AUSF,Global X Funds - Global X Adaptive U.S. Factor ETF,PCX,Real Estate,
+AVDE,Avantis International Equity ETF,PCX,Real Estate,
+AVDV,Avantis International Small Cap Value ETF,PCX,Real Estate,Small Cap
+AVEM,Avantis Emerging Markets Equity ETF,PCX,Real Estate,Emerging Markets
+AVIG,Avantis Core Fixed Income ETF,PCX,Fixed Income,Investment Grade Bonds
+AVMU,Avantis Core Municipal Fixed Income ETF,PCX,Fixed Income,Municipal Bonds
+AVSF,Avantis Short-Term Fixed Income ETF,PCX,Fixed Income,Investment Grade Bonds
+AVUS,Avantis U.S. Equity ETF,PCX,Real Estate,
+AVUV,Avantis U.S. Small Cap Value ETF,PCX,Real Estate,Small Cap
+AWAY,ETFMG Travel Tech ETF,PCX,Equities,Consumer Discretionary
+AWTM,Aware Ultra-Short Duration Enhanced Income ETF,PCX,Fixed Income,Bonds
+AZAA,AllianzIM U.S. Large Cap Buffer10 Apr ETF,PCX,Derivatives,Large Cap
+AZAJ,AllianzIM U.S. Large Cap Buffer10 Jan ETF,PCX,Derivatives,Large Cap
+AZAL,AllianzIM U.S. Large Cap Buffer10 Jul ETF,PCX,Derivatives,Large Cap
+AZAO,AllianzIM U.S. Large Cap Buffer10 Oct ETF,PCX,Derivatives,Large Cap
+AZBA,AllianzIM U.S. Large Cap Buffer20 Apr ETF,PCX,Derivatives,Large Cap
+AZBJ,AllianzIM U.S. Large Cap Buffer20 Jan ETF,PCX,Derivatives,Large Cap
+AZBL,AllianzIM U.S. Large Cap Buffer20 Jul ETF,PCX,Derivatives,Large Cap
+AZBO,AllianzIM U.S. Large Cap Buffer20 Oct ETF,PCX,Derivatives,Large Cap
+BAB,Invesco Taxable Municipal Bond ETF,PCX,Fixed Income,Municipal Bonds
+BAL,iPath Series B Bloomberg Cotton Subindex Total Return ETN,PCX,Commodities,
+BAR,GraniteShares Gold Trust,PCX,Commodities,
+BARN,Global X Farming ETF,PCX,,
+BATT,Amplify Lithium & Battery Technology ETF,PCX,,
+BBC,Virtus LifeSci Biotech Clinical Trials ETF,PCX,Health Care,Health Care
+BBH,VanEck Vectors Biotech ETF,NMS,Health Care,Health Care
+BBMC,JPMorgan BetaBuilders U.S. Mid Cap Equity ETF,PCX,Equities,Mid Cap
+BBP,Virtus LifeSci Biotech Products ETF,PCX,Health Care,Health Care
+BBSC,JPMorgan BetaBuilders U.S. Small Cap Equity ETF,PCX,Equities,Small Cap
+BCD,Aberdeen Standard Bloomberg All Commodity Longer Dated Strategy K-1 Free ETF,PCX,Commodities,Commodities Broad Basket
+BCI,Aberdeen Standard Bloomberg All Commodity Strategy K-1 Free ETF,PCX,Commodities,Commodities Broad Basket
+BCM,iPath Pure Beta Broad Commodity ETN,PCX,Commodities,Commodities Broad Basket
+BDCX,ETRACS Quarterly Pay 1.5X Leveraged Wells Fargo BDC Index ETN,PCX,Financials,
+BDCZ,UBS ETRACS Wells Fargo Business Development Company Index ETN,PCX,Financials,Financials
+BDRY,Breakwave Dry Bulk Shipping ETF,PCX,Commodities,Developed Markets
+BEDZ,AdvisorShares Hotel ETF,PCX,Consumer Discretionary,Consumer Discretionary
+BETZ,Roundhill Sports Betting & iGaming ETF,PCX,Consumer Discretionary,Consumer Discretionary
+BFIT,Global X Health & Wellness ETF,NMS,Health Care,
+BFOR,Barron's 400 ETF,PCX,Financials,Factors
+BFTR,BlackRock Future Innovators ETF,PCX,Information Technology,Growth
+BGRN,iShares Global Green Bond ETF,NMS,Fixed Income,Investment Grade Bonds
+BGU,Direxion Large Cap Bull 3X Shar,PCX,Financials,
+BHFAL,"Brighthouse Financial, Inc.",NMS,Financials,
+BIB,ProShares Ultra Nasdaq Biotechnology,NGM,Health Care,Trading
+BIBL,Inspire 100 ETF,PCX,Equities,Factors
+BICK,First Trust BICK Index Fund,NGM,Equities,Emerging Markets
+BIL,SPDR Bloomberg Barclays 1-3 Month T-Bill ETF,PCX,Fixed Income,Treasury Bonds
+BILS,SPDR Bloomberg Barclays 3-12 Month T-Bill ETF,PCX,Fixed Income,Treasury Bonds
+BIS,ProShares UltraShort Nasdaq Biotechnology,NMS,Health Care,Trading
+BITQ,Exchange Traded Concepts Trust - Bitwise Crypto Industry Innovators ETF,PCX,Information Technology,
+BIV,Vanguard Intermediate-Term Bond Index Fund ETF Shares,PCX,Fixed Income,Investment Grade Bonds
+BIZD,VanEck Vectors BDC Income ETF,PCX,Financials,Financials
+BJK,VanEck Vectors Gaming ETF,NMS,Consumer Discretionary,Consumer Discretionary
+BKAG,BNY Mellon Core Bond ETF,PCX,Fixed Income,Investment Grade Bonds
+BKEM,BNY Mellon Emerging Markets Equity ETF,PCX,Equities,Emerging Markets
+BKF,iShares MSCI BRIC ETF,PCX,Equities,Emerging Markets
+BKHY,BNY Mellon High Yield Beta ETF,PCX,Fixed Income,High Yield Bonds
+BKIE,BNY Mellon International Equity ETF,PCX,Equities,Developed Markets
+BKLC,BNY Mellon US Large Cap Core Equity ETF,PCX,Equities,Large Cap
+BKLN,Invesco Senior Loan ETF,PCX,Fixed Income,
+BKMC,BNY Mellon US Mid Cap Core Equity ETF,PCX,Equities,Mid Cap
+BKSB,BNY Mellon Short Duration Corporate Bond ETF,PCX,Fixed Income,Corporate Bonds
+BKSE,BNY Mellon US Small Cap Core Equity ETF,PCX,Equities,Small Cap
+BLCN,Siren Nasdaq NexGen Economy ETF,NMS,Information Technology,Technology
+BLES,Inspire Global Hope ETF,PCX,Equities,
+BLHY,Virtus Newfleet High Yield Bond ETF,PCX,Fixed Income,High Yield Bonds
+BLOK,Amplify Transformational Data Sharing ETF,PCX,Information Technology,Technology
+BLV,Vanguard Long-Term Bond Index Fund ETF Shares,PCX,Fixed Income,Investment Grade Bonds
+BMED,BlackRock Future Health ETF,PCX,Health Care,Health Care
+BMLP,BMO Dorsey Wright MLP Index Exchange Traded Notes,NGM,Energy,Energy
+BND,Vanguard Total Bond Market Index Fund ETF Shares,NMS,Fixed Income,Investment Grade Bonds
+BNDC,FlexShares Core Select Bond Fund,PCX,Fixed Income,Investment Grade Bonds
+BNDW,Vanguard Total World Bond ETF,NGM,Fixed Income,Investment Grade Bonds
+BNDX,Vanguard Total International Bond Index Fund ETF Shares,NMS,Fixed Income,Investment Grade Bonds
+BNE,Blue Horizon BNE ETF,PCX,Energy,
+BNKD,MicroSectors U.S. Big Banks Index -3X Inverse Leveraged ETNs,PCX,Financials,Trading
+BNKU,MicroSectors U.S. Big Banks Index 3X Leveraged ETNs,PCX,Financials,Trading
+BNO,"United States Brent Oil Fund, LP",PCX,Commodities,
+BNPC,STREAM S&P Dynamic Roll Global ,PCX,,
+BNZ,WisdomTree Dreyfus New Zealand ,PCX,Financials,
+BOIL,ProShares Ultra Bloomberg Natural Gas,PCX,Commodities,Trading
+BOND,PIMCO Active Bond Exchange-Traded Fund,PCX,Fixed Income,Investment Grade Bonds
+BONO,Market Vectors LatAm Aggregate ,PCX,,
+BOTZ,Global X Robotics & Artificial Intelligence ETF,NMS,Industrials,Developed Markets
+BOUT,Innovator IBD Breakout Opportunities ETF,PCX,Financials,
+BRF,VanEck Vectors Brazil Small-Cap ETF,PCX,Financials,Small Cap
+BRIL,Direxion Daily BRIC Bull 3x Sha,PCX,Financials,
+BRIS,Direxion Daily BRIC Bear 3x Sha,PCX,Financials,
+BRZU,Direxion Daily MSCI Brazil Bull 2X Shares,PCX,Financials,Emerging Markets
+BSAE,Invesco BulletShares (R) 2021 USD Emerging Markets Debt ETF,NMS,Fixed Income,Emerging Markets
+BSBE,Invesco BulletShares (R) 2022 USD Emerging Markets Debt ETF,NMS,Fixed Income,Emerging Markets
+BSCB,Guggenheim BulletShares 2011 Co,PCX,,
+BSCD,Guggenheim BulletShares 2013 Co,PCX,,
+BSCE,Invesco BulletShares (R) 2023 USD Emerging Markets Debt ETF,NMS,Fixed Income,Emerging Markets
+BSCL,Invesco BulletShares 2021 Corporate Bond ETF,NMS,Fixed Income,Corporate Bonds
+BSCM,Invesco BulletShares 2022 Corporate Bond ETF,NGM,Fixed Income,Corporate Bonds
+BSCN,Invesco BulletShares 2023 Corporate Bond ETF,NGM,Fixed Income,Corporate Bonds
+BSCO,Invesco BulletShares 2024 Corporate Bond ETF,NMS,Fixed Income,Corporate Bonds
+BSCP,Invesco BulletShares 2025 Corporate Bond ETF,NGM,Fixed Income,Corporate Bonds
+BSCQ,Invesco BulletShares 2026 Corporate Bond ETF,NGM,Fixed Income,Corporate Bonds
+BSCR,Invesco BulletShares 2027 Corporate Bond ETF,NMS,Fixed Income,Corporate Bonds
+BSCS,Invesco BulletShares 2028 Corporate Bond ETF,NMS,Fixed Income,Corporate Bonds
+BSCT,Invesco BulletShares 2029 Corporate Bond ETF,NGM,Fixed Income,Corporate Bonds
+BSCU,Invesco BulletShares 2030 Corporate Bond ETF,NMS,Fixed Income,Corporate Bonds
+BSDE,Invesco BulletShares (R) 2024 Emerging Markets Debt ETF,NGM,Fixed Income,Emerging Markets
+BSJC,Guggenheim BulletShares 2012 Hi,PCX,,
+BSJD,Guggenheim BulletShares 2013 Hi,PCX,,
+BSJL,Invesco BulletShares 2021 High Yield Corporate Bond ETF,NGM,Fixed Income,High Yield Bonds
+BSJM,Invesco BulletShares 2022 High Yield Corporate Bond ETF,NMS,Fixed Income,High Yield Bonds
+BSJN,Invesco BulletShares 2023 High Yield Corporate Bond ETF,NGM,Fixed Income,High Yield Bonds
+BSJO,Invesco BulletShares 2024 High Yield Corporate Bond ETF,NGM,Fixed Income,High Yield Bonds
+BSJP,Invesco BulletShares 2025 High Yield Corporate Bond ETF,NMS,Fixed Income,High Yield Bonds
+BSJQ,Invesco BulletShares 2026 High Yield Corporate Bond ETF,NMS,Fixed Income,High Yield Bonds
+BSJR,Invesco BulletShares 2027 High Yield Corporate Bond ETF,NGM,Fixed Income,High Yield Bonds
+BSJS,Invesco BulletShares 2028 High Yield Corporate Bond ETF,NMS,Fixed Income,High Yield Bonds
+BSML,Invesco BulletShares (R) 2021 Municipal Bond ETF,NGM,Fixed Income,Municipal Bonds
+BSMM,Invesco BulletShares (R) 2022 Municipal Bond ETF,NGM,Fixed Income,Municipal Bonds
+BSMN,Invesco BulletShares (R) 2023 Municipal Bond ETF,NMS,Fixed Income,Municipal Bonds
+BSMO,Invesco BulletShares (R) 2024 Municipal Bond ETF,NMS,Fixed Income,Municipal Bonds
+BSMP,Invesco BulletShares (R) 2025 Municipal Bond ETF,NGM,Fixed Income,Municipal Bonds
+BSMQ,Invesco BulletShares (R) 2026 Municipal Bond ETF,NMS,Fixed Income,Municipal Bonds
+BSMR,Invesco BulletShares (R) 2027 Municipal Bond ETF,NGM,Fixed Income,Municipal Bonds
+BSMS,Invesco BulletShares (R) 2028 Municipal Bond ETF,NGM,Fixed Income,Municipal Bonds
+BSMT,Invesco BulletShares 2029 Municipal Bond ETF,NMS,Fixed Income,Municipal Bonds
+BSMU,Invesco BulletShares 2030 Municipal Bond ETF,NMS,Fixed Income,Municipal Bonds
+BSV,Vanguard Short-Term Bond Index Fund ETF Shares,PCX,Fixed Income,Corporate Bonds
+BTAH,QuantShares U.S. Market Neutral,PCX,Alternatives,Value
+BTAL,AGFiQ U.S. Market Neutral Anti-Beta Fund,PCX,Alternatives,Value
+BTC,ClearShares Piton Intermediate Fixed Income ETF,PCX,Fixed Income,Corporate Bonds
+BTEC,Principal Healthcare Innovators Index ETF,NMS,Health Care,Mid Cap
+BTEK,BlackRock Future Tech ETF,PCX,Information Technology,Technology
+BUG,Global X Cybersecurity ETF,NGM,Information Technology,
+BUL,Pacer US Cash Cows Growth ETF,PCX,Financials,Growth
+BUZZ,VanEck Vectors ETF Trust - VanEck Vectors Social Sentiment ETF,PCX,Information Technology,Developed Markets
+BWX,SPDR Bloomberg Barclays International Treasury Bond ETF,PCX,Fixed Income,Treasury Bonds
+BWZ,SPDR Bloomberg Barclays Short Term International Treasury Bond ETF,PCX,Fixed Income,Treasury Bonds
+BYLD,iShares Yield Optimized Bond ETF,PCX,Fixed Income,Corporate Bonds
+BZQ,ProShares UltraShort MSCI Brazil Capped,PCX,Equities,Emerging Markets
+CACG,ClearBridge All Cap Growth ETF,NGM,Financials,Growth
+CANE,Teucrium Sugar,PCX,Commodities,
+CAPE,Barclays ETN+ Shiller Capet ETN,PCX,Financials,Factors
+CARZ,First Trust NASDAQ Global Auto Index Fund,NGM,Consumer Discretionary,Consumer Discretionary
+CATH,Global X S&P 500 Catholic Values ETF,NMS,Financials,Large Cap
+CBLS,Changebridge Capital Long/Short Equity ETF,PCX,Financials,
+CBON,VanEck Vectors ChinaAMC China Bond ETF,PCX,Fixed Income,Emerging Markets
+CBSE,Changebridge Capital Sustainable Equity ETF,PCX,Financials,
+CCON,Direxion Connected Consumer ETF,PCX,Consumer Discretionary,Technology
+CCOR,Core Alternative ETF,PCX,Alternatives,
+CCRV,iShares Commodity Curve Carry Strategy ETF,PCX,Commodities,Commodities Broad Basket
+CDC,VictoryShares US EQ Income Enhanced Volatility Wtd ETF,NGM,Financials,
+CDL,VictoryShares US Large Cap High Div Volatility Wtd ETF,NMS,Financials,Large Cap
+CEFA,Global X S&P Catholic Values Developed ex-U.S. ETF,NGM,Equities,Developed Markets
+CEFD,ETRACS Monthly Pay 1.5X Leveraged Closed-End Fund Index ETN,PCX,Equities,
+CEW,WisdomTree Emerging Currency Strategy Fund,PCX,Currencies,Money Market Instruments
+CEY,VictoryShares Emerging Market High Div Volatility Wtd ETF,NGM,Equities,Emerging Markets
+CEZ,VictoryShares Emerging Market Volatility Wtd ETF,NGM,,Emerging Markets
+CFA,VictoryShares US 500 Volatility Wtd ETF,NMS,Equities,Large Cap
+CFO,VictoryShares US 500 Enhanced Volatility Wtd ETF,NGM,,Large Cap
+CGW,Invesco S&P Global Water Index ETF,PCX,Utilities,Materials
+CHAD,Direxion Daily CSI 300 China A Share Bear 1X Shares,PCX,Derivatives,Trading
+CHAU,Direxion Daily CSI 300 China A Share Bull 2X Shares,PCX,Derivatives,Trading
+CHB,Global X China Biotech Innovation ETF,NMS,Health Care,Emerging Markets
+CHGX,Change Finance U.S. Large Cap Fossil Fuel Free ETF,PCX,Equities,Large Cap
+CHIC,Global X MSCI China Comm Services ETF,PCX,Communication Services,Emerging Markets
+CHIE,Global X MSCI China Energy ETF,PCX,Energy,Emerging Markets
+CHIH,Global X MSCI China Health Care ETF,PCX,Health Care,Emerging Markets
+CHII,Global X MSCI China Industrials ETF,PCX,Industrials,Emerging Markets
+CHIK,Global X MSCI China Information Technology ETF,PCX,Information Technology,Emerging Markets
+CHIL,Global X MSCI China Large-Cap 50 ETF,PCX,,Emerging Markets
+CHIM,Global X MSCI China Materials ETF,PCX,Materials,Emerging Markets
+CHIQ,Global X MSCI China Consumer Disc ETF,PCX,Consumer Discretionary,Emerging Markets
+CHIR,Global X MSCI China Real Estate ETF,PCX,Real Estate,
+CHIS,Global X MSCI China Consumer Staples ETF,PCX,Consumer Staples,Emerging Markets
+CHIU,Global X MSCI China Utilities ETF,PCX,Utilities,Emerging Markets
+CHIX,Global X MSCI China Financials ETF,PCX,Financials,Emerging Markets
+CHNA,Loncar China BioPharma ETF,NMS,Health Care,
+CIBR,First Trust NASDAQ Cybersecurity ETF,NMS,Information Technology,Technology
+CID,VictoryShares International High Div Volatility Wtd ETF,NMS,Financials,Factors
+CIL,VictoryShares International Volatility Wtd ETF,NGM,Financials,Factors
+CIZ,VictoryShares Developed Enhanced Volatility Wtd ETF,NGM,Financials,Factors
+CLDL,Direxion Daily Cloud Computing Bull 2X Shares,PCX,Information Technology,Trading
+CLDS,Direxion Daily Cloud Computing Bear 2X Shares,PCX,Information Technology,Trading
+CLIX,ProShares Long Online/Short Stores ETF,PCX,Consumer Discretionary,Equities
+CLOU,Global X Cloud Computing ETF Global X Cloud Computing ETF,NGM,Information Technology,Technology
+CLRG,IQ Chaikin U.S. Large Cap ETF,NGM,Financials,Factors
+CLTL,Invesco Treasury Collateral ETF,PCX,Fixed Income,Government Bonds
+CMBS,iShares CMBS ETF,PCX,Fixed Income,Commercial Real Estate
+CMDY,iShares Bloomberg Roll Select Broad Commodity ETF,PCX,Commodities,
+CMF,iShares California Muni Bond ETF,PCX,Fixed Income,Municipal Bonds
+CMSA,CMS Energy Corporation 5.6% JRSUB NT 78,NYQ,Fixed Income,
+CMSC,CMS Energy Corporation 5.875% J,NYQ,Fixed Income,
+CN,Xtrackers MSCI All China Equity ETF,PCX,Alternatives,Emerging Markets
+CNBS,Amplify Seymour Cannabis ETF,PCX,Alternatives,
+CNCR,Loncar Cancer Immunotherapy ETF,NGM,Health Care,Health Care
+CNFRL,"Conifer Holdings, Inc. - Senior",NMS,Financials,
+CNRG,SPDR Kensho Clean Power ETF,PCX,Energy,Energy
+CNXT,VanEck Vectors ChinaAMC SME-ChiNext ETF,PCX,Alternatives,Small Cap
+COM,Direxion Auspice Broad Commodity Strategy ETF,PCX,Commodities,Commodities Broad Basket
+COMB,GraniteShares Bloomberg Commodity Broad Strategy No K-1 ETF,PCX,Commodities,Commodities Broad Basket
+COMT,iShares GSCI Commodity Dynamic Roll Strategy ETF,NMS,Commodities,Commodities Broad Basket
+COPX,Global X Copper Miners ETF,PCX,Materials,Materials
+CORN,Teucrium Corn Fund,PCX,Commodities,
+CORP,PIMCO Investment Grade Corporate Bond Index Exchange-Traded Fund,PCX,Fixed Income,Corporate Bonds
+COW,iPath Series B Bloomberg Livestock Subindex Total Return ETN,PCX,Commodities,
+COWL,Direxion Daily Agribusiness Bul,PCX,Materials,
+COWS,Direxion Daily Agribusiness Bea,PCX,Materials,
+CPER,"United States Copper Index Fund, LP",PCX,Commodities,
+CQQQ,Invesco China Technology ETF,PCX,Information Technology,Emerging Markets
+CRAK,VanEck Vectors Oil Refiners ETF,PCX,Energy,Energy
+CRBA,Jefferies TR/J CRB Global Agric,PCX,Commodities,
+CRBI,Jefferies TR/J CRB Global Indus,PCX,Commodities,
+CRBN,iShares MSCI ACWI Low Carbon Target ETF,PCX,Alternatives,
+CROC,ProShares UltraShort Australian Dollar,PCX,Currencies,Trading
+CSA,VictoryShares US Small Cap Volatility Wtd ETF,NMS,Financials,Small Cap
+CSB,VictoryShares US Small Cap High Div Volatility Wtd ETF,NGM,Financials,Small Cap
+CSD,Invesco S&P Spin-Off ETF,PCX,Financials,Small Cap
+CSF,VictoryShares US Discovery Enhanced Volatility Wtd ETF,NGM,Financials,Small Cap
+CSML,IQ Chaikin U.S. Small Cap ETF,NMS,Financials,Small Cap
+CTBB,Qwest Corp. NT,NYQ,Fixed Income,Corporate Bonds
+CTDD,Qwest Corp. 6.75% NT 57,NYQ,Fixed Income,Corporate Bonds
+CTEC,Global X CleanTech ETF,NMS,Equities,
+CURE,Direxion Daily Healthcare Bull 3X Shares,PCX,Health Care,Trading
+CUT,Invesco MSCI Global Timber ETF,PCX,Materials,Materials
+CVRT,PowerShares Convertible Securit,PCX,Fixed Income,Corporate Bonds
+CVY,Invesco Zacks Multi-Asset Income ETF,PCX,Equities,Equities
+CWB,SPDR Bloomberg Barclays Convertible Securities ETF,PCX,Fixed Income,Corporate Bonds
+CWEB,Direxion Daily CSI China Internet Bull 2X Shares,PCX,Information Technology,
+CWI,SPDR MSCI ACWI ex-US ETF,PCX,Equities,Developed Markets
+CWS,AdvisorShares Focused Equity ETF,PCX,Equities,Factors
+CXSE,WisdomTree China ex-State-Owned Enterprises Fund,NMS,Equities,Emerging Markets
+CYB,WisdomTree Chinese Yuan Strategy Fund,PCX,Currencies,Money Market Instruments
+CZA,Invesco Zacks Mid-Cap ETF,PCX,Alternatives,Mid Cap
+CZI,Direxion Daily China Bear 3x Sh,PCX,Derivatives,
+DALI,First Trust Dorsey Wright DALI 1 ETF,NGM,Information Technology,Factors
+DAPP,VanEck Vectors ETF Trust - VanEck Vectors Digital Transformation ETF,NMS,Information Technology,
+DAX,Global X DAX Germany ETF,NMS,Alternatives,Developed Markets
+DBA,Invesco DB Agriculture Fund,PCX,Commodities,
+DBAW,Xtrackers MSCI All World ex U.S. Hedged Equity ETF,PCX,Real Estate,Developed Markets
+DBB,Invesco DB Base Metals Fund,PCX,Commodities,
+DBC,Invesco DB Commodity Index Tracking Fund,PCX,Commodities,Commodities Broad Basket
+DBCN,db-X trackers MSCI Canada Hedge,PCX,Real Estate,
+DBE,Invesco DB Energy Fund,PCX,Energy,
+DBEF,Xtrackers MSCI EAFE Hedged Equity ETF,PCX,Real Estate,Developed Markets
+DBEH,iM DBi Hedge Strategy ETF,PCX,Alternatives,Equities
+DBEM,Xtrackers MSCI Emerging Markets Hedged Equity ETF,PCX,Real Estate,Emerging Markets
+DBEU,Xtrackers MSCI Europe Hedged Equity ETF,PCX,Real Estate,Developed Markets
+DBEZ,Xtrackers MSCI Eurozone Hedged Equity ETF,PCX,Real Estate,Developed Markets
+DBGR,Xtrackers MSCI Germany Hedged Equity ETF,PCX,Real Estate,Developed Markets
+DBJP,Xtrackers MSCI Japan Hedged Equity ETF,PCX,Real Estate,Developed Markets
+DBLV,AdvisorShares DoubleLine Value Equity ETF,PCX,Real Estate,Value
+DBMF,iM DBi Managed Futures Strategy ETF,PCX,Alternatives,Derivatives
+DBN,WisdomTree International Basic ,PCX,,
+DBO,Invesco DB Oil Fund,PCX,Energy,
+DBP,Invesco DB Precious Metals Fund,PCX,Commodities,
+DBS,Invesco DB Silver Fund,PCX,Commodities,
+DBV,Invesco DB G10 Currency Harvest Fund,PCX,Currencies,
+DDG,ProShares Short Oil & Gas,PCX,Energy,Trading
+DDIV,First Trust Dorsey Wright Momentum & Dividend ETF,NMS,Equities,Factors
+DDM,ProShares Ultra Dow30,PCX,Derivatives,Large Cap
+DEED,First Trust TCW Securitized Plus ETF,PCX,Fixed Income,Bonds
+DEEF,Xtrackers FTSE Developed ex US Multifactor ETF,PCX,Financials,Developed Markets
+DEEP,Roundhill Acquirers Deep Value ETF,PCX,Financials,Value
+DEF,Invesco Defensive Equity ETF,PCX,Financials,Factors
+DEM,WisdomTree Emerging Markets High Dividend Fund,PCX,Financials,Emerging Markets
+DEMZ,Democratic Large Cap Core ETF,NMS,Financials,Large Cap
+DES,WisdomTree U.S. SmallCap Dividend Fund,PCX,Financials,Small Cap
+DEUS,Xtrackers Russell US Multifactor ETF,PCX,Financials,Large Cap
+DEW,WisdomTree Global High Dividend Fund,PCX,Financials,Blend
+DFAE,Dimensional Emerging Core Equity Market ETF,PCX,Financials,Emerging Markets
+DFAI,Dimensional International Core Equity Market ETF,PCX,Financials,Developed Markets
+DFAU,Dimensional US Core Equity Market ETF,PCX,Financials,Large Cap
+DFE,WisdomTree Europe SmallCap Dividend Fund,PCX,Financials,Small Cap
+DFEN,Direxion Daily Aerospace & Defense Bull 3X Shares Direxion Daily Aerospace,PCX,Industrials,Trading
+DFJ,WisdomTree Japan SmallCap Dividend Fund,PCX,Financials,Small Cap
+DGL,Invesco DB Gold Fund,PCX,Commodities,
+DGP,DB Gold Double Long ETN,PCX,Commodities,Trading
+DGRE,WisdomTree Emerging Markets Quality Dividend Growth Fund,NGM,Financials,Emerging Markets
+DGRO,iShares Core Dividend Growth ETF,PCX,Financials,Growth
+DGRS,WisdomTree U.S. SmallCap Quality Dividend Growth Fund,NGM,Financials,Small Cap
+DGRW,WisdomTree U.S. Quality Dividend Growth Fund,NMS,Financials,Growth
+DGS,WisdomTree Emerging Markets SmallCap Dividend Fund,PCX,Financials,Small Cap
+DGT,SPDR Global Dow ETF,PCX,,Developed Markets
+DGZ,DB Gold Short ETN,PCX,Commodities,Trading
+DHS,WisdomTree U.S. High Dividend Fund,PCX,Financials,Value
+DIA,SPDR Dow Jones Industrial Average ETF Trust,PCX,Financials,Large Cap
+DIAL,Columbia Diversified Fixed Income Allocation ETF,PCX,Fixed Income,Corporate Bonds
+DIG,ProShares Ultra Oil & Gas,PCX,Energy,Trading
+DIM,WisdomTree International MidCap Dividend Fund,PCX,Financials,Mid Cap
+DIV,Global X SuperDividend U.S. ETF,PCX,Financials,Factors
+DIVA,AGFiQ Hedged Dividend Income Fund,PCX,Financials,Equities
+DIVO,Amplify CWP Enhanced Dividend Income ETF,PCX,Financials,
+DIVS,SmartETFs Dividend Builder ETF,PCX,Financials,
+DIVZ,TrueShares Low Volatility Equity Income ETF,PCX,Financials,
+DJCB,ETRACS Bloomberg Commodity Index Total ReturnSM ETN Series B,PCX,Commodities,
+DJD,Invesco Dow Jones Industrial Average Dividend ETF,PCX,Financials,Large Cap
+DJP,iPath Bloomberg Commodity Index Total Return(SM) ETN,PCX,Commodities,Commodities Broad Basket
+DLN,WisdomTree U.S. LargeCap Dividend Fund,PCX,Equities,Large Cap
+DLS,WisdomTree International SmallCap Dividend Fund,PCX,Equities,Small Cap
+DMCY,Democracy International Fund,PCX,,
+DMDV,AAM S&P Developed Markets High Dividend Value ETF,PCX,Financials,Developed Markets
+DMRE,DeltaShares S&P EM 100 & Managed Risk ETF,PCX,Financials,Emerging Markets
+DMRI,DeltaShares S&P International Managed Risk ETF,PCX,Financials,Developed Markets
+DMRL,DeltaShares S&P 500 Managed Risk ETF,PCX,Financials,Factors
+DMRM,DeltaShares S&P 400 Managed Risk ETF,PCX,Financials,Mid Cap
+DMRS,DeltaShares S&P 600 Managed Risk ETF,PCX,Financials,Small Cap
+DMXF,iShares ESG Advanced MSCI EAFE Index ETF,NMS,Financials,Developed Markets
+DNL,WisdomTree Global ex-U.S. Quality Dividend Growth Fund,PCX,Financials,Growth
+DOG,ProShares Short Dow30,PCX,Derivatives,Large Cap
+DOL,WisdomTree International LargeCap Dividend Fund,PCX,Financials,Large Cap
+DON,WisdomTree U.S. MidCap Dividend Fund,PCX,Financials,Mid Cap
+DOO,WisdomTree International Dividend ex-Financials Fund,PCX,Financials,
+DPST,Direxion Daily Regional Banks Bull 3X Shares,PCX,Financials,Trading
+DRIP,Direxion Daily S&P Oil & Gas Exp. & Prod. Bear 2X Shares,PCX,Energy,Trading
+DRIV,Global X Autonomous & Electric Vehicles ETF,NMS,Consumer Discretionary,Developed Markets
+DRN,Direxion Daily MSCI Real Estate Bull 3X Shares,PCX,Real Estate,REITs
+DRUA,"Dominion Energy, Inc. ENHCD SUB NT16 A",NYQ,,
+DRV,Direxion Daily MSCI Real Estate Bear 3X Shares,PCX,Real Estate,REITs
+DRW,WisdomTree Global ex-US Real Estate Fund,PCX,Real Estate,REITs
+DSI,iShares MSCI KLD 400 Social ETF,PCX,Financials,Factors
+DSTL,Distillate U.S. Fundamental Stability & Value ETF,PCX,Financials,Factors
+DSTX,Distillate International Fundamental Stability & Value ETF,PCX,Financials,
+DTD,WisdomTree U.S. Total Dividend Fund,PCX,Financials,
+DTEC,ALPS Disruptive Technologies ETF,PCX,Information Technology,Technology
+DTH,WisdomTree International High Dividend Fund,PCX,Financials,
+DTJ,DTE Energy Company JR SUB DEB 76,NYQ,,
+DTN,WisdomTree U.S. Dividend ex-Financials Fund,PCX,Equities,
+DTW,DTE Energy Company JR SUB DB 2017 E,NYQ,Fixed Income,
+DTY,DTE Energy Company,NYQ,Utilities,
+DUG,ProShares UltraShort Oil & Gas,PCX,Equities,Trading
+DUKB,Duke Energy Corporation 5.625% ,NYQ,Fixed Income,
+DUKH,Duke Energy Corporation JR SUB DEB 73,NYQ,Fixed Income,
+DUSL,Direxion Daily Industrials Bull 3X Shares Direxion Daily Industrials Bull 3,PCX,Equities,Trading
+DUST,Direxion Daily Gold Miners Index Bear 2X Shares,PCX,Equities,Trading
+DVLU,First Trust Dorsey Wright Momentum & Value ETF,NMS,Equities,
+DVOL,First Trust Dorsey Wright Momentum & Low Volatility ETF,NGM,Equities,Factors
+DVY,iShares Select Dividend ETF,NGM,Equities,
+DVYA,iShares Asia/Pacific Dividend ETF,PCX,Equities,Emerging Markets
+DVYE,iShares Emerging Markets Dividend ETF,PCX,Equities,Emerging Markets
+DWAS,Invesco DWA SmallCap Momentum ETF,NMS,Equities,Small Cap
+DWAT,Arrow DWA Tactical: Macro ETF,NMS,Equities,Factors
+DWAW,AdvisorShares Dorsey Wright FSM All Cap World ETF,NGM,Equities,
+DWCR,Arrow DWA Tactical: International ETF,NMS,Equities,Factors
+DWEQ,AdvisorShares Dorsey Wright Alpha Equal Weight ETF,NMS,Equities,
+DWFI,SPDR Dorsey Wright Fixed Income Allocation ETF,NGM,Equities,Bonds
+DWM,WisdomTree International Equity Fund,PCX,Equities,Developed Markets
+DWMC,AdvisorShares Dorsey Wright Micro-Cap ETF,NMS,Equities,Micro Cap
+DWMF,WisdomTree International Multifactor Fund,PCX,Equities,Developed Markets
+DWPP,First Trust Dorsey Wright People's Portfolio ETF,NGM,Equities,Factors
+DWSH,AdvisorShares Dorsey Wright Short ETF,NMS,Alternatives,Equities
+DWUS,AdvisorShares Dorsey Wright FSM US Core ETF,NGM,Alternatives,Blend
+DWX,SPDR S&P International Dividend ETF,PCX,Financials,Developed Markets
+DXD,ProShares UltraShort Dow30,PCX,Equities,Large Cap
+DXGE,WisdomTree Germany Hedged Equity Fund,NMS,Equities,Developed Markets
+DXJ,WisdomTree Japan Hedged Equity Fund,PCX,Equities,Developed Markets
+DXJS,WisdomTree Japan Hedged SmallCap Equity Fund,NMS,Equities,Small Cap
+DYHG,Direxion Dynamic Hedge ETF,PCX,Alternatives,Large Cap
+DYNF,BlackRock U.S. Equity Factor Rotation ETF,PCX,Financials,Large Cap
+DZZ,DB Gold Double Short ETN,PCX,Commodities,Trading
+EAGG,iShares ESG U.S. Aggregate Bond ETF,PCX,Fixed Income,Investment Grade Bonds
+EAI,"Entergy Arkansas, Inc. 1M BD 4.875%66",NYQ,Fixed Income,Corporate Bonds
+EAPR,Innovator MSCI Emerging Markets Power Buffer ETF - April,PCX,Equities,Emerging Markets
+EASG,Xtrackers MSCI EAFE ESG Leaders Equity ETF,PCX,Equities,Factors
+EATX,Global X Food ETF,PCX,Equities,
+EATZ,AdvisorShares Restaurant ETF,PCX,Equities,Consumer Discretionary
+EBIZ,Global X E-commerce ETF,NMS,Equities,
+EBLU,Ecofin Global Water ESG Fund,PCX,Equities,Materials
+EBND,SPDR Bloomberg Barclays Emerging Markets Local Bond ETF,PCX,Fixed Income,Government Bonds
+ECCX,Eagle Point Credit Company Inc. 6.6875% NT 28,NYQ,Fixed Income,Corporate Bonds
+ECCY,Eagle Point Credit Company Inc. 6.75% NT DE 2027,NYQ,Fixed Income,Corporate Bonds
+ECLN,First Trust EIP Carbon Impact ETF,PCX,Energy,Utilities
+ECNS,iShares MSCI China Small-Cap ETF,PCX,Alternatives,Small Cap
+ECON,Columbia Emerging Markets Consumer ETF,PCX,Consumer Discretionary,Emerging Markets
+ECOW,Pacer Emerging Markets Cash Cows 100 ETF,NGM,Financials,Emerging Markets
+ECOZ,TrueShares ESG Active Opportunities ETF,PCX,Alternatives,Factors
+EDC,Direxion Daily MSCI Emerging Markets Bull 3X Shares,PCX,Alternatives,Emerging Markets
+EDIV,SPDR S&P Emerging Markets Dividend ETF,PCX,Financials,Emerging Markets
+EDOC,Global X Telemedicine & Digital Health ETF,NGM,Health Care,Health Care
+EDOG,ALPS Emerging Sector Dividend Dogs ETF,PCX,Financials,Emerging Markets
+EDOW,First Trust Dow 30 Equal Weight ETF,PCX,Financials,Large Cap
+EDUT,Global X Education ETF,NMS,Consumer Discretionary,
+EDV,Vanguard Extended Duration Treasury Index Fund ETF Shares,PCX,Fixed Income,Treasury Bonds
+EDZ,Direxion Daily MSCI Emerging Markets Bear 3X Shares,PCX,Financials,Emerging Markets
+EEG,Dow Jones Emerging Markets Comp,NMS,,Emerging Markets
+EEH,ELEMENTS Linked to SPECTRUM Large Cap U.S. Sector Momentum Index,PCX,Information Technology,Factors
+EELV,Invesco S&P Emerging Markets Low Volatility ETF,PCX,Financials,Emerging Markets
+EEM,iShares MSCI Emerging Markets ETF,PCX,Financials,Emerging Markets
+EEMA,iShares MSCI Emerging Markets Asia ETF,NGM,Financials,Emerging Markets
+EEMD,AAM S&P Emerging Markets High Dividend Value ETF,PCX,Financials,Emerging Markets
+EEMO,Invesco S&P Emerging Markets Momentum ETF,PCX,Financials,Emerging Markets
+EEMS,iShares MSCI Emerging Markets Small-Cap ETF,PCX,Financials,Emerging Markets
+EEMX,SPDR MSCI Emerging Markets Fossil Fuel Free ETF,PCX,Energy,Emerging Markets
+EEO,EG Shares Dow Jones Emerging Ma,PCX,,
+EES,WisdomTree U.S. SmallCap Earnings Fund,PCX,Financials,Small Cap
+EET,ProShares Ultra MSCI Emerging Markets,PCX,Equities,Emerging Markets
+EEV,ProShares UltraShort MSCI Emerging Markets,PCX,Equities,Emerging Markets
+EFA,iShares MSCI EAFE ETF,PCX,Equities,Developed Markets
+EFAS,Global X MSCI SuperDividend EAFE ETF,NGM,,Developed Markets
+EFAX,SPDR MSCI EAFE Fossil Fuel Free ETF,PCX,Equities,Developed Markets
+EFIV,SPDR S&P 500 ESG ETF,PCX,Equities,Large Cap
+EFIX,First Trust TCW Emerging Markets Debt ETF,PCX,Fixed Income,High Yield Bonds
+EFN,Emerging Markets Financials Tit,NMS,,
+EFO,ProShares Ultra MSCI EAFE,PCX,Equities,Developed Markets
+EFU,ProShares UltraShort MSCI EAFE,PCX,Equities,Developed Markets
+EFZ,ProShares Short MSCI EAFE,PCX,Equities,Developed Markets
+EGPT,VanEck Vectors Egypt Index ETF,PCX,Equities,Emerging Markets
+EIDO,iShares MSCI Indonesia ETF,PCX,Financials,Emerging Markets
+EINC,VanEck Vectors Energy Income ETF,PCX,Energy,Energy
+EIRL,iShares MSCI Ireland ETF,PCX,Alternatives,Developed Markets
+EIS,iShares MSCI Israel ETF,PCX,Alternatives,Developed Markets
+EJAN,Innovator MSCI Emerging Markets Power Buffer ETF January,PCX,Alternatives,Emerging Markets
+EJUL,Innovator MSCI Emerging Markets Power Buffer ETF - July,PCX,Alternatives,Emerging Markets
+EKAR,Capital Link NextGen Vehicles & Technology ETF,PCX,Industrials,Technology
+ELC,"Entergy Louisiana, LLC COLLATERAL TR MT",NYQ,,
+ELD,WisdomTree Emerging Markets Local Debt Fund,PCX,Fixed Income,Emerging Markets
+EMAG,VanEck Vectors Emerging Markets Aggregate Bond ETF,PCX,Fixed Income,Corporate Bonds
+EMB,iShares J.P. Morgan USD Emerging Markets Bond ETF,NMS,Fixed Income,Government Bonds
+EMBD,Global X Emerging Markets Bond ETF,PCX,Fixed Income,Government Bonds
+EMBH,iShares Interest Rate Hedged Emerging Markets Bond ETF,PCX,Fixed Income,Government Bonds
+EMCB,WisdomTree Emerging Markets Corporate Bond Fund,NMS,Fixed Income,Corporate Bonds
+EMER,IQ Emerging Markets Mid Cap ETF,PCX,Equities,Mid Cap
+EMFM,Global X Next Emerging & Frontier ETF,PCX,Equities,Emerging Markets
+EMGX,Global X Russell Emerging Marke,PCX,,
+EMHC,SPDR Bloomberg Barclays Emerging Markets USD Bond ETF,PCX,Fixed Income,Government Bonds
+EMIF,iShares Emerging Markets Infrastructure ETF,NGM,Equities,Emerging Markets
+EMLC,VanEck Vectors J.P. Morgan EM Local Currency Bond ETF,PCX,Fixed Income,Government Bonds
+EMLP,First Trust North American Energy Infrastructure Fund,PCX,Energy,Energy
+EMMF,WisdomTree Emerging Markets Multifactor Fund,PCX,,Emerging Markets
+EMNT,PIMCO Enhanced Short Maturity Active ESG Exchange-Traded Fund,PCX,Fixed Income,Cash
+EMP,"Entergy Mississippi, Inc. 1M BD 66",NYQ,Fixed Income,Corporate Bonds
+EMQQ,EMQQ The Emerging Markets Internet & Ecommerce ETF,PCX,Equities,Emerging Markets
+EMSG,Xtrackers MSCI Emerging Markets ESG Leaders Equity ETF,PCX,Financials,Emerging Markets
+EMTY,ProShares Decline of the Retail Store ETF,PCX,Consumer Discretionary,Trading
+EMVX,Global X Russell Emerging Marke,PCX,,
+EMXC,iShares MSCI Emerging Markets ex China ETF,NGM,Financials,Emerging Markets
+EMXF,iShares ESG Advanced MSCI EM ETF,NGM,Financials,Emerging Markets
+ENBA,Enbridge Inc. 6.375 SNT18 B 78,NYQ,,
+ENFR,Alerian Energy Infrastructure ETF,PCX,Energy,Energy
+ENJ,"Entergy Utility Group, Inc. 1ST MTG 5% 52",NYQ,Fixed Income,Corporate Bonds
+ENO,"Entergy Utility Group, Inc. 1ST MTG BD 66",NYQ,Fixed Income,Corporate Bonds
+ENTR,ERShares Entrepreneur 30 ETF,PCX,Alternatives,
+ENZL,iShares MSCI New Zealand ETF,NMS,Alternatives,Developed Markets
+EPHE,iShares MSCI Philippines ETF,PCX,Alternatives,Emerging Markets
+EPI,WisdomTree India Earnings Fund,PCX,Alternatives,Emerging Markets
+EPOL,iShares MSCI Poland ETF,PCX,Alternatives,Emerging Markets
+EPP,iShares MSCI Pacific ex Japan ETF,PCX,Alternatives,Developed Markets
+EPS,WisdomTree U.S. Earnings 500 Fund,PCX,Alternatives,Large Cap
+EPU,iShares MSCI Peru ETF,PCX,Alternatives,Emerging Markets
+EPV,ProShares UltraShort FTSE Europe,PCX,Alternatives,Developed Markets
+EQAL,Invesco Russell 1000 Equal Weight ETF,PCX,Alternatives,Factors
+EQIN,Russell Equity Income ETF,PCX,Alternatives,
+EQL,ALPS Equal Sector Weight ETF,PCX,Alternatives,Factors
+EQOP,Natixis U.S. Equity Opportunities ETF,PCX,Alternatives,
+EQRR,ProShares Equities for Rising Rates ETF,NGM,Equities,Factors
+EQWL,Invesco S&P 100 Equal Weight ETF,PCX,Equities,Factors
+ERX,Direxion Daily Energy Bull 2X Shares,PCX,Energy,Trading
+ERY,Direxion Daily Energy Bear 2X Shares,PCX,Energy,Trading
+ESGA,American Century Sustainable Equity ETF,PCX,Equities,Large Cap
+ESGD,iShares ESG Aware MSCI EAFE ETF,NGM,Equities,Developed Markets
+ESGE,iShares ESG Aware MSCI EM ETF,NMS,Equities,Emerging Markets
+ESGN,Columbia Sustainable International Equity Income ETF,PCX,Equities,Developed Markets
+ESGS,Columbia Sustainable U.S. Equity Income ETF,PCX,Equities,Large Cap
+ESGU,iShares ESG Aware MSCI USA ETF,NMS,Equities,Developed Markets
+ESNG,Direxion MSCI USA ESG - Leaders vs. Laggards ETF,PCX,Alternatives,Factors
+ESPO,VanEck Vectors Video Gaming and eSports ETF,NGM,Consumer Discretionary,Technology
+ETHO,Etho Climate Leadership U.S. ETF,PCX,Alternatives,Factors
+EUDG,WisdomTree Europe Quality Dividend Growth Fund,PCX,Financials,Growth
+EUFN,iShares MSCI Europe Financials ETF,NGM,Financials,Developed Markets
+EUFX,ProShares Short Euro,PCX,Currencies,Trading
+EUM,ProShares Short MSCI Emerging Markets,PCX,Equities,Emerging Markets
+EUO,ProShares UltraShort Euro,PCX,Currencies,Trading
+EURL,Direxion Daily FTSE Europe Bull 3X Shares,PCX,Derivatives,Trading
+EUSA,iShares MSCI USA Equal Weighted ETF,PCX,Equities,Factors
+EUSB,iShares ESG Advanced Total USD Bond Market ETF,PCX,Fixed Income,Corporate Bonds
+EUSC,WisdomTree Europe Hedged SmallCap Equity Fund,PCX,Equities,Small Cap
+EVLMC,Eaton Vance TABS 5-to-15 Year Laddered Municipal Bond NextShares,NMS,Fixed Income,Municipal Bonds
+EVSTC,Eaton Vance Stock NextShares,NMS,Equities,
+EVX,VanEck Vectors Environmental Services ETF,PCX,Equities,Industrials
+EWA,iShares MSCI Australia ETF,PCX,Equities,Developed Markets
+EWAC,Guggenheim MSCI ACWI Equal Weig,PCX,Equities,
+EWC,iShares MSCI Canada ETF,PCX,Equities,Developed Markets
+EWCO,Invesco S&P 500 Equal Weight Communication Services ETF,PCX,Equities,Communications
+EWD,iShares MSCI Sweden ETF,PCX,Equities,Developed Markets
+EWEB,Global X Emerging Markets Internet & E-commerce ETF,NGM,Equities,Emerging Markets
+EWEF,Guggenheim MSCI EAFE Equal Weig,PCX,Equities,
+EWG,iShares MSCI Germany ETF,PCX,Equities,Developed Markets
+EWH,iShares MSCI Hong Kong ETF,PCX,Equities,Developed Markets
+EWI,iShares MSCI Italy ETF,PCX,Equities,Developed Markets
+EWJ,iShares MSCI Japan ETF,PCX,Equities,Developed Markets
+EWJE,iShares MSCI Japan Equal Weighted ETF,NGM,Equities,Developed Markets
+EWJV,iShares MSCI Japan Value ETF,NGM,Equities,Value
+EWK,iShares MSCI Belgium ETF,PCX,Equities,Developed Markets
+EWL,iShares MSCI Switzerland ETF,PCX,Equities,Developed Markets
+EWM,iShares MSCI Malaysia ETF,PCX,Equities,Emerging Markets
+EWMC,Invesco S&P MidCap 400 Equal Weight ETF,PCX,Equities,Mid Cap
+EWN,iShares MSCI Netherlands ETF,PCX,Equities,Developed Markets
+EWO,iShares MSCI Austria ETF,PCX,Equities,Developed Markets
+EWP,iShares MSCI Spain ETF,PCX,Equities,Developed Markets
+EWQ,iShares MSCI France ETF,PCX,Equities,Developed Markets
+EWRE,Invesco S&P 500 Equal Weight Real Estate ETF,PCX,Equities,REITs
+EWS,iShares MSCI Singapore ETF,PCX,Equities,Emerging Markets
+EWSC,Invesco S&P SmallCap 600 Equal Weight ETF,PCX,Equities,Small Cap
+EWSM,Guggenheim S&P SmallCap 600 Equ,PCX,Equities,
+EWT,iShares MSCI Taiwan ETF,PCX,Equities,Emerging Markets
+EWU,iShares MSCI United Kingdom ETF,PCX,Equities,Developed Markets
+EWV,ProShares UltraShort MSCI Japan,PCX,Derivatives,Trading
+EWW,iShares MSCI Mexico ETF,PCX,Equities,Emerging Markets
+EWX,SPDR S&P Emerging Markets Small Cap ETF,PCX,Equities,Emerging Markets
+EWY,iShares MSCI South Korea ETF,PCX,Equities,Emerging Markets
+EWZ,iShares MSCI Brazil ETF,PCX,Alternatives,Emerging Markets
+EWZS,iShares MSCI Brazil Small-Cap ETF,NGM,Alternatives,Emerging Markets
+EXI,iShares Global Industrials ETF,PCX,Industrials,Developed Markets
+EZA,iShares MSCI South Africa ETF,PCX,Financials,Emerging Markets
+EZJ,ProShares Ultra MSCI Japan,PCX,Financials,Developed Markets
+EZM,WisdomTree U.S. MidCap Earnings Fund,PCX,Financials,Mid Cap
+FAA,Guggenheim Airline ETF,PCX,Industrials,
+FAAR,First Trust Alternative Absolute Return Strategy ETF,NMS,Alternatives,
+FAB,First Trust Multi Cap Value AlphaDEX Fund,NGM,Financials,Value
+FAD,First Trust Multi Cap Growth AlphaDEX Fund,NMS,Financials,Growth
+FALN,iShares Fallen Angels USD Bond ETF,NGM,Fixed Income,High Yield Bonds
+FAN,First Trust Global Wind Energy ETF,PCX,Energy,Developed Markets
+FAS,Direxion Daily Financial Bull 3X Shares,PCX,Financials,Developed Markets
+FAZ,Direxion Daily Financial Bear 3X Shares,PCX,Financials,Developed Markets
+FBGX,UBS AG FI Enhanced Large Cap Growth ETN,PCX,Equities,Growth
+FBND,Fidelity Total Bond ETF,PCX,Fixed Income,Corporate Bonds
+FBT,First Trust NYSE Arca Biotechnology Index Fund,PCX,Health Care,Developed Markets
+FBZ,First Trust Brazil AlphaDEX Fund,NGM,,Emerging Markets
+FCA,First Trust China AlphaDEX Fund,NGM,Equities,Emerging Markets
+FCAL,First Trust California Municipal High Income ETF,NMS,Fixed Income,Municipal Bonds
+FCD,Focus Morningstar Consumer Defe,PCX,,
+FCEF,First Trust CEF Income Opportunity ETF,NMS,Fixed Income,Developed Markets
+FCG,First Trust Natural Gas ETF,PCX,Energy,Developed Markets
+FCGL,Direxion Daily Natural Gas Rela,PCX,,
+FCGS,Direxion Funds ETF,PCX,,
+FCOM,Fidelity MSCI Communication Services Index ETF,PCX,Communication Services,Developed Markets
+FCOR,Fidelity Corporate Bond ETF,PCX,Fixed Income,Corporate Bonds
+FCQ,Focus Morningstar Communication,PCX,,
+FCV,FaithShares Catholic Values ETF,NMS,Equities,
+FCVT,First Trust SSI Strategic Convertible Securities ETF,NMS,Alternatives,Derivatives
+FDD,First Trust STOXX European Select Dividend Index Fund,PCX,Equities,Developed Markets
+FDHY,Fidelity High Yield Factor ETF,PCX,Fixed Income,High Yield Bonds
+FDIS,Fidelity MSCI Consumer Discretionary Index ETF,PCX,Consumer Discretionary,Consumer Discretionary
+FDIV,First Trust Strategic Income ETF,NMS,Alternatives,Corporate Bonds
+FDL,First Trust Morningstar Dividend Leaders Index Fund,PCX,Equities,Factors
+FDLO,Fidelity Low Volatility Factor ETF,PCX,Equities,Factors
+FDM,First Trust Dow Jones Select MicroCap Index Fund,PCX,Equities,Micro Cap
+FDMO,Fidelity Momentum Factor ETF,PCX,Equities,Factors
+FDN,First Trust Dow Jones Internet Index Fund,PCX,Information Technology,Technology
+FDNI,First Trust Dow Jones International Internet ETF,NMS,Information Technology,Factors
+FDRR,Fidelity Dividend ETF for Rising Rates,PCX,Equities,Factors
+FDT,First Trust Developed Markets Ex-US AlphaDEX Fund,NMS,Equities,Developed Markets
+FDTS,First Trust Developed Markets ex-US Small Cap AlphaDEX Fund,NGM,Equities,Developed Markets
+FDV,First Trust Capital Strength ETF,PCX,Equities,
+FDVV,Fidelity High Dividend ETF,PCX,Equities,Factors
+FEM,First Trust Emerging Markets AlphaDEX Fund,NMS,Equities,Emerging Markets
+FEMB,First Trust Emerging Markets Local Currency Bond ETF,NGM,Fixed Income,Emerging Markets
+FEMS,First Trust Emerging Markets Small Cap AlphaDEX Fund,NMS,Equities,Small Cap
+FENY,Fidelity MSCI Energy Index ETF,PCX,Energy,Energy
+FEP,First Trust Europe AlphaDEX Fund,NMS,Equities,Developed Markets
+FEUL,Credit Suisse FI Enhanced Europe 50 Exchange Traded Notes (ETNs),PCX,Derivatives,Developed Markets
+FEUZ,First Trust Eurozone AlphaDEX ETF,NGM,,Developed Markets
+FEVR,Inspire Faithward Large Cap Momentum ESG ETF,PCX,Equities,Large Cap
+FEX,First Trust Large Cap Core AlphaDEX Fund,NMS,Equities,Large Cap
+FEZ,SPDR EURO STOXX 50 ETF,PCX,Equities,Large Cap
+FFIU,Fieldstone UVA Unconstrained Medium-Term Fixed Income ETF,PCX,Fixed Income,Corporate Bonds
+FFL,Focus Morningstar Financial Ser,PCX,,
+FFR,First Trust FTSE EPRA/NAREIT Developed Markets Real Estate Index Fund,PCX,Real Estate,REITs
+FFTY,Innovator IBD 50 ETF,PCX,,Growth
+FGD,First Trust Dow Jones Global Select Dividend Index Fund,PCX,Equities,Developed Markets
+FGM,First Trust Germany AlphaDEX Fund,NGM,Equities,Developed Markets
+FHC,Focus Morningstar Health Care I,PCX,Health Care,Developed Markets
+FHLC,Fidelity MSCI Health Care Index ETF,PCX,Health Care,Developed Markets
+FICS,First Trust International Developed Cap Strength ETF,NGM,Equities,Developed Markets
+FID,First Trust S&P International Dividend Aristocrats ETF,NMS,Equities,Developed Markets
+FIDI,Fidelity International High Dividend ETF,PCX,Equities,Developed Markets
+FIDU,Fidelity MSCI Industrials Index ETF,PCX,Industrials,Developed Markets
+FIEE,UBS AG FI Enhanced Europe 50 ETN,PCX,Derivatives,Developed Markets
+FIGB,Fidelity Investment Grade Bond ETF,PCX,Fixed Income,Investment Grade Bonds
+FIHD,UBS AG FI Enhanced Global High Yield ETN,PCX,Derivatives,High Yield Bonds
+FILL,iShares MSCI Global Energy Producers ETF,PCX,Energy,Developed Markets
+FINX,Global X FinTech ETF,NGM,Financials,Developed Markets
+FISN,Global X Fishing Industry ETF,PCX,,
+FISR,SPDR SSGA Fixed Income Sector Rotation ETF,PCX,Fixed Income,Corporate Bonds
+FITE,SPDR S&P Kensho Future Security ETF,PCX,Industrials,Developed Markets
+FIVA,Fidelity International Value Factor ETF,PCX,Equities,Developed Markets
+FIVG,Defiance 5G Next Gen Connectivity ETF,PCX,Communication Services,Developed Markets
+FIW,First Trust Water ETF,PCX,Utilities,Developed Markets
+FIXD,First Trust TCW Opportunistic Fixed Income ETF,NGM,Fixed Income,Corporate Bonds
+FJNK,Pacific Global Focused High Yield ETF,PCX,Fixed Income,High Yield Bonds
+FJP,First Trust Japan AlphaDEX Fund,NMS,Equities,Developed Markets
+FKU,First Trust United Kingdom AlphaDEX Fund,NMS,Alternatives,Developed Markets
+FLAU,Franklin FTSE Australia ETF,PCX,Alternatives,Developed Markets
+FLAX,Franklin FTSE Asia ex Japan ETF,PCX,Alternatives,Emerging Markets
+FLBR,Franklin FTSE Brazil ETF,PCX,Alternatives,Emerging Markets
+FLCA,Franklin FTSE Canada ETF,PCX,Alternatives,Developed Markets
+FLCB,Franklin Liberty US Core Bond ETF,PCX,Fixed Income,Investment Grade Bonds
+FLCH,Franklin FTSE China ETF,PCX,Alternatives,Emerging Markets
+FLCO,Franklin Liberty Investment Grade Corporate ETF,PCX,Fixed Income,Investment Grade Bonds
+FLEE,Franklin FTSE Europe ETF,PCX,Alternatives,Developed Markets
+FLEH,Franklin FTSE Europe Hedged ETF,PCX,Alternatives,Developed Markets
+FLFR,Franklin FTSE France ETF,PCX,Alternatives,Developed Markets
+FLG,Focus Morningstar Large Cap Ind,PCX,Alternatives,Large Cap
+FLGB,Franklin FTSE United Kingdom ETF,PCX,Alternatives,Developed Markets
+FLGE,Credit Suisse FI Large Cap Growth Enhanced ETN,PCX,Derivatives,Growth
+FLGR,Franklin FTSE Germany ETF,PCX,Alternatives,Developed Markets
+FLGV,Franklin Liberty U.S. Treasury Bond ETF,PCX,Fixed Income,Treasury Bonds
+FLHK,Franklin FTSE Hong Kong ETF,PCX,Alternatives,Emerging Markets
+FLIN,Franklin FTSE India ETF,PCX,Alternatives,Emerging Markets
+FLIY,Franklin FTSE Italy ETF,PCX,Alternatives,Developed Markets
+FLJH,Franklin FTSE Japan Hedged ETF,PCX,Alternatives,Developed Markets
+FLJP,Franklin FTSE Japan ETF,PCX,Alternatives,Developed Markets
+FLKR,Franklin FTSE South Korea ETF,PCX,Fixed Income,Emerging Markets
+FLLA,Franklin FTSE Latin America ETF,PCX,Fixed Income,Emerging Markets
+FLLV,Franklin Liberty U.S. Low Volatility ETF,PCX,Fixed Income,Large Cap
+FLM,First Trust Global Engineering and Construction ETF,PCX,Industrials,Industrials
+FLMB,Franklin Liberty Federal Tax-Free Bond ETF,PCX,Fixed Income,Municipal Bonds
+FLMI,Franklin Liberty Intermediate Municipal Opportunities ETF,PCX,Fixed Income,Municipal Bonds
+FLMX,Franklin FTSE Mexico ETF,PCX,Fixed Income,Emerging Markets
+FLN,First Trust Latin America AlphaDEX Fund,NMS,Fixed Income,Emerging Markets
+FLQD,Franklin LibertyQ Global Dividend ETF,PCX,Fixed Income,Developed Markets
+FLQE,Franklin LibertyQ Emerging Markets ETF,PCX,Fixed Income,Emerging Markets
+FLQG,Franklin LibertyQ Global Equity ETF,PCX,Fixed Income,Developed Markets
+FLQH,Franklin LibertyQ International Equity Hedged ETF,PCX,Fixed Income,Developed Markets
+FLRG,Fidelity U.S. Multifactor ETF,PCX,Fixed Income,Large Cap
+FLRN,SPDR Bloomberg Barclays Investment Grade Floating Rate ETF,PCX,Fixed Income,Corporate Bonds
+FLRT,Pacific Global Senior Loan ETF,PCX,Fixed Income,High Yield Bonds
+FLRU,Franklin FTSE Russia ETF,PCX,Fixed Income,Emerging Markets
+FLSA,Franklin FTSE Saudi Arabia ETF,PCX,Fixed Income,Emerging Markets
+FLSP,Franklin Liberty Systematic Style Premia ETF,PCX,Alternatives,
+FLSW,Franklin FTSE Switzerland ETF,PCX,Fixed Income,Developed Markets
+FLTB,Fidelity Limited Term Bond ETF,PCX,Fixed Income,Investment Grade Bonds
+FLTR,VanEck Vectors Investment Grade Floating Rate ETF,PCX,Fixed Income,Corporate Bonds
+FLTW,Franklin FTSE Taiwan ETF,PCX,Fixed Income,Emerging Markets
+FLUD,Franklin Liberty Ultra Short Bond ETF,PCX,Fixed Income,Investment Grade Bonds
+FLYT,Direxion Flight to Safety Strategy ETF,PCX,Equities,Equities
+FLYX,Direxion Airline Shares,PCX,Equities,
+FLZA,Franklin FTSE South Africa ETF,PCX,Equities,Emerging Markets
+FM,iShares MSCI Frontier and Select EM ETF,PCX,Equities,Frontier Markets
+FMAT,Fidelity MSCI Materials Index ETF,PCX,Equities,Materials
+FMB,First Trust Managed Municipal ETF,NGM,Equities,Municipal Bonds
+FMF,First Trust Managed Futures Strategy Fund,PCX,Equities,Derivatives
+FMHI,First Trust Municipal High Income ETF,NMS,Equities,Municipal Bonds
+FMU,Focus Morningstar US Market Ind,PCX,Equities,
+FMV,FaithShares Methodist Values ET,PCX,Equities,
+FNCL,Fidelity MSCI Financials Index ETF,PCX,Financials,Mid Cap
+FNDA,Schwab Fundamental U.S. Small Company Index ETF,PCX,Financials,Small Cap
+FNDB,Schwab Fundamental U.S. Broad Market Index ETF,PCX,Financials,Blend
+FNDC,Schwab Fundamental International Small Company Index ETF,PCX,Financials,Small Cap
+FNDE,Schwab Fundamental Emerging Markets Large Company Index ETF,PCX,Financials,Emerging Markets
+FNDF,Schwab Fundamental International Large Company Index ETF,PCX,Financials,Developed Markets
+FNDX,Schwab Fundamental U.S. Large Company Index ETF,PCX,Financials,Large Cap
+FNGD,MicroSectors FANG+ Index -3X Inverse Leveraged ETN,PCX,Derivatives,Trading
+FNGO,MicroSectors FANG+ Index 2X Leveraged ETN,PCX,Derivatives,Trading
+FNGS,MicroSectors FANG+ ETN,PCX,Derivatives,Technology
+FNGU,MicroSectors FANG+ Index 3X Leveraged ETN,PCX,Derivatives,Trading
+FNGZ,MicroSectors FANG+ Index -2X Inverse Leveraged ETN,PCX,Derivatives,
+FNI,First Trust Chindia ETF,PCX,Financials,Emerging Markets
+FNK,First Trust Mid Cap Value AlphaDEX Fund,NMS,Financials,Mid Cap
+FNX,First Trust Mid Cap Core AlphaDEX Fund,NGM,Financials,Mid Cap
+FNY,First Trust Mid Cap Growth AlphaDEX Fund,NGM,Financials,Mid Cap
+FOC,FaithShares Christian Values ET,PCX,Financials,
+FORH,ETF Opportunities Trust - Formidable ETF,PCX,Financials,Blend
+FOS,Focus Morningstar Small Cap Ind,PCX,Financials,Small Cap
+FOVL,iShares Focused Value Factor ETF,PCX,Financials,Value
+FPA,First Trust Asia Pacific Ex-Japan AlphaDEX Fund,NGM,Alternatives,Developed Markets
+FPE,First Trust Preferred Securities and Income ETF,PCX,Fixed Income,Corporate Bonds
+FPEI,First Trust Institutional Preferred Securities and Income ETF,PCX,Fixed Income,Corporate Bonds
+FPX,First Trust US Equity Opportunities ETF,PCX,Equities,Large Cap
+FPXE,First Trust IPOX Europe Equity Opportunities ETF,NMS,Equities,Developed Markets
+FPXI,First Trust International Equity Opportunities ETF,NGM,Equities,Developed Markets
+FQAL,Fidelity Quality Factor ETF,PCX,Equities,Large Cap
+FRAK,VanEck Vectors Unconventional Oil & Gas ETF,PCX,Energy,Energy
+FREL,Fidelity MSCI Real Estate Index ETF,PCX,Real Estate,REITs
+FRI,First Trust S&P REIT Index Fund,PCX,Real Estate,REITs
+FRL,Focus Morningstar Real Estate I,PCX,,
+FRLG,Large Cap Growth Index-Linked ETN due 2028,PCX,Equities,Growth
+FRTY,Alger Mid Cap 40 ETF,PCX,Equities,Mid Cap
+FSEC,Fidelity Investment Grade Securitized ETF,PCX,Fixed Income,Investment Grade Bonds
+FSMB,First Trust Short Duration Managed Municipal ETF,PCX,Fixed Income,Municipal Bonds
+FSMD,Fidelity Small-Mid Multifactor ETF,PCX,,Small Cap
+FSTA,Fidelity MSCI Consumer Staples Index ETF,PCX,Consumer Staples,Developed Markets
+FSZ,First Trust Switzerland AlphaDEX Fund,NGM,Equities,Developed Markets
+FTA,First Trust Large Cap Value AlphaDEX Fund,NMS,Financials,Value
+FTAG,First Trust Indxx Global Agriculture ETF,NGM,Materials,Value
+FTC,First Trust Large Cap Growth AlphaDEX Fund,NMS,Information Technology,Large Cap
+FTCS,First Trust Capital Strength ETF,NGM,Financials,Large Cap
+FTEC,Fidelity MSCI Information Technology Index ETF,PCX,Information Technology,Technology
+FTGC,First Trust Global Tactical Commodity Strategy Fund,NMS,Commodities,Commodities Broad Basket
+FTHI,First Trust BuyWrite Income ETF,NMS,Financials,Large Cap
+FTLB,First Trust Hedged BuyWrite Income ETF,NGM,Financials,Large Cap
+FTLS,First Trust Long/Short Equity ETF,PCX,Financials,Blend
+FTQ,Focus Morningstar Technology In,PCX,Information Technology,
+FTRI,First Trust Indxx Global Natural Resources Income ETF,NGM,Materials,Developed Markets
+FTSD,Franklin Liberty Short Duration U.S. Government ETF,PCX,Fixed Income,Government Bonds
+FTSL,First Trust Senior Loan Fund,NGM,Fixed Income,High Yield Bonds
+FTSM,First Trust Enhanced Short Maturity ETF,NGM,Fixed Income,Money Market Instruments
+FTXD,First Trust Nasdaq Retail ETF,NMS,Consumer Discretionary,Consumer Discretionary
+FTXG,First Trust Nasdaq Food & Beverage ETF,NGM,Consumer Staples,Consumer Staples
+FTXH,First Trust Nasdaq Pharmaceuticals ETF,NGM,Health Care,Health Care
+FTXL,First Trust Nasdaq Semiconductor ETF,NGM,Information Technology,
+FTXN,First Trust Nasdaq Oil & Gas ETF,NGM,Energy,
+FTXO,First Trust Nasdaq Bank ETF,NMS,Financials,
+FTXR,First Trust Nasdaq Transportation ETF,NMS,Industrials,
+FUE,ELEMENTS Linked to the MLCX Biofuels Index (Exchange Series) - Total Return,PCX,Commodities,
+FUI,Focus Morningstar Utilities Ind,PCX,Utilities,
+FUMB,First Trust Ultra Short Duration Municipal ETF,PCX,Fixed Income,Municipal Bonds
+FUTY,Fidelity MSCI Utilities Index ETF,PCX,Utilities,Utilities
+FV,First Trust Dorsey Wright Focus 5 ETF,NMS,Equities,Developed Markets
+FVAL,Fidelity Value Factor ETF,PCX,Equities,Value
+FVC,First Trust Dorsey Wright Dynamic Focus 5 ETF,NGM,Equities,Factors
+FVD,First Trust Value Line Dividend Index Fund,PCX,Equities,Value
+FWDB,AdvisorShares FolioBeyond Smart Core Bond ETF,PCX,Fixed Income,Corporate Bonds
+FXA,Invesco CurrencyShares Australian Dollar Trust,PCX,Currencies,Currencies
+FXB,Invesco CurrencyShares British Pound Sterling Trust,PCX,Currencies,Currencies
+FXC,Invesco CurrencyShares Canadian Dollar Trust,PCX,Currencies,Currencies
+FXD,First Trust Consumer Discretionary AlphaDEX Fund,PCX,Consumer Discretionary,Consumer Discretionary
+FXE,Invesco CurrencyShares Euro Currency Trust,PCX,Currencies,Currencies
+FXF,Invesco CurrencyShares Swiss Franc Trust,PCX,Currencies,Currencies
+FXG,First Trust Consumer Staples AlphaDEX Fund,PCX,Consumer Staples,Consumer Staples
+FXH,First Trust Health Care AlphaDEX Fund,PCX,Health Care,Health Care
+FXI,iShares China Large-Cap ETF,PCX,Information Technology,Large Cap
+FXL,First Trust Technology AlphaDEX Fund,PCX,Information Technology,Technology
+FXM,Rydex CurrencyShares Mexican Pe,PCX,Currencies,
+FXN,First Trust Energy AlphaDEX Fund,PCX,Energy,Energy
+FXO,First Trust Financials AlphaDEX Fund,PCX,Financials,Financials
+FXP,ProShares UltraShort FTSE China 50,PCX,Information Technology,Emerging Markets
+FXR,First Trust Industrials/Producer Durables AlphaDEX Fund,PCX,Industrials,Industrials
+FXRU,CurrencyShares Russian Ruble Tr,PCX,Currencies,
+FXU,First Trust Utilities AlphaDEX Fund,PCX,Utilities,Developed Markets
+FXY,Invesco CurrencyShares Japanese Yen Trust,PCX,Currencies,Cash
+FXZ,First Trust Materials AlphaDEX Fund,PCX,Materials,Developed Markets
+FYC,First Trust Small Cap Growth AlphaDEX Fund,NMS,Information Technology,Small Cap
+FYT,First Trust Small Cap Value AlphaDEX Fund,NMS,Financials,Small Cap
+FYX,First Trust Small Cap Core AlphaDEX Fund,NGM,Financials,Small Cap
+FZB,FaithShares Baptist Values Fund,NMS,,
+GAL,SPDR SSgA Global Allocation ETF,PCX,Alternatives,Blend
+GAMR,Wedbush ETFMG Video Game Tech ETF,PCX,Information Technology,Technology
+GAZ,iPath Series B Bloomberg Natural Gas Subindex Total ReturnSM ETN,PCX,Commodities,
+GBDV,Global Beta Smart Income ETF,PCX,Financials,
+GBF,iShares Government/Credit Bond ETF,PCX,Fixed Income,Bonds
+GBGR,Global Beta Rising Stars ETF,PCX,Information Technology,Factors
+GBIL,Goldman Sachs Access Treasury 0-1 Year ETF,PCX,Fixed Income,Bonds
+GBLD,Invesco Exchange-Traded Fund Trust II - Invesco MSCI Green Building ETF,PCX,Industrials,
+GBLO,Global Beta Low Beta ETF,PCX,Equities,Factors
+GBUG,iPath Gold ETN,PCX,Commodities,
+GCC,WisdomTree Continuous Commodity Index Fund,PCX,Commodities,Commodities Broad Basket
+GCOR,Goldman Sachs Access U.S. Aggregate Bond ETF,PCX,Fixed Income,Bonds
+GDMA,Alpha Architect Gdsdn Dynmc Mlt-Asst ETF,PCX,Alternatives,
+GDX,VanEck Vectors Gold Miners ETF,PCX,Materials,Materials
+GDXD,MicroSectors Gold Miners -3X Inverse Leveraged ETNs,PCX,Materials,Trading
+GDXJ,VanEck Vectors Junior Gold Miners ETF,PCX,Materials,Materials
+GDXU,MicroSectors Gold Miners 3X Leveraged ETNs,PCX,Materials,Trading
+GEM,Goldman Sachs ActiveBeta Emerging Markets Equity ETF,PCX,Alternatives,Emerging Markets
+GENY,Principal Millennials Index ETF,NGM,Alternatives,Developed Markets
+GERM,"ETFMG Treatments, Testing and Advancements ETF",PCX,Health Care,
+GGRW,Gabelli Growth Innovators ETF,PCX,Alternatives,Growth
+GHYB,Goldman Sachs Access High Yield Corporate Bond ETF,PCX,Fixed Income,High Yield Bonds
+GIGB,Goldman Sachs Access Investment Grade Corporate Bond ETF,PCX,Fixed Income,Investment Grade Bonds
+GIGE,SoFi Gig Economy ETF,NGM,Information Technology,Growth
+GII,SPDR S&P Global Infrastructure ETF,PCX,Utilities,Utilities
+GINN,Goldman Sachs Innovate Equity ETF,PCX,Information Technology,Growth
+GLCN,VanEck Vectors China Growth Leaders ETF,PCX,Alternatives,Growth
+GLD,SPDR Gold Shares,PCX,Commodities,
+GLDI,Credit Suisse X-Links Gold Shares Covered Call ETN,NGM,Commodities,
+GLDM,SPDR Gold MiniShares,PCX,Commodities,
+GLIF,AGFiQ Global Infrastructure ETF,PCX,Industrials,Utilities
+GLIN,VanEck Vectors India Growth Leaders ETF,PCX,Alternatives,Growth
+GLJ,iShares 10+ Year Government/Cre,PCX,Fixed Income,Government Bonds
+GLL,ProShares UltraShort Gold,PCX,Commodities,Trading
+GLRY,Inspire Faithward Mid Cap Momentum ESG ETF,PCX,Alternatives,Mid Cap
+GLTR,Aberdeen Standard Physical Precious Metals Basket Shares ETF,PCX,Commodities,
+GMF,SPDR S&P Emerging Asia Pacific ETF,PCX,Financials,Emerging Markets
+GMTA,GATX Corporation SR NT 2066,NYQ,Fixed Income,Corporate Bonds
+GNAF,MicroSectors FANG+ Index Inverse ETN,PCX,Information Technology,
+GNMA,iShares GNMA Bond ETF,NGM,Fixed Income,Government Bonds
+GNOM,Global X Genomics & Biotechnology ETF,NGM,Health Care,
+GNR,SPDR S&P Global Natural Resources ETF,PCX,Materials,Materials
+GOAU,U.S. Global GO GOLD and Precious Metal Miners ETF,PCX,Materials,Materials
+GOEX,Global X Gold Explorers ETF,PCX,Materials,Materials
+GPJA,Georgia Power Company 5% JR SUB NT 77,NYQ,,
+GQRE,FlexShares Global Quality Real Estate Index Fund,PCX,Real Estate,REITs
+GREK,Global X MSCI Greece ETF,PCX,Equities,Emerging Markets
+GRES,IQ Global Resources ETF,PCX,Materials,Materials
+GRID,First Trust NASDAQ Clean Edge Smart Grid Infrastructure Index Fund,NGM,Industrials,Developed Markets
+GRN,iPath Series B Carbon ETN,PCX,Commodities,
+GRNB,VanEck Vectors Green Bond ETF,PCX,Fixed Income,Corporate Bonds
+GRPC,Russell Growth at a Reasonable ,PCX,,Growth
+GRU,ELEMENTS Linked to the MLCX Grains Index - Total Return,PCX,Commodities,
+GSEU,Goldman Sachs ActiveBeta Europe Equity ETF,PCX,Equities,Developed Markets
+GSG,iShares S&P GSCI Commodity-Indexed Trust,PCX,Commodities,Commodities Broad Basket
+GSIE,Goldman Sachs ActiveBeta International Equity ETF,PCX,Equities,Developed Markets
+GSIG,Goldman Sachs Access Investment Grade Corporate 1-5 Year Bond ETF,PCX,Fixed Income,Investment Grade Bonds
+GSJY,Goldman Sachs ActiveBeta Japan Equity ETF,PCX,Equities,Developed Markets
+GSLC,Goldman Sachs ActiveBeta U.S. Large Cap Equity ETF,PCX,Equities,Large Cap
+GSP,iPath S&P GSCI Total Return Index ETN,PCX,Commodities,Commodities Broad Basket
+GSPY,Gotham Enhanced 500 ETF,PCX,Equities,Large Cap
+GSSC,Goldman Sachs ActiveBeta U.S. Small Cap Equity ETF,PCX,Equities,Small Cap
+GSY,Invesco Ultra Short Duration ETF,PCX,Fixed Income,Corporate Bonds
+GTO,Invesco Total Return Bond ETF,PCX,Fixed Income,Corporate Bonds
+GUNR,FlexShares Morningstar Global Upstream Natural Resources Index Fund,PCX,Materials,Emerging Markets
+GURU,Global X Guru Index ETF,PCX,Equities,Blend
+GUSH,Direxion Daily S&P Oil & Gas Exp. & Prod. Bull 2X Shares,PCX,Energy,Small Cap
+GVIP,Goldman Sachs Hedge Industry VIP ETF,PCX,Equities,Blend
+GWX,SPDR S&P International Small Cap ETF,PCX,Equities,Small Cap
+GXC,SPDR S&P China ETF,PCX,Equities,Emerging Markets
+GXF,Global X FTSE Nordic Region ETF,PCX,Equities,Developed Markets
+GXG,Global X MSCI Colombia ETF,PCX,Equities,Emerging Markets
+GXTG,Global X Thematic Growth ETF,NGM,Equities,Growth
+GYLD,Arrow Dow Jones Global Yield ETF,PCX,Equities,Developed Markets
+HACK,ETFMG Prime Cyber Security ETF,PCX,Information Technology,Technology
+HAIL,SPDR S&P Kensho Smart Mobility ETF,PCX,Industrials,Factors
+HAP,VanEck Vectors Natural Resources ETF,PCX,Materials,Materials
+HART,IQ Healthy Hearts ETF,PCX,Health Care,Health Care
+HAUZ,Xtrackers International Real Estate ETF,PCX,Real Estate,Emerging Markets
+HAWX,iShares Currency Hedged MSCI ACWI ex U.S. ETF,PCX,Financials,Developed Markets
+HBTA,Russell 1000 High Beta ETF,PCX,Alternatives,
+HCXY,"Hercules Capital, Inc.",NYQ,Financials,
+HCXZ,"Hercules Capital, Inc.",NYQ,Financials,
+HDAW,Xtrackers MSCI All World ex US High Dividend Yield Hedged Equity ETF,PCX,Alternatives,Developed Markets
+HDEF,Xtrackers MSCI EAFE High Dividend Yield Equity ETF,PCX,Alternatives,Developed Markets
+HDG,ProShares Hedge Replication ETF,PCX,Alternatives,
+HDGE,AdvisorShares Ranger Equity Bear ETF,PCX,Alternatives,Trading
+HDIV,QRAFT AI-Enhanced U.S. High Dividend ETF,PCX,Alternatives,
+HDLB,ETRACS Monthly Pay 2xLeveraged US High Dividend Low Volatility ETN Series B,PCX,Alternatives,
+HDMV,First Trust Horizon Managed Volatility Developed International ETF,PCX,Alternatives,Developed Markets
+HDRO,Defiance Next Gen H2 ETF,PCX,Energy,
+HDV,iShares Core High Dividend ETF,PCX,Alternatives,Large Cap
+HEDJ,WisdomTree Europe Hedged Equity Fund,PCX,Alternatives,Developed Markets
+HERD,Pacer Cash Cows Fund of Funds ETF,NMS,Alternatives,
+HERO,Global X Video Games & Esports ETF,NGM,Information Technology,
+HEWC,iShares Currency Hedged MSCI Canada ETF,PCX,Alternatives,Developed Markets
+HEWG,iShares Currency Hedged MSCI Germany ETF,NGM,Alternatives,Developed Markets
+HEWJ,iShares Currency Hedged MSCI Japan ETF,PCX,Alternatives,Developed Markets
+HEWU,iShares Currency Hedged MSCI United Kingdom ETF,PCX,Alternatives,Developed Markets
+HEWW,iShares Currency Hedged MSCI Mexico ETF,PCX,Alternatives,Emerging Markets
+HEZU,iShares Currency Hedged MSCI Eurozone ETF,PCX,Alternatives,Developed Markets
+HFXI,IQ 50 Percent Hedged FTSE International ETF,PCX,Equities,Developed Markets
+HIBL,Direxion Daily S&P 500 High Beta Bull 3X Shares,PCX,Derivatives,Trading
+HIBS,Direxion Daily S&P 500 High Beta Bear 3X Shares,PCX,Derivatives,Trading
+HIPR,Direxion High Growth ETF,PCX,Equities,Growth
+HIPS,GraniteShares HIPS US High Income ETF,PCX,Financials,Equities
+HJEN,Direxion Hydrogen ETF,PCX,Energy,
+HJPX,iShares Currency Hedged JPX-Nikkei 400 ETF,PCX,Alternatives,Developed Markets
+HKK,IQ Hong Kong Small Cap ETF,PCX,Alternatives,Small Cap
+HKND,Humankind US Stock ETF,PCX,Alternatives,
+HLAL,Wahed FTSE USA Shariah ETF,NMS,Alternatives,Factors
+HLGE,Hartford Longevity Economy ETF,PCX,Alternatives,Health Care
+HMOP,Hartford Municipal Opportunities ETF,PCX,Fixed Income,Municipal Bonds
+HMTM,Russell 1000 High Momentum ETF,PCX,Equities,Large Cap
+HNDL,Strategy Shares Nasdaq 7 Handl Index ETF,NGM,Equities,Equities
+HOLD,AdvisorShares Sage Core Reserves ETF,PCX,Fixed Income,Corporate Bonds
+HOMZ,The Hoya Capital Housing ETF,PCX,Real Estate,Residential Real Estate
+HSCZ,iShares Currency Hedged MSCI EAFE Small-Cap ETF,PCX,Financials,Small Cap
+HSMV,First Trust Horizon Managed Volatility Small/Mid ETF,PCX,Financials,Small Cap
+HTAB,Hartford Schroders Tax-Aware Bond ETF,PCX,Fixed Income,Corporate Bonds
+HTEC,Robo Global Healthcare Technology and Innovation ETF,PCX,Health Care,Health Care
+HTFA,Horizon Technology Finance Corporation 6.25% NT 22,NYQ,Financials,
+HTRB,Hartford Total Return Bond ETF,PCX,Fixed Income,Corporate Bonds
+HTUS,Hull Tactical US ETF,PCX,Financials,Large Cap
+HUSV,First Trust Horizon Managed Volatility Domestic ETF,PCX,Equities,Small Cap
+HVOL,Russell 1000 High Volatility ET,PCX,Financials,Large Cap
+HYBB,iShares BB Rated Corporate Bond ETF,PCX,Fixed Income,Corporate Bonds
+HYDW,Xtrackers Low Beta High Yield Bond ETF,PCX,Fixed Income,High Yield Bonds
+HYEM,VanEck Vectors Emerging Markets High Yield Bond ETF,PCX,Fixed Income,High Yield Bonds
+HYG,iShares iBoxx $ High Yield Corporate Bond ETF,PCX,Fixed Income,High Yield Bonds
+HYGH,iShares Interest Rate Hedged High Yield Bond ETF,PCX,Fixed Income,High Yield Bonds
+HYGV,FlexShares High Yield Value-Scored Bond Index Fund,PCX,Fixed Income,High Yield Bonds
+HYLB,Xtrackers USD High Yield Corporate Bond ETF,PCX,Fixed Income,High Yield Bonds
+HYLD,High Yield ETF,PCX,Fixed Income,High Yield Bonds
+HYLS,First Trust Tactical High Yield ETF,NMS,Fixed Income,High Yield Bonds
+HYLV,IQ S&P High Yield Low Volatility Bond ETF,PCX,Fixed Income,High Yield Bonds
+HYMB,SPDR Nuveen Bloomberg Barclays High Yield Municipal Bond ETF,PCX,Fixed Income,Municipal Bonds
+HYS,PIMCO 0-5 Year High Yield Corporate Bond Index Exchange-Traded Fund,PCX,Fixed Income,High Yield Bonds
+HYTR,CP High Yield Trend ETF,PCX,Fixed Income,High Yield Bonds
+HYUP,Xtrackers High Beta High Yield Bond ETF,PCX,Fixed Income,High Yield Bonds
+HYXF,iShares ESG Advanced High Yield Corporate Bond ETF,NGM,Fixed Income,High Yield Bonds
+HYZD,WisdomTree Interest Rate Hedged High Yield Bond Fund,NGM,Fixed Income,High Yield Bonds
+IAI,iShares U.S. Broker-Dealers & Securities Exchanges ETF,PCX,Financials,Developed Markets
+IAK,iShares U.S. Insurance ETF,PCX,Financials,Developed Markets
+IAPR,Innovator MSCI EAFE Power Buffer ETF - April,PCX,Financials,Developed Markets
+IAT,iShares U.S. Regional Banks ETF,PCX,Financials,Developed Markets
+IAU,iShares Gold Trust,PCX,Commodities,
+IBB,iShares Nasdaq Biotechnology ETF,NMS,Health Care,Developed Markets
+IBBJ,Defiance Nasdaq Junior Biotechnology ETF,NGM,Health Care,Small Cap
+IBBQ,Invesco Nasdaq Biotechnology ETF,NMS,Health Care,Developed Markets
+IBCE,iShares iBonds Mar 2023 Term Corporate ex-Financials ETF,PCX,Fixed Income,Corporate Bonds
+IBD,Inspire Corporate Bond Impact ETF,PCX,Fixed Income,Corporate Bonds
+IBDD,iShares iBonds Mar 2023 Term Corporate ETF,PCX,Fixed Income,Corporate Bonds
+IBDM,iShares iBonds Dec 2021 Term Corporate ETF,PCX,Fixed Income,Corporate Bonds
+IBDN,iShares iBonds Dec 2022 Term Corporate ETF,PCX,Fixed Income,Corporate Bonds
+IBDO,iShares iBonds Dec 2023 Term Corporate ETF,PCX,Fixed Income,Corporate Bonds
+IBDP,iShares iBonds Dec 2024 Term Corporate ETF,PCX,Fixed Income,Corporate Bonds
+IBDQ,iShares iBonds Dec 2025 Term Corporate ETF,PCX,Fixed Income,Corporate Bonds
+IBDR,iShares iBonds Dec 2026 Term Corporate ETF,PCX,Fixed Income,Corporate Bonds
+IBDS,iShares iBonds Dec 2027 Term Corporate ETF,PCX,Fixed Income,Corporate Bonds
+IBDT,iShares iBonds Dec 2028 Term Corporate ETF,PCX,Fixed Income,Corporate Bonds
+IBDU,iShares iBonds Dec 2029 Term Corporate ETF,PCX,Fixed Income,Corporate Bonds
+IBDV,iShares iBonds Dec 2030 Term Corporate ETF,PCX,Fixed Income,Corporate Bonds
+IBMJ,iShares iBonds Dec 2021 Term Muni Bond ETF,PCX,Fixed Income,Municipal Bonds
+IBMK,iShares iBonds Dec 2022 Term Muni Bond ETF,PCX,Fixed Income,Municipal Bonds
+IBND,SPDR Bloomberg Barclays International Corporate Bond ETF,PCX,Fixed Income,Corporate Bonds
+IBTA,iShares iBonds Dec 2021 Term Treasury ETF,NMS,Fixed Income,Treasury Bonds
+IBTB,iShares iBonds Dec 2022 Term Treasury ETF,NMS,Fixed Income,Treasury Bonds
+IBTD,iShares iBonds Dec 2023 Term Treasury ETF,NGM,Fixed Income,Treasury Bonds
+IBTE,iShares iBonds Dec 2024 Term Treasury ETF,NMS,Fixed Income,Treasury Bonds
+IBTF,iShares iBonds Dec 2025 Term Treasury ETF,NMS,Fixed Income,Treasury Bonds
+IBTG,iShares iBonds Dec 2026 Term Treasury ETF,NMS,Fixed Income,Treasury Bonds
+IBTH,iShares iBonds Dec 2027 Term Treasury ETF,NMS,Fixed Income,Treasury Bonds
+IBTI,iShares iBonds Dec 2028 Term Treasury ETF,NGM,Fixed Income,Treasury Bonds
+IBTJ,iShares iBonds Dec 2029 Term Treasury ETF,NGM,Fixed Income,Treasury Bonds
+IBTK,iShares iBonds Dec 2030 Term Treasury ETF,NMS,Fixed Income,Treasury Bonds
+IBUY,Amplify Online Retail ETF,PCX,Consumer Discretionary,Consumer Discretionary
+ICLN,iShares Global Clean Energy ETF,NGM,Energy,Developed Markets
+ICOL,iShares MSCI Colombia ETF,PCX,Equities,Emerging Markets
+IDEV,iShares Core MSCI International Developed Markets ETF,PCX,,Developed Markets
+IDHQ,Invesco S&P International Developed Quality ETF,PCX,Equities,Developed Markets
+IDIV,Metaurus U.S. Equity Cumulative Dividends Fund-Series 2027,PCX,Alternatives,Factors
+IDLB,Invesco FTSE International Low Beta Equal Weight ETF,NMS,Information Technology,Developed Markets
+IDLV,Invesco S&P International Developed Low Volatility ETF,PCX,Information Technology,Developed Markets
+IDMO,Invesco S&P International Developed Momentum ETF,PCX,Information Technology,Developed Markets
+IDNA,iShares Genomics Immunology and Healthcare ETF,PCX,Health Care,
+IDOG,ALPS International Sector Dividend Dogs ETF,PCX,Financials,Developed Markets
+IDRV,iShares Self-Driving EV and Tech ETF,PCX,Consumer Discretionary,
+IDU,iShares U.S. Utilities ETF,PCX,Utilities,Utilities
+IDX,VanEck Vectors Indonesia Index ETF,PCX,Information Technology,Emerging Markets
+IEF,iShares 7-10 Year Treasury Bond ETF,NMS,Fixed Income,Treasury Bonds
+IEI,iShares 3-7 Year Treasury Bond ETF,NGM,Fixed Income,Treasury Bonds
+IEMG,iShares Core MSCI Emerging Markets ETF,PCX,Financials,Emerging Markets
+IEUR,iShares Core MSCI Europe ETF,PCX,Financials,Developed Markets
+IEUS,iShares MSCI Europe Small-Cap ETF,NMS,Financials,Small Cap
+IEV,iShares Europe ETF,PCX,Financials,Developed Markets
+IEZ,iShares U.S. Oil Equipment & Services ETF,PCX,Energy,Developed Markets
+IFGL,iShares International Developed Real Estate ETF,NGM,Real Estate,REITs
+IFV,First Trust Dorsey Wright International Focus 5 ETF,NGM,Alternatives,Developed Markets
+IG,Principal Investment Grade Corporate Active ETF,PCX,Fixed Income,Corporate Bonds
+IGBH,iShares Interest Rate Hedged Long-Term Corporate Bond ETF,PCX,Fixed Income,Corporate Bonds
+IGF,iShares Global Infrastructure ETF,NGM,Industrials,Utilities
+IGIB,iShares 5-10 Year Investment Grade Corporate Bond ETF,NMS,Fixed Income,Investment Grade Bonds
+IGLB,iShares 10+ Year Investment Grade Corporate Bond ETF,PCX,Fixed Income,Corporate Bonds
+IGM,iShares Expanded Tech Sector ETF,PCX,Information Technology,Technology
+IGN,iShares North American Tech-Multimedia Networking ETF,PCX,Information Technology,
+IGOV,iShares International Treasury Bond ETF,NMS,Fixed Income,Government Bonds
+IGSB,iShares 1-5 Year Investment Grade Corporate Bond ETF,NGM,Fixed Income,Investment Grade Bonds
+IHAK,iShares Cybersecurity and Tech ETF,PCX,Information Technology,
+IHDG,WisdomTree International Hedged Quality Dividend Growth Fund,PCX,Financials,Developed Markets
+IHE,iShares U.S. Pharmaceuticals ETF,PCX,Health Care,Health Care
+IHF,iShares U.S. Healthcare Providers ETF,PCX,Health Care,Health Care
+IHI,iShares U.S. Medical Devices ETF,PCX,Health Care,Health Care
+IHY,VanEck Vectors International High Yield Bond ETF,PCX,Fixed Income,High Yield Bonds
+IHYF,Invesco High Yield Bond Factor ETF,NMS,Fixed Income,High Yield Bonds
+IIGD,Invesco Investment Grade Defensive ETF,PCX,Fixed Income,Investment Grade Bonds
+IIGV,Invesco Investment Grade Value ETF,PCX,Fixed Income,Investment Grade Bonds
+IJAN,Innovator MSCI EAFE Power Buffer ETF January,PCX,Equities,Developed Markets
+IJH,iShares Core S&P Mid-Cap ETF,PCX,Financials,Mid Cap
+IJJ,iShares S&P Mid-Cap 400 Value ETF,PCX,Financials,Value
+IJK,iShares S&P Mid-Cap 400 Growth ETF,PCX,Financials,Growth
+IJR,iShares Core S&P Small-Cap ETF,PCX,Financials,Small Cap
+IJS,iShares S&P Small-Cap 600 Value ETF,PCX,Financials,Value
+IJT,iShares S&P Small-Cap 600 Growth ETF,NGM,Financials,Growth
+IJUL,Innovator MSCI EAFE Power Buffer ETF - July,PCX,,Developed Markets
+ILCB,iShares Morningstar U.S. Equity ETF,PCX,Financials,Blend
+ILCG,iShares Morningstar Growth ETF,PCX,Financials,Growth
+ILCV,iShares Morningstar Value ETF,PCX,Financials,Value
+ILF,iShares Latin America 40 ETF,PCX,Financials,Emerging Markets
+ILTB,iShares Core 10+ Year USD Bond ETF,PCX,Fixed Income,Treasury Bonds
+IMCB,iShares Morningstar Mid-Cap ETF,PCX,Financials,Mid Cap
+IMCG,iShares Morningstar Mid-Cap Growth ETF,PCX,Financials,Growth
+IMCV,iShares Morningstar Mid-Cap Value ETF,NGM,Financials,Value
+IMTB,iShares Core 5-10 Year USD Bond ETF,PCX,Fixed Income,Corporate Bonds
+IMTM,iShares MSCI Intl Momentum Factor ETF,PCX,,Developed Markets
+INCO,Columbia India Consumer ETF,PCX,Consumer Staples,Emerging Markets
+INDF,Nifty India Financials ETF,PCX,Financials,Emerging Markets
+INDL,Direxion Daily MSCI India Bull 2x Shares,PCX,Equities,Emerging Markets
+INDS,Pacer Benchmark Industrial Real Estate SCTR ETF,PCX,Real Estate,REITs
+INDY,iShares India 50 ETF,NGM,Equities,Emerging Markets
+INDZ,Direxion Daily India Bear 3x Sh,PCX,,Emerging Markets
+INFL,Horizon Kinetics Inflation Beneficiaries ETF,PCX,Alternatives,Blend
+INFR,Legg Mason Global Infrastructure ETF,NMS,Utilities,Developed Markets
+INKM,SPDR SSgA Income Allocation ETF,PCX,Alternatives,Equities
+INMU,BlackRock Intermediate Muni Income Bond ETF,PCX,Fixed Income,Municipal Bonds
+INTF,iShares Edge MSCI Multifactor Intl ETF,PCX,Equities,Developed Markets
+IOO,iShares Global 100 ETF,PCX,,Large Cap
+IPAC,iShares Core MSCI Pacific ETF,PCX,Equities,Developed Markets
+IPAY,ETFMG Prime Mobile Payments ETF,PCX,Information Technology,
+IPKW,Invesco International BuyBack Achievers ETF,NGM,Financials,Developed Markets
+IPO,Renaissance IPO ETF,PCX,Financials,Developed Markets
+IPOS,Renaissance International IPO ETF,PCX,Equities,Developed Markets
+IQDE,FlexShares International Quality Dividend Defensive Index Fund,PCX,Equities,Developed Markets
+IQDF,FlexShares International Quality Dividend Index Fund,PCX,Equities,Developed Markets
+IQDY,FlexShares International Quality Dividend Dynamic Index Fund,PCX,Equities,Developed Markets
+IQIN,IQ 500 International ETF,PCX,Equities,Developed Markets
+IQLT,iShares MSCI Intl Quality Factor ETF,PCX,Equities,Developed Markets
+IQSI,IQ Candriam ESG International Equity ETF,PCX,Equities,Developed Markets
+IQSU,IQ Candriam ESG US Equity ETF,PCX,Equities,Developed Markets
+IRBO,iShares Robotics and Artificial Intelligence Multisector ETF,PCX,Equities,Developed Markets
+ISCB,iShares Morningstar Small-Cap ETF,PCX,Financials,Small Cap
+ISCF,iShares MSCI Intl Small-Cap Multifactor ETF,PCX,Financials,Small Cap
+ISCG,iShares Morningstar Small-Cap Growth ETF,PCX,Financials,Small Cap
+ISCV,iShares Morningstar Small-Cap Value ETF,PCX,Financials,Small Cap
+ISDX,Invesco RAFI Strategic Developed ex-US ETF,NMS,Financials,Developed Markets
+ISEM,Invesco RAFI Strategic Emerging Markets ETF,NMS,Information Technology,Emerging Markets
+ISHG,iShares 1-3 Year International Treasury Bond ETF,NMS,Fixed Income,Government Bonds
+ISMD,Inspire Small/Mid Cap Impact ETF,PCX,Information Technology,Small Cap
+ISRA,VanEck Vectors Israel ETF,PCX,Information Technology,Emerging Markets
+ISTB,iShares Core 1-5 Year USD Bond ETF,NGM,Fixed Income,Corporate Bonds
+ISWN,Amplify BlackSwan ISWN ETF,PCX,Alternatives,Blend
+ISZE,iShares MSCI Intl Size Factor ETF,PCX,Alternatives,Large Cap
+ITEQ,BlueStar Israel Technology ETF,PCX,Information Technology,Emerging Markets
+ITOT,iShares Core S&P Total U.S. Stock Market ETF,PCX,Alternatives,Large Cap
+IUS,Invesco RAFI Strategic US ETF,NMS,Alternatives,Developed Markets
+IUSB,iShares Core Total USD Bond Market ETF,NGM,Fixed Income,Corporate Bonds
+IUSG,iShares Core S&P U.S. Growth ETF,NGM,Financials,Growth
+IUSS,Invesco RAFI Strategic US Small Company ETF,NMS,Equities,Small Cap
+IUSV,iShares Core S&P U.S. Value ETF,NGM,Equities,Value
+IVE,iShares S&P 500 Value ETF,PCX,Equities,Value
+IVES,Wedbush ETFMG Global Cloud Technology ETF,PCX,Equities,
+IVLU,iShares Edge MSCI Intl Value Factor ETF,PCX,Equities,Value
+IVOG,Vanguard S&P Mid-Cap 400 Growth Index Fund ETF Shares,PCX,Equities,Growth
+IVOL,Quadratic Interest Rate Volatility and Inflation Hedge ETF New,PCX,Equities,Inflation-Protected Securities
+IVOO,Vanguard S&P Mid-Cap 400 Index Fund ETF Shares,PCX,Equities,Mid Cap
+IVOV,Vanguard S&P Mid-Cap 400 Value Index Fund ETF Shares,PCX,Equities,Value
+IVV,iShares Core S&P 500 ETF,PCX,Equities,Large Cap
+IVW,iShares S&P 500 Growth ETF,PCX,Equities,Growth
+IWB,iShares Russell 1000 ETF,PCX,Equities,Large Cap
+IWC,iShares Micro-Cap ETF,PCX,Equities,Micro Cap
+IWD,iShares Russell 1000 Value ETF,PCX,Equities,Value
+IWDL,ETRACS 2x Leveraged US Value Factor TR ETN,PCX,Equities,Value
+IWF,iShares Russell 1000 Growth ETF,PCX,Equities,Growth
+IWFH,iShares Virtual Work and Life Multisector ETF,PCX,Equities,Growth
+IWFL,ETRACS 2x Leveraged US Growth Factor TR ETN,PCX,Derivatives,Growth
+IWL,iShares Russell Top 200 ETF,PCX,Equities,Large Cap
+IWM,iShares Russell 2000 ETF,PCX,Equities,Small Cap
+IWML,ETRACS 2x Leveraged US Size Factor TR ETN,PCX,Derivatives,Small Cap
+IWN,iShares Russell 2000 Value ETF,PCX,Equities,Value
+IWO,iShares Russell 2000 Growth ETF,PCX,Equities,Growth
+IWP,iShares Russell Mid-Cap Growth ETF,PCX,Equities,Growth
+IWR,iShares Russell Mid-Cap ETF,PCX,Equities,Mid Cap
+IWS,iShares Russell Mid-Cap Value ETF,PCX,Equities,Value
+IWV,iShares Russell 3000 ETF,PCX,Equities,Blend
+IWX,iShares Russell Top 200 Value ETF,PCX,Equities,Value
+IWY,iShares Russell Top 200 Growth ETF,PCX,Equities,Growth
+IXC,iShares Global Energy ETF,PCX,Energy,Energy
+IXG,iShares Global Financials ETF,PCX,Financials,Financials
+IXJ,iShares Global Healthcare ETF,PCX,Health Care,Health Care
+IXN,iShares Global Tech ETF,PCX,Information Technology,Technology
+IXP,iShares Global Comm Services ETF,PCX,Communication Services,Communications
+IXSE,WisdomTree India ex-State-Owned Enterprises Fund,PCX,Equities,Emerging Markets
+IXUS,iShares Core MSCI Total International Stock ETF,NMS,Equities,Factors
+IYC,iShares U.S. Consumer Services ETF,PCX,Consumer Discretionary,Consumer Discretionary
+IYE,iShares U.S. Energy ETF,PCX,Energy,Energy
+IYF,iShares U.S. Financials ETF,PCX,Financials,Financials
+IYG,iShares U.S. Financial Services ETF,PCX,Financials,Financials
+IYH,iShares U.S. Healthcare ETF,PCX,Health Care,Health Care
+IYK,iShares U.S. Consumer Goods ETF,PCX,Consumer Staples,Consumer Staples
+IYM,iShares U.S. Basic Materials ETF,PCX,Materials,Materials
+IYR,iShares U.S. Real Estate ETF,PCX,Real Estate,REITs
+IYW,iShares U.S. Technology ETF,PCX,Information Technology,Technology
+IYY,iShares Dow Jones U.S. ETF,PCX,Equities,Factors
+JAAA,Janus Henderson AAA CLO ETF,PCX,Fixed Income,Corporate Bonds
+JAGG,JPMorgan U.S. Aggregate Bond ETF,PCX,Fixed Income,Corporate Bonds
+JCTR,JPMorgan Carbon Transition U.S. Equity ETF,PCX,Information Technology,Developed Markets
+JDIV,JPMorgan U.S. Dividend ETF,PCX,Financials,Developed Markets
+JDST,Direxion Daily Junior Gold Miners Index Bear 2X Shares,PCX,Materials,Small Cap
+JEPI,JPMorgan Equity Premium Income ETF,PCX,Financials,Developed Markets
+JETS,U.S. Global Jets ETF,PCX,Industrials,Developed Markets
+JGLD,Amplify Pure Junior Gold Miners ETF,PCX,Commodities,Small Cap
+JHCB,John Hancock Corporate Bond ETF,PCX,Fixed Income,Corporate Bonds
+JHCS,John Hancock Multifactor Media and Communications ETF,PCX,Communication Services,Developed Markets
+JHEM,John Hancock Multifactor Emerging Markets ETF,PCX,Alternatives,Emerging Markets
+JHMA,John Hancock Multifactor Materials ETF,PCX,Materials,Developed Markets
+JHMC,John Hancock Multifactor Consumer Discretionary ETF,PCX,Consumer Discretionary,Developed Markets
+JHMD,John Hancock Multifactor Developed International ETF,PCX,Alternatives,Developed Markets
+JHME,John Hancock Multifactor Energy ETF,PCX,Energy,Developed Markets
+JHMF,John Hancock Multifactor Financials ETF,PCX,Financials,Developed Markets
+JHMH,John Hancock Multifactor Health Care ETF,PCX,Health Care,Developed Markets
+JHMI,John Hancock Multifactor Industrials ETF,PCX,Industrials,Developed Markets
+JHML,John Hancock Multifactor Large Cap ETF,PCX,Alternatives,Large Cap
+JHMM,John Hancock Multifactor Mid Cap ETF,PCX,Alternatives,Mid Cap
+JHMS,John Hancock Multifactor Consumer Staples ETF,PCX,Consumer Staples,Developed Markets
+JHMT,John Hancock Multifactor Technology ETF,PCX,Information Technology,Developed Markets
+JHMU,John Hancock Multifactor Utilities ETF,PCX,Utilities,Developed Markets
+JHSC,John Hancock Multifactor Small Cap ETF,PCX,Alternatives,Small Cap
+JIG,JPMorgan International Growth ETF,PCX,Alternatives,Developed Markets
+JIGB,JPMorgan Corporate Bond Research Enhanced ETF,PCX,Fixed Income,Corporate Bonds
+JJA,iPath Series B Bloomberg Agriculture Subindex Total Return ETN,PCX,Commodities,
+JJC,iPath Series B Bloomberg Copper Subindex Total Return ETN,PCX,Commodities,
+JJE,iPath Series B Bloomberg Energy Subindex Total Return ETN,PCX,Commodities,
+JJG,iPath Series B Bloomberg Grains Subindex Total Return ETN,PCX,Commodities,
+JJM,iPath Series B Bloomberg Industrial Metals Subindex Total Return ETN,PCX,Commodities,
+JJN,iPath Series B Bloomberg Nickel Subindex Total Return ETN,PCX,Commodities,
+JJP,iPath Series B Bloomberg Precious Metals Subindex Total Return ETN,PCX,Commodities,
+JJS,iPath Series B Bloomberg Softs Subindex Total Return ETN,PCX,Commodities,Commodities Broad Basket
+JJT,iPath Series B Bloomberg Tin Subindex Total Return ETN,PCX,Commodities,
+JJU,iPath Series B Bloomberg Aluminum Subindex Total Return ETN,PCX,Commodities,
+JKD,iShares Morningstar U.S. Equity ETF,PCX,Alternatives,Blend
+JKE,iShares Morningstar Growth ETF,PCX,Alternatives,Growth
+JKF,iShares Morningstar Value ETF,PCX,Alternatives,Value
+JKG,iShares Morningstar Mid-Cap ETF,PCX,Alternatives,Mid Cap
+JKH,iShares Morningstar Mid-Cap Growth ETF,PCX,Alternatives,Mid Cap
+JKI,iShares Morningstar Mid-Cap Value ETF,NMS,Alternatives,Mid Cap
+JKJ,iShares Morningstar Small-Cap ETF,PCX,Alternatives,Small Cap
+JKK,iShares Morningstar Small-Cap Growth ETF,PCX,Alternatives,Small Cap
+JKL,iShares Morningstar Small-Cap Value ETF,PCX,Alternatives,Small Cap
+JMBS,Janus Henderson Mortgage-Backed Securities ETF,PCX,Fixed Income,Bonds
+JMIN,JPMorgan U.S. Minimum Volatility ETF,PCX,Alternatives,Large Cap
+JMOM,JPMorgan U.S. Momentum Factor ETF,PCX,Alternatives,Large Cap
+JMPNL,JMP Group LLC - 7.25% Senior No,NMS,Fixed Income,Corporate Bonds
+JNK,SPDR Bloomberg Barclays High Yield Bond ETF,PCX,Fixed Income,High Yield Bonds
+JNUG,Direxion Daily Junior Gold Miners Index Bull 2X Shares,PCX,Materials,Trading
+JO,iPath Series B Bloomberg Coffee Subindex Total Return ETN,PCX,Commodities,Commodities Broad Basket
+JOET,Virtus Terranova U.S. Quality Momentum ETF,NGM,Alternatives,
+JOYY,Infusive Compounding Global Equities ETF,PCX,Alternatives,Industrials
+JPEM,JPMorgan Diversified Return Emerging Markets Equity ETF,PCX,Financials,Emerging Markets
+JPIN,JPMorgan Diversified Return International Equity ETF,PCX,Financials,Developed Markets
+JPMB,JPMorgan USD Emerging Markets Sovereign Bond ETF,PCX,Fixed Income,Emerging Markets
+JPME,JPMorgan Diversified Return U.S. Mid Cap Equity ETF,PCX,Alternatives,Mid Cap
+JPN,Xtrackers Japan JPX-Nikkei 400 Equity ETF,PCX,Alternatives,Developed Markets
+JPSE,JPMorgan Diversified Return U.S. Small Cap Equity ETF,PCX,Alternatives,Small Cap
+JPUS,JPMorgan Diversified Return U.S. Equity ETF,PCX,Alternatives,Large Cap
+JPXN,iShares JPX-Nikkei 400 ETF,PCX,Alternatives,Developed Markets
+JQUA,JPMorgan U.S. Quality Factor ETF,PCX,Alternatives,Large Cap
+JSCP,JPMorgan Short Duration Core Plus ETF,PCX,Fixed Income,Corporate Bonds
+JSMD,Janus Henderson Small/Mid Cap Growth Alpha ETF,NGM,Equities,Mid Cap
+JSML,Janus Henderson Small Cap Growth Alpha ETF,NGM,Equities,Small Cap
+JSTC,Adasina Social Justice All Cap Global ETF,PCX,,Blend
+JUST,Goldman Sachs JUST U.S. Large Cap Equity ETF,PCX,Equities,Large Cap
+JVAL,JPMorgan U.S. Value Factor ETF,PCX,Equities,Value
+JXI,iShares Global Utilities ETF,PCX,Utilities,Utilities
+JYF,WisdomTree Dreyfus Japanese Yen,PCX,Currencies,
+KALL,KraneShares MSCI All China Index ETF,PCX,Alternatives,Emerging Markets
+KARS,KraneShares Electric Vehicles and Future Mobility Index ETF,PCX,Alternatives,Growth
+KBA,KraneShares Bosera MSCI China A ETF,PCX,Alternatives,Emerging Markets
+KBE,SPDR S&P Bank ETF,PCX,Financials,Developed Markets
+KBUY,KraneShares MSCI All China Consumer Discretionary Index ETF,PCX,Consumer Discretionary,Emerging Markets
+KBWB,Invesco KBW Bank ETF,NMS,Financials,Developed Markets
+KBWD,Invesco KBW High Dividend Yield Financial ETF,NMS,Financials,Developed Markets
+KBWP,Invesco KBW Property & Casualty Insurance ETF,NGM,Financials,Developed Markets
+KBWR,Invesco KBW Regional Banking ETF,NGM,Financials,Developed Markets
+KBWY,Invesco KBW Premium Yield Equity REIT ETF,NGM,Real Estate,REITs
+KCCB,KraneShares CCBS China Corporate High Yield Bond USD Index ETF,PCX,Fixed Income,High Yield Bonds
+KCE,SPDR S&P Capital Markets ETF,PCX,Financials,Developed Markets
+KDFI,KFA Dynamic Fixed Income ETF,PCX,Fixed Income,High Yield Bonds
+KEJI,Global X China Innovation ETF,NMS,Information Technology,Emerging Markets
+KEMQ,KraneShares FTSE Emerging Markets Consumer Technology Index ETF,PCX,Information Technology,Emerging Markets
+KEMX,KraneShares MSCI Emerging Markets ex China Index ETF,PCX,Alternatives,Emerging Markets
+KESG,KraneShares MSCI China ESG Leaders Index ETF,PCX,Alternatives,Emerging Markets
+KFVG,KraneShares CICC China 5G & Semiconductor Index ETF,PCX,Information Technology,Emerging Markets
+KFYP,KraneShares CICC China Leaders 100 Index ETF,PCX,Alternatives,Emerging Markets
+KGRN,KraneShares MSCI China Clean Technology ETF,PCX,Information Technology,Emerging Markets
+KIE,SPDR S&P Insurance ETF,PCX,Financials,Developed Markets
+KLCD,KFA Large Cap Quality Dividend Index ETF,PCX,Alternatives,Large Cap
+KLDW,Knowledge Leaders Developed World ETF,PCX,Alternatives,Developed Markets
+KMED,KraneShares Emerging Markets Healthcare Index ETF,PCX,Health Care,Emerging Markets
+KMLM,KFA Mount Lucas Index Strategy ETF,PCX,Alternatives,Derivatives
+KOIN,Capital Link NextGen Protocol ETF,PCX,Information Technology,Technology
+KOKU,Xtrackers MSCI Kokusai Equity ETF,PCX,Alternatives,Developed Markets
+KOLD,ProShares UltraShort Bloomberg Natural Gas,PCX,Energy,Trading
+KOMP,SPDR S&P Kensho New Economies Composite ETF,PCX,Information Technology,Growth
+KOR,Corvus Gold Inc.,NCM,Materials,
+KORP,American Century Diversified Corporate Bond ETF,PCX,Fixed Income,Corporate Bonds
+KORU,Direxion Daily South Korea Bull 3X Shares,PCX,Alternatives,Emerging Markets
+KRBN,KraneShares Global Carbon ETF,PCX,Commodities,
+KRE,SPDR S&P Regional Banking ETF,PCX,Financials,Mid Cap
+KRMA,Global X Conscious Companies ETF,NGM,Alternatives,
+KSA,iShares MSCI Saudi Arabia ETF,PCX,Alternatives,Emerging Markets
+KSCD,KFA Small Cap Quality Dividend Index ETF,PCX,Alternatives,Small Cap
+KSTR,KraneShares SSE STAR Market 50 Index ETF,PCX,Information Technology,Emerging Markets
+KURE,KraneShares MSCI All China Health Care Index ETF,PCX,Health Care,Emerging Markets
+KVLE,KFA Value Line Dynamic Core Equity Index ETF,PCX,Financials,Blend
+KWEB,KraneShares CSI China Internet ETF,PCX,Information Technology,Emerging Markets
+KXI,iShares Global Consumer Staples ETF,PCX,Consumer Staples,Developed Markets
+LABD,Direxion Daily S&P Biotech Bear 3X Shares,PCX,Health Care,Trading
+LABU,Direxion Daily S&P Biotech Bull 3X Shares,PCX,Health Care,Trading
+LBAY,Leatherback Long/Short Alternative Yield ETF,PCX,Alternatives,
+LBJ,Direxion Daily Latin America Bull 2X Shares,PCX,Equities,Trading
+LBTA,Russell 1000 Low Beta ETF,PCX,,
+LCG,Sterling Capital Focus Equity ETF,PCX,Equities,Factors
+LCR,Leuthold Core ETF,PCX,Equities,Factors
+LCTD,BlackRock World ex U.S. Carbon Transition Readiness ETF,PCX,,Developed Markets
+LCTU,BlackRock U.S. Carbon Transition Readiness ETF,PCX,Financials,Developed Markets
+LD,iPath Bloomberg Lead Subindex Total Return(SM) ETN,PCX,Commodities,
+LDEM,iShares ESG MSCI EM Leaders ETF,NMS,Financials,Emerging Markets
+LDRS,Innovator IBD ETF Leaders ETF,PCX,Financials,Developed Markets
+LDSF,First Trust Low Duration Strategic Focus ETF,NGM,Fixed Income,Bonds
+LDUR,PIMCO Enhanced Low Duration Active Exchange-Traded Fund,PCX,Fixed Income,Corporate Bonds
+LEGR,First Trust Indxx Innovative Transaction & Process ETF,NGM,Information Technology,Growth
+LEMB,iShares J.P. Morgan EM Local Currency Bond ETF,PCX,Fixed Income,Emerging Markets
+LEND,Amplify CrowdBureau(R) Online Lending & Digital Banking ETF,PCX,Financials,Small Cap
+LFEQ,VanEck Vectors Long/Flat Trend ETF,PCX,Equities,Blend
+LGH,HCM Defender 500 Index ETF,PCX,Equities,Large Cap
+LGLV,SPDR SSGA US Large Cap Low Volatility Index ETF,PCX,Equities,Large Cap
+LGOV,First Trust Long Duration Opportunities ETF,PCX,Fixed Income,Government Bonds
+LHB,Direxion Daily Latin America 3x,PCX,Derivatives,Emerging Markets
+LIT,Global X Lithium & Battery Tech ETF,PCX,Materials,Materials
+LMBS,First Trust Low Duration Opportunities ETF,NMS,Fixed Income,Corporate Bonds
+LNGR,Global X Aging Population ETF,NMS,Health Care,Developed Markets
+LOPP,Gabelli Love Our Planet & People ETF,PCX,Alternatives,Blend
+LOUP,Innovator Loup Frontier Tech ETF,PCX,Information Technology,Frontier Markets
+LOWC,SPDR MSCI ACWI Low Carbon Target ETF,PCX,Financials,Developed Markets
+LQD,iShares iBoxx $ Investment Grade Corporate Bond ETF,PCX,Fixed Income,Corporate Bonds
+LQDH,iShares Interest Rate Hedged Corporate Bond ETF,PCX,Fixed Income,Corporate Bonds
+LRGE,ClearBridge Large Cap Growth ESG ETF,NMS,Information Technology,Large Cap
+LRGF,iShares MSCI USA Multifactor ETF,PCX,Financials,
+LRNZ,"TrueShares Technology, AI and Deep Learning ETF",PCX,Information Technology,Technology
+LSAF,LeaderSharesTM AlphaFactor US Core Equity ETF,PCX,Financials,Factors
+LSAT,LeaderShares AlphaFactor Tactical Focused ETF,PCX,Financials,
+LSST,Natixis Loomis Sayles Short Duration Income ETF,PCX,Fixed Income,Corporate Bonds
+LTL,ProShares Ultra Telecommunications,PCX,Communication Services,Trading
+LTPZ,PIMCO 15+ Year U.S. TIPS Index Exchange-Traded Fund,PCX,Fixed Income,Inflation-Protected Securities
+LVHD,Legg Mason Low Volatility High Dividend ETF,NGM,Financials,Value
+LVOL,American Century Low Volatility ETF,PCX,Financials,Large Cap
+LWPE,Russell Low P E  ETF,PCX,Alternatives,Value
+MARB,First Trust Vivaldi Merger Arbitrage ETF,PCX,Alternatives,
+MATS,Direxion Daily Basic Materials ,PCX,Materials,
+MBB,iShares MBS ETF,NMS,Fixed Income,Investment Grade Bonds
+MBSD,FlexShares Disciplined Duration MBS Index Fund,PCX,Fixed Income,Investment Grade Bonds
+MCEF,First Trust Municipal CEF Income Opportunity ETF,NGM,Fixed Income,Municipal Bonds
+MCHI,iShares MSCI China ETF,NGM,Alternatives,Emerging Markets
+MCRO,IQ Hedge Macro Tracker ETF,PCX,Alternatives,Developed Markets
+MDIV,First Trust Multi-Asset Diversified Income Index Fund,NMS,Alternatives,Equities
+MDLQ,Medley LLC NT 24,NYQ,,
+MDLX,Medley LLC SR NT 26,NYQ,,
+MDY,SPDR S&P MIDCAP 400 ETF Trust,PCX,Alternatives,Mid Cap
+MDYG,SPDR S&P 400 Mid Cap Growth ETF,PCX,Alternatives,Growth
+MDYV,SPDR S&P 400 Mid Cap Value ETF,PCX,Alternatives,Value
+MEXS,Global X Mexico Small Cap ETF,PCX,Fixed Income,Small Cap
+MEXX,Direxion Daily MSCI Mexico Bull 3X Shares Direxion Daily MSCI Mexico Bull 3,PCX,Derivatives,Trading
+MFDX,PIMCO RAFI Dynamic Multi-Factor International Equity ETF,PCX,Fixed Income,Developed Markets
+MFEM,PIMCO RAFI Dynamic Multi-Factor Emerging Markets Equity ETF,PCX,Fixed Income,Emerging Markets
+MFUS,PIMCO RAFI Dynamic Multi-Factor U.S. Equity ETF,PCX,Fixed Income,Developed Markets
+MGC,Vanguard Mega Cap Index Fund ETF Shares,PCX,Fixed Income,Large Cap
+MGK,Vanguard Mega Cap Growth Index Fund ETF Shares,PCX,Fixed Income,Growth
+MGMT,Ballast Small/Mid Cap ETF,PCX,Fixed Income,Mid Cap
+MGV,Vanguard Mega Cap Value Index Fund ETF Shares,PCX,Fixed Income,Value
+MHLA,"Maiden Holdings, Ltd. 6.625 NT 2046",NYQ,,
+MID,American Century Mid Cap Growth Impact ETF,PCX,Alternatives,Mid Cap
+MIDE,Xtrackers S&P MidCap 400 ESG ETF,PCX,Alternatives,Mid Cap
+MIDF,iShares MSCI USA Mid-Cap Multifactor ETF,PCX,Alternatives,Mid Cap
+MIDU,Direxion Daily Mid Cap Bull 3X Shares,PCX,Derivatives,Mid Cap
+MINC,AdvisorShares Newfleet Multi-Sector Income ETF,PCX,Fixed Income,Investment Grade Bonds
+MINT,PIMCO Enhanced Short Maturity Active Exchange-Traded Fund,PCX,Fixed Income,Money Market Instruments
+MJ,ETFMG Alternative Harvest ETF,PCX,Alternatives,Developed Markets
+MJJ,MicroSectors Cannabis ETNs,PCX,Derivatives,Developed Markets
+MJO,MicroSectors Cannabis 2X Leveraged ETNs,PCX,Derivatives,Developed Markets
+MJUS,ETFMG U.S. Alternative Harvest ETF,PCX,Alternatives,Developed Markets
+MLPA,Global X MLP ETF,PCX,Energy,Developed Markets
+MLPB,UBS ETRACS Alerian MLP Infrastructure Index ETN Series B,PCX,Energy,Developed Markets
+MLPO,Credit Suisse S&P MLP Index ETN,PCX,Energy,Developed Markets
+MLPR,ETRACS Quarterly Pay 1.5X Leveraged Alerian MLP Index ETN,PCX,Energy,Developed Markets
+MLPX,Global X MLP & Energy Infrastructure ETF,PCX,Energy,Energy
+MLPY,Morgan Stanley Cushing MLP High Income Index ETN,PCX,Energy,
+MMIN,IQ MacKay Municipal Insured ETF,PCX,Fixed Income,Municipal Bonds
+MMIT,IQ MacKay Municipal Intermediate ETF,PCX,Fixed Income,Municipal Bonds
+MMLG,First Trust Multi-Manager Large Growth ETF,PCX,Alternatives,Growth
+MMTM,SPDR S&P 1500 Momentum Tilt ETF,PCX,Alternatives,Factors
+MNA,IQ Merger Arbitrage ETF,PCX,Alternatives,
+MOM,AGFiQ U.S. Market Neutral Momentum Fund,PCX,Alternatives,Derivatives
+MOO,VanEck Vectors Agribusiness ETF,PCX,Alternatives,Materials
+MOON,Direxion Moonshot Innovators ETF,PCX,Alternatives,Technology
+MORT,VanEck Vectors Mortgage REIT Income ETF,PCX,Real Estate,REITs
+MOTO,SmartETFs Smart Transportation & Technology ETF,PCX,Industrials,
+MRAD,SmartETFs Advertising & Marketing Technology ETF,PCX,Information Technology,
+MSOS,AdvisorShares Pure US Cannabis ETF,PCX,Health Care,Developed Markets
+MTGP,WisdomTree Mortgage Plus Bond Fund,PCX,Fixed Income,Bonds
+MTUL,ETRACS 2x Leveraged MSCI US Momentum Factor TR ETN,PCX,Derivatives,Large Cap
+MUAA,iShares 2012 S&P AMT-Free Munic,PCX,Fixed Income,Municipal Bonds
+MUAB,iShares 2013 AMT-Free Muni Term,PCX,Fixed Income,Municipal Bonds
+MUB,iShares National Muni Bond ETF,PCX,Fixed Income,Municipal Bonds
+MUNI,PIMCO Intermediate Municipal Bond Active Exchange-Traded Fund,PCX,Fixed Income,Municipal Bonds
+MUST,Columbia Multi-Sector Municipal Income ETF,PCX,Fixed Income,Municipal Bonds
+MVP,Roundhill MVP ETF,PCX,Consumer Discretionary,
+MVRL,ETRACS Monthly Pay 1.5X Leveraged Mortgage REIT ETN,PCX,Real Estate,
+MVV,ProShares Ultra MidCap400,PCX,Financials,Mid Cap
+MXDU,Nationwide Maximum Diversification U.S. Core Equity ETF,PCX,Equities,Developed Markets
+MXI,iShares Global Materials ETF,PCX,Materials,Developed Markets
+MYY,ProShares Short MidCap400,PCX,Equities,Mid Cap
+MZZ,ProShares UltraShort MidCap400,PCX,Equities,Mid Cap
+NACP,Impact Shares NAACP Minority Empowerment ETF,PCX,,Blend
+NAIL,Direxion Daily Homebuilders & Supplies Bull 3X Shares,PCX,Equities,Trading
+NANR,SPDR S&P North American Natural Resources ETF,PCX,Equities,Materials
+NERD,Roundhill BITKRAFT Esports & Digital Entertainment ETF,PCX,Information Technology,Consumer Discretionary
+NETL,Fundamental Income Net Lease Real Estate ETF,PCX,Real Estate,REITs
+NFLT,Virtus Newfleet Multi-Sector Bond ETF,PCX,Fixed Income,Corporate Bonds
+NFRA,FlexShares STOXX Global Broad Infrastructure Index Fund,PCX,Industrials,Utilities
+NFTY,First Trust India NIFTY 50 Equal Weight ETF,NMS,Financials,Emerging Markets
+NGE,Global X MSCI Nigeria ETF,PCX,Financials,Frontier Markets
+NIB,iPath Bloomberg Cocoa Subindex Total Return(SM) ETN,PCX,Commodities,
+NIFE,Direxion Fallen Knives ETF,PCX,Financials,Factors
+NLR,VanEck Vectors Uranium+Nuclear Energy ETF,PCX,Energy,Developed Markets
+NOMO,QuantShares U.S. Market Neutral,PCX,Alternatives,
+NORW,Global X MSCI Norway ETF,PCX,,Developed Markets
+NRGD,MicroSectors U.S. Big Oil Index -3X Inverse Leveraged ETNs,PCX,Energy,
+NRGU,MicroSectors U.S. Big Oil Index 3X Leveraged ETNs,PCX,Energy,
+NTSX,WisdomTree U.S. Efficient Core Fund,PCX,Financials,Factors
+NUAG,Nuveen Enhanced Yield U.S. Aggregate Bond ETF,PCX,Fixed Income,Investment Grade Bonds
+NUBD,Nuveen ESG U.S. Aggregate Bond ETF,PCX,Fixed Income,Investment Grade Bonds
+NUGT,Direxion Daily Gold Miners Index Bull 2X Shares,PCX,Materials,Trading
+NUHY,Nuveen ESG High Yield Corporate Bond ETF,PCX,Fixed Income,High Yield Bonds
+NUSA,Nuveen Enhanced Yield 1-5 Year U.S. Aggregate Bond ETF,PCX,Fixed Income,Government Bonds
+NUSI,Nationwide Risk-Managed Income ETF,PCX,Financials,
+NVQ,QRAFT AI-Enhanced U.S. Next Value ETF,PCX,Consumer Discretionary,Factors
+NXTG,First Trust IndXX NextG ETF,NGM,Information Technology,Technology
+NYF,iShares New York Muni Bond ETF,PCX,Fixed Income,Municipal Bonds
+OBOR,KraneShares MSCI One Belt One Road Index ETF,PCX,Industrials,Emerging Markets
+OCIO,ClearShares OCIO ETF,PCX,Alternatives,Equities
+OEF,iShares S&P 100 ETF,PCX,Financials,Large Cap
+OFSSZ,OFS Capital Corporation - 6.50%,NMS,Fixed Income,Corporate Bonds
+OIH,VanEck Vectors Oil Services ETF,PCX,Energy,Developed Markets
+OLD,The Long-Term Care ETF,NMS,Health Care,Developed Markets
+ONEO,SPDR Russell 1000 Momentum Focus ETF,PCX,Financials,Large Cap
+ONEQ,Fidelity Nasdaq Composite Index ETF,NMS,Information Technology,Large Cap
+ONEV,SPDR Russell 1000 Low Volatility Focus ETF,PCX,Financials,Large Cap
+ONEY,SPDR Russell 1000 Yield Focus ETF,PCX,Financials,Large Cap
+ONLN,ProShares Online Retail ETF,PCX,Consumer Discretionary,Consumer Discretionary
+ONOF,Global X Adaptive U.S. Risk Management ETF,PCX,Financials,Government Bonds
+OPER,ClearShares Ultra-Short Maturity ETF,PCX,Fixed Income,Money Market Instruments
+OPPX,Corbett Road Tactical Opportunity ETF,PCX,Fixed Income,
+OTR,Guggenheim Ocean Tomo Growth ET,PCX,Information Technology,Growth
+OUNZ,VanEck Merk Gold Trust,PCX,Commodities,
+OVB,Overlay Shares Core Bond ETF,PCX,Fixed Income,Corporate Bonds
+OVF,Overlay Shares Foreign Equity ETF,PCX,Financials,Developed Markets
+OVL,Overlay Shares Large Cap Equity ETF,PCX,Financials,Large Cap
+OVLH,Overlay Shares Hedged Large Cap Equity ETF,PCX,Financials,Large Cap
+OVM,Overlay Shares Municipal Bond ETF,PCX,Fixed Income,Municipal Bonds
+OVS,Overlay Shares Small Cap Equity ETF,PCX,Financials,Small Cap
+OVT,Overlay Shares Short Term Bond ETF,PCX,Fixed Income,Corporate Bonds
+PAB,PGIM ETF Trust - PGIM Active Aggregate Bond ETF,PCX,Fixed Income,Corporate Bonds
+PAK,Global X MSCI Pakistan ETF,PCX,Alternatives,Emerging Markets
+PALC,Pacer Lunt Large Cap Multi-Factor Alternator ETF,PCX,Alternatives,Large Cap
+PALL,Aberdeen Standard Physical Palladium Shares ETF,PCX,Commodities,
+PAMC,Pacer Lunt MidCap Multi-Factor Alternator ETF,PCX,Alternatives,Mid Cap
+PBD,Invesco Global Clean Energy ETF,PCX,Energy,Developed Markets
+PBE,Invesco Dynamic Biotechnology & Genome ETF,PCX,Health Care,Health Care
+PBJ,Invesco Dynamic Food & Beverage ETF,PCX,Consumer Staples,Developed Markets
+PBP,Invesco S&P 500 BuyWrite ETF,PCX,Derivatives,Developed Markets
+PBS,Invesco Dynamic Media ETF,PCX,Communication Services,Developed Markets
+PBW,Invesco WilderHill Clean Energy ETF,PCX,Energy,Developed Markets
+PBY,Prospect Capital Corporation,NYQ,Financials,
+PCEF,Invesco CEF Income Composite ETF,PCX,Financials,Equities
+PCY,Invesco Emerging Markets Sovereign Debt ETF,PCX,Fixed Income,Government Bonds
+PDBC,Invesco Optimum Yield Diversified Commodity Strategy No K-1 ETF,NGM,Commodities,
+PDEV,Principal International Multi-Factor ETF,NMS,Financials,Developed Markets
+PDN,Invesco FTSE RAFI Developed Markets ex-U.S. Small-Mid ETF,PCX,Financials,Small Cap
+PDP,Invesco DWA Momentum ETF,NMS,Financials,Developed Markets
+PEJ,Invesco Dynamic Leisure and Entertainment ETF,PCX,Consumer Discretionary,Developed Markets
+PEXL,Pacer US Export Leaders ETF,PCX,Financials,Developed Markets
+PEY,Invesco High Yield Equity Dividend Achievers ETF,NMS,Financials,Developed Markets
+PEZ,Invesco DWA Consumer Cyclicals Momentum ETF,NGM,Consumer Discretionary,Developed Markets
+PFF,iShares Preferred and Income Securities ETF,NMS,Financials,Corporate Bonds
+PFFA,Virtus InfraCap U.S. Preferred Stock ETF,PCX,Financials,Corporate Bonds
+PFFD,Global X U.S. Preferred ETF,PCX,Financials,Corporate Bonds
+PFFL,ETRACS 2xMonthly Pay Leveraged Preferred Stock Index ETN,PCX,Financials,Corporate Bonds
+PFFR,InfraCap REIT Preferred ETF,PCX,Financials,REITs
+PFFV,Global X Variable Rate Preferred ETF,PCX,Financials,Corporate Bonds
+PFI,Invesco DWA Financial Momentum ETF,NMS,Financials,Developed Markets
+PFIG,Invesco Fundamental Investment Grade Corporate Bond ETF,PCX,Fixed Income,Investment Grade Bonds
+PFLD,AAM Low Duration Preferred and Income Securities ETF,PCX,Fixed Income,Corporate Bonds
+PFM,Invesco Dividend Achievers ETF,NMS,Financials,Developed Markets
+PFXF,VanEck Vectors Preferred Securities ex Financials ETF,PCX,Financials,Corporate Bonds
+PGAL,Global X MSCI Portugal ETF,PCX,Financials,Emerging Markets
+PGF,Invesco Financial Preferred ETF,PCX,Financials,Corporate Bonds
+PGHY,Invesco Global Short Term High Yield Bond ETF,PCX,Fixed Income,High Yield Bonds
+PGJ,Invesco Golden Dragon China ETF,NGM,Financials,Emerging Markets
+PGM,iPath Series B Bloomberg Platinum Subindex Total Return ETN,PCX,Commodities,
+PGX,Invesco Preferred ETF,PCX,Financials,Corporate Bonds
+PHB,Invesco Fundamental High Yield Corporate Bond ETF,PCX,Fixed Income,High Yield Bonds
+PHDG,Invesco S&P 500 Downside Hedged ETF,PCX,Alternatives,Equities
+PHO,Invesco Water Resources ETF,NGM,Utilities,Materials
+PHYL,PGIM Active High Yield Bond ETF,PCX,Fixed Income,High Yield Bonds
+PICB,Invesco International Corporate Bond ETF,PCX,Fixed Income,Corporate Bonds
+PID,Invesco International Dividend Achievers ETF,NGM,Financials,Developed Markets
+PIE,Invesco DWA Emerging Markets Momentum ETF,NGM,Financials,Emerging Markets
+PIFI,ETF Series Solutions - ClearShares Piton Intermediate Fixed Income ETF,PCX,Fixed Income,Investment Grade Bonds
+PILL,Direxion Daily Pharmaceutical & Medical Bull 3X Shares ETF,PCX,Health Care,Trading
+PIN,Invesco India ETF,PCX,Information Technology,Emerging Markets
+PIO,Invesco Global Water ETF,NMS,Utilities,Materials
+PIZ,Invesco DWA Developed Markets Momentum ETF,NMS,Information Technology,Developed Markets
+PJB,PowerShares Dynamic Banking,PCX,Financials,Developed Markets
+PJF,PowerShares Dynamic Large Cap,PCX,Industrials,Large Cap
+PJG,PowerShares Dynamic Mid Cap,PCX,Industrials,Mid Cap
+PJM,PowerShares Dynamic Small Cap,NMS,Industrials,Small Cap
+PJP,Invesco Dynamic Pharmaceuticals ETF,PCX,Health Care,Developed Markets
+PKB,Invesco Dynamic Building & Construction ETF,PCX,Industrials,Developed Markets
+PKW,Invesco BuyBack Achievers ETF,NMS,Financials,Developed Markets
+PLAT,WisdomTree Growth Leaders Fund,PCX,Information Technology,Growth
+PLK,PowerShares Active Low Duration,PCX,Fixed Income,Corporate Bonds
+PLTM,GraniteShares Platinum Trust,PCX,Commodities,
+PLW,Invesco 1-30 Laddered Treasury ETF,NGM,Fixed Income,Treasury Bonds
+PNQI,Invesco NASDAQ Internet ETF,NMS,Information Technology,Growth
+POTX,Global X Cannabis ETF,NMS,Health Care,Growth
+PPA,Invesco Aerospace & Defense ETF,PCX,Industrials,Mid Cap
+PPH,VanEck Vectors Pharmaceutical ETF,NMS,Health Care,Mid Cap
+PPLT,Aberdeen Standard Physical Platinum Shares ETF,PCX,Commodities,
+PPTY,PPTY ‚Äì U.S. Diversified Real Estate ETF,PCX,Real Estate,REITs
+PQDI,Principal Spectrum Tax-Advantaged Dividend Active ETF,PCX,Financials,Corporate Bonds
+PQIN,PGIM QMA Strategic Alpha International Equity ETF,PCX,Financials,Developed Markets
+PQLC,PGIM QMA Strategic Alpha Large-Cap Core ETF,PCX,Financials,Large Cap
+PQSG,PGIM QMA Strategic Alpha Small-Cap Growth ETF,PCX,Financials,Small Cap
+PQSV,PGIM QMA Strategic Alpha Small-Cap Value ETF,PCX,Financials,Small Cap
+PREF,Principal Spectrum Preferred Securities Active ETF,PCX,Financials,High Yield Bonds
+PRF,Invesco FTSE RAFI US 1000 ETF,PCX,Financials,Large Cap
+PRFZ,Invesco FTSE RAFI US 1500 Small-Mid ETF,NGM,Financials,Small Cap
+PRS,Prudential Real Estate Income,NYQ,Real Estate,
+PSC,Principal U.S. Small-Cap Multi-Factor ETF,NMS,Financials,Small Cap
+PSCC,Invesco S&P SmallCap Consumer Staples ETF,NMS,Consumer Staples,Small Cap
+PSCD,Invesco S&P SmallCap Consumer Discretionary ETF,NGM,Consumer Discretionary,Small Cap
+PSCE,Invesco S&P SmallCap Energy ETF,NMS,Energy,Small Cap
+PSCF,Invesco S&P SmallCap Financials ETF,NMS,Financials,Small Cap
+PSCH,Invesco S&P SmallCap Health Care ETF,NGM,Health Care,Small Cap
+PSCI,Invesco S&P SmallCap Industrials ETF,NMS,Industrials,Small Cap
+PSCM,Invesco S&P SmallCap Materials ETF,NGM,Materials,Small Cap
+PSCT,Invesco S&P SmallCap Information Technology ETF,NGM,Information Technology,Small Cap
+PSCU,Invesco S&P SmallCap Utilities & Communication Services ETF,NGM,Utilities,Small Cap
+PSET,Principal Quality ETF,NGM,Financials,Mid Cap
+PSI,Invesco Dynamic Semiconductors ETF,PCX,Information Technology,Technology
+PSJ,Invesco Dynamic Software ETF,PCX,Information Technology,Growth
+PSK,SPDR ICE Preferred Securities ETF,PCX,Fixed Income,Corporate Bonds
+PSL,Invesco DWA Consumer Staples Momentum ETF,NMS,Consumer Staples,Blend
+PSP,Invesco Global Listed Private Equity ETF,PCX,Financials,Emerging Markets
+PSQ,ProShares Short QQQ,PCX,Derivatives,Large Cap
+PSR,Invesco Active U.S. Real Estate Fund,PCX,Real Estate,REITs
+PST,ProShares UltraShort 7-10 Year Treasury,PCX,Fixed Income,Treasury Bonds
+PTBD,Pacer Trendpilot US Bond ETF,PCX,Fixed Income,Corporate Bonds
+PTF,Invesco DWA Technology Momentum ETF,NMS,Information Technology,Growth
+PTH,Invesco DWA Healthcare Momentum ETF,NMS,Health Care,Growth
+PTIN,Pacer Trendpilot International ETF,PCX,Financials,Developed Markets
+PTMN,Portman Ridge Finance Corporation,NMS,Financials,
+PTO,PowerShares Ibbotson Alternativ,PCX,,
+PUI,Invesco DWA Utilities Momentum ETF,NGM,Utilities,Growth
+PULS,PGIM Ultra Short Bond ETF,PCX,Fixed Income,Corporate Bonds
+PUTW,WisdomTree CBOE S&P 500 PutWrite Strategy Fund,PCX,Alternatives,Blend
+PVI,Invesco VRDO Tax-Free ETF,PCX,Fixed Income,Municipal Bonds
+PWB,Invesco Dynamic Large Cap Growth ETF,PCX,Financials,Growth
+PWC,Invesco Dynamic Market ETF,PCX,Financials,Blend
+PWV,Invesco Dynamic Large Cap Value ETF,PCX,Financials,Value
+PWZ,Invesco California AMT-Free Municipal Bond ETF,PCX,Fixed Income,Municipal Bonds
+PXE,Invesco Dynamic Energy Exploration & Production ETF,PCX,Energy,Energy
+PXF,Invesco FTSE RAFI Developed Markets ex-U.S. ETF,PCX,Financials,Developed Markets
+PXH,Invesco FTSE RAFI Emerging Markets ETF,PCX,Financials,Emerging Markets
+PXI,Invesco DWA Energy Momentum ETF,NMS,Energy,Energy
+PXJ,Invesco Dynamic Oil & Gas Services ETF,PCX,Energy,Energy
+PXQ,Invesco Dynamic Networking ETF,PCX,Information Technology,Technology
+PY,Principal Value ETF,NGM,Financials,Value
+PYH,PowerShares Morningstar StockIn,PCX,Financials,
+PYPE,UBS ETRACS NYSE Pickens Core Midstream Index ETN,PCX,Energy,Energy
+PYS,PPlus Trust Series RRD-1 RRD-1 CTF CL A,NYQ,,
+PYZ,Invesco DWA Basic Materials Momentum ETF,NMS,Materials,Materials
+PZA,Invesco National AMT-Free Municipal Bond ETF,PCX,Fixed Income,Municipal Bonds
+PZD,Invesco MSCI Sustainable Future ETF,PCX,Financials,
+PZT,Invesco New York AMT-Free Municipal Bond ETF,PCX,Fixed Income,Municipal Bonds
+QABA,First Trust NASDAQ ABA Community Bank Index Fund,NGM,Financials,Small Cap
+QAI,IQ Hedge Multi-Strategy Tracker ETF,PCX,Alternatives,
+QARP,Xtrackers Russell 1000 US QARP ETF,PCX,Financials,Large Cap
+QAT,iShares MSCI Qatar ETF,NGM,Financials,Emerging Markets
+QCLN,First Trust NASDAQ Clean Edge Green Energy Index Fund,NMS,Energy,Developed Markets
+QDEF,FlexShares Quality Dividend Defensive Index Fund,PCX,Equities,Factors
+QDF,FlexShares Quality Dividend Index Fund,PCX,Equities,Factors
+QDIV,Global X S&P 500 Quality Dividend ETF,PCX,Equities,Large Cap
+QDYN,FlexShares Quality Dividend Dynamic Index Fund,PCX,Equities,Large Cap
+QED,IQ Hedge Event-Driven Tracker ETF,PCX,Alternatives,
+QEFA,SPDR MSCI EAFE StrategicFactors ETF,PCX,Equities,Developed Markets
+QEMM,SPDR MSCI Emerging Markets StrategicFactors ETF,PCX,Equities,Emerging Markets
+QGRO,American Century U.S. Quality Growth ETF,PCX,Equities,Growth
+QID,ProShares UltraShort QQQ,PCX,Derivatives,Trading
+QINT,American Century Quality Diversified International ETF,PCX,Equities,Developed Markets
+QLD,ProShares Ultra QQQ,PCX,Derivatives,Trading
+QLS,IQ Hedge Long/Short Tracker ETF,PCX,Alternatives,Equities
+QLT,QuantShares U.S. Market Neutral,PCX,Alternatives,
+QLTA,iShares Aaa - A Rated Corporate Bond ETF,PCX,Fixed Income,Corporate Bonds
+QLV,FlexShares US Quality Low Volatility Index Fund,PCX,Equities,Large Cap
+QLVD,FlexShares Developed Markets ex-US Quality Low Volatility Index Fund,PCX,Equities,Developed Markets
+QLVE,FlexShares Emerging Markets Quality Low Volatility Index Fund,PCX,Equities,Emerging Markets
+QMJ,Direxion S&P 500 High minus Low Quality ETF,PCX,Alternatives,Large Cap
+QMN,IQ Hedge Market Neutral Tracker ETF,PCX,Alternatives,
+QPT,AdvisorShares Q Portfolio Blended Allocation ETF,PCX,Alternatives,Blend
+QPX,AdvisorShares Q Dynamic Growth ETF,PCX,Alternatives,Growth
+QQC,Simplify Growth Equity Plus Convexity ETF,NGM,Information Technology,Growth
+QQD,Simplify Growth Equity Plus Downside Convexity ETF,NMS,Information Technology,Growth
+QQEW,First Trust NASDAQ-100 Equal Weighted Index Fund,NMS,Information Technology,Large Cap
+QQH,HCM Defender 100 Index ETF,PCX,Information Technology,Large Cap
+QQQ,Invesco QQQ Trust,NGM,Information Technology,Large Cap
+QQQE,Direxion NASDAQ-100 Equal Weighted Index Shares,PCX,Information Technology,Large Cap
+QQQJ,Invesco NASDAQ Next Gen 100 ETF,NMS,Information Technology,Large Cap
+QQQM,Invesco NASDAQ 100 ETF,NGM,Information Technology,Large Cap
+QQQN,VictoryShares Nasdaq Next 50 ETF,NMS,Information Technology,Large Cap
+QQXT,First Trust NASDAQ-100 Ex-Technology Sector Index Fund,NGM,Information Technology,Large Cap
+QRFT,QRAFT AI-Enhanced U.S. Large Cap ETF,PCX,Alternatives,Large Cap
+QSY,WisdomTree U.S. Quality Shareholder Yield Fund,PCX,Alternatives,Large Cap
+QTEC,First Trust NASDAQ-100-Technology Sector Index Fund,NMS,Information Technology,Large Cap
+QTUM,Defiance Quantum ETF,PCX,Information Technology,Technology
+QULL,ETRACS 2x Leveraged MSCI US Quality Factor TR ETN,PCX,Alternatives,Large Cap
+QUS,SPDR MSCI USA StrategicFactors ETF,PCX,Alternatives,Large Cap
+QVCD,"QVC, Inc. 6.375% Senior Secured",NYQ,Fixed Income,Corporate Bonds
+QWLD,SPDR MSCI World StrategicFactors ETF,PCX,Alternatives,
+QYLD,Global X NASDAQ 100 Covered Call ETF,NMS,Information Technology,
+QYLG,Global X Nasdaq 100 Covered Call & Growth ETF,NGM,Information Technology,
+RAAX,VanEck Vectors Real Asset Allocation ETF,PCX,Alternatives,Developed Markets
+RAFE,PIMCO RAFI ESG U.S. ETF PIMCO RAFI ESG U.S. ETF,PCX,Alternatives,
+RALS,ProShares RAFI Long/Short,PCX,Alternatives,
+RAVI,FlexShares Ready Access Variable Income Fund,PCX,Fixed Income,Bonds
+RAYC,Rayliant Quantamental China Equity ETF,PCX,Alternatives,
+RBIN,Nationwide Risk-Based International Equity ETF,PCX,Alternatives,Factors
+RBND,SPDR Bloomberg SASB Corporate Bond ESG Select ETF,PCX,Fixed Income,Corporate Bonds
+RBUS,Nationwide Risk-Based U.S. Equity ETF,PCX,Alternatives,Factors
+RCD,Invesco S&P 500 Equal Weight Consumer Discretionary ETF,PCX,Consumer Discretionary,Consumer Discretionary
+RDIV,Invesco S&P Ultra Dividend Revenue ETF,PCX,Equities,Factors
+RDOG,ALPS REIT Dividend Dogs ETF,PCX,Real Estate,REITs
+RDVY,First Trust Rising Dividend Achievers ETF,NMS,Equities,Factors
+RECS,Columbia Research Enhanced Core ETF,PCX,Equities,
+REET,iShares Global REIT ETF,PCX,Real Estate,REITs
+REIT,ALPS Active REIT ETF,NMS,Real Estate,REITs
+REK,ProShares Short Real Estate,PCX,Real Estate,REITs
+REML,Credit Suisse X-Links Monthly Pay 2xLeveraged Mortgage REIT ETN,PCX,Real Estate,REITs
+REMX,VanEck Vectors Rare Earth/Strategic Metals ETF,PCX,Materials,Materials
+RESP,WisdomTree U.S. ESG Fund,PCX,Equities,Large Cap
+RETL,Direxion Daily Retail Bull 3X Shares,PCX,Consumer Discretionary,Trading
+RETS,Direxion Daily Retail Bear 3X S,PCX,Consumer Discretionary,
+REVS,Columbia Research Enhanced Value ETF,PCX,Equities,Value
+REW,ProShares UltraShort Technology,PCX,Information Technology,Trading
+REZ,iShares Residential and Multisector Real Estate ETF,PCX,Real Estate,Residential Real Estate
+RFAP,First Trust RiverFront Dynamic Asia Pacific ETF,NMS,Equities,Emerging Markets
+RFCI,RiverFront Dynamic Core Income ETF,PCX,Fixed Income,Corporate Bonds
+RFDA,RiverFront Dynamic US Dividend Advantage ETF,PCX,Equities,Value
+RFDI,First Trust RiverFront Dynamic Developed International ETF,NGM,Equities,Developed Markets
+RFEM,First Trust RiverFront Dynamic Emerging Markets ETF,NMS,Equities,Emerging Markets
+RFEU,First Trust RiverFront Dynamic Europe ETF,NGM,Equities,Developed Markets
+RFFC,RiverFront Dynamic US Flex-Cap ETF,PCX,Equities,Blend
+RFG,Invesco S&P MidCap 400 Pure Growth ETF,PCX,Equities,Growth
+RFUN,RiverFront Dynamic Unconstrained Income ETF,PCX,Fixed Income,Corporate Bonds
+RFV,Invesco S&P MidCap 400 Pure Value ETF,PCX,Equities,Value
+RGI,Invesco S&P 500 Equal Weight Industrials ETF,PCX,Industrials,Mid Cap
+RHS,Invesco S&P 500 Equal Weight Consumer Staples ETF,PCX,Consumer Staples,Large Cap
+RIGS,RiverFront Strategic Income Fund,PCX,Fixed Income,Corporate Bonds
+RILYI,"B. Riley Financial, Inc. - 6.87",NGM,Fixed Income,Corporate Bonds
+RINF,ProShares Inflation Expectations ETF,PCX,Fixed Income,Inflation-Protected Securities
+RING,iShares MSCI Global Gold Miners ETF,NMS,Materials,Materials
+RISN,Inspire Tactical Balanced ESG ETF,PCX,Alternatives,Blend
+RJA,ELEMENTS Linked to the Rogers International Commodity Index - Agriculture Total Return,PCX,Commodities,
+RJI,ELEMENTS Linked to the Rogers International Commodity Index - Total Return,PCX,Commodities,Commodities Broad Basket
+RJN,ELEMENTS Linked to the Rogers International Commodity Index - Energy Total Return,PCX,Commodities,
+RJZ,ELEMENTS Linked to the Rogers International Commodity Index - Metals Total Return,PCX,Commodities,
+RLY,SPDR SSgA Multi-Asset Real Return ETF,PCX,Alternatives,Inflation-Protected Securities
+RMB,Guggenheim Yuan Bond ETF,PCX,Fixed Income,Government Bonds
+RNDM,First Trust Developed International Equity Select ETF,NGM,Equities,Developed Markets
+RNDV,First Trust US Equity Dividend Select ETF,NGM,Equities,Large Cap
+RNEM,First Trust Emerging Markets Equity Select ETF,NMS,Equities,Emerging Markets
+RNLC,First Trust Large Cap US Equity Select ETF,NGM,Equities,Large Cap
+RNMC,First Trust Mid Cap US Equity Select ETF,NGM,Equities,Mid Cap
+RNRG,Global X Renewable Energy Producers ETF,NGM,Energy,
+RNSC,First Trust Small Cap US Equity Select ETF,NGM,Equities,Small Cap
+ROAM,Hartford Multifactor Emerging Markets ETF,PCX,Equities,Emerging Markets
+ROBO,Robo Global Robotics and Automation Index ETF,PCX,Industrials,
+ROBT,First Trust Nasdaq Artificial Intelligence and Robotics ETF,NGM,Information Technology,Technology
+RODM,Hartford Multifactor Developed Markets (ex-US) ETF,PCX,Equities,Factors
+ROI,WisdomTree LargeCap Growth Fund,PCX,Equities,Growth
+ROKT,SPDR Kensho Final Frontiers ETF,PCX,Industrials,Industrials
+ROM,ProShares Ultra Technology,PCX,Information Technology,Trading
+ROOF,IQ U.S. Real Estate Small Cap ETF,PCX,Real Estate,REITs
+RORO,ATAC US Rotation ETF,PCX,Equities,Factors
+ROSC,Hartford Multifactor Small Cap ETF,PCX,Equities,Small Cap
+ROUS,Hartford Multifactor US Equity ETF,PCX,Equities,
+RPAR,RPAR Risk Parity ETF,PCX,Alternatives,Equities
+RPG,Invesco S&P 500 Pure Growth ETF,PCX,Equities,Growth
+RPV,Invesco S&P 500 Pure Value ETF,PCX,Equities,Value
+RSP,Invesco S&P 500 Equal Weight ETF,PCX,Equities,Large Cap
+RSU,Guggenheim 2x S&P 500 ETF,PCX,Equities,Large Cap
+RSW,Guggenheim Inverse 2x S&P 500 E,PCX,Equities,Large Cap
+RTH,VanEck Vectors Retail ETF,NMS,Equities,Developed Markets
+RTM,Invesco S&P 500 Equal Weight Materials ETF,PCX,Equities,Developed Markets
+RUSL,Direxion Daily Russia Bull 2X Shares,PCX,Derivatives,Emerging Markets
+RVNU,Xtrackers Municipal Infrastructure Revenue Bond ETF,PCX,Fixed Income,Municipal Bonds
+RWGV,Direxion Russell 1000 Growth Over Value ETF,PCX,Equities,Growth
+RWJ,Invesco S&P SmallCap 600 Revenue ETF,PCX,Equities,Small Cap
+RWK,Invesco S&P MidCap 400 Revenue ETF,PCX,Equities,Mid Cap
+RWL,Invesco S&P 500 Revenue ETF,PCX,Equities,Large Cap
+RWM,ProShares Short Russell2000,PCX,Equities,Small Cap
+RWO,SPDR Dow Jones Global Real Estate ETF,PCX,Equities,REITs
+RWR,SPDR Dow Jones REIT ETF,PCX,Equities,REITs
+RWVG,Direxion Russell 1000 Value Over Growth ETF,PCX,Equities,Value
+RWX,SPDR Dow Jones International Real Estate ETF,PCX,Equities,REITs
+RXD,ProShares UltraShort Health Care,PCX,Equities,Developed Markets
+RXI,iShares Global Consumer Discretionary ETF,PCX,Equities,Developed Markets
+RXL,ProShares Ultra Health Care,PCX,Equities,Developed Markets
+RYE,Invesco S&P 500 Equal Weight Energy ETF,PCX,Equities,Developed Markets
+RYF,Invesco S&P 500 Equal Weight Financials ETF,PCX,Equities,Financials
+RYH,Invesco S&P 500 Equal Weight Health Care ETF,PCX,Equities,Health Care
+RYJ,Invesco Raymond James SB-1 Equity ETF,PCX,Equities,Factors
+RYT,Invesco S&P 500 Equal Weight Technology ETF,PCX,Equities,Technology
+RYU,Invesco S&P 500 Equal Weight Utilities ETF,PCX,Equities,Utilities
+RZB,"Reinsurance Group of America, Incorporated",NYQ,Financials,
+RZG,Invesco S&P SmallCap 600 Pure Growth ETF,PCX,Equities,Factors
+RZV,Invesco S&P SmallCap 600 Pure Value ETF,PCX,Equities,Factors
+SAA,ProShares Ultra SmallCap600,PCX,Alternatives,Small Cap
+SAF,Saratoga Investment Corp 6.25% ,NYQ,Financials,
+SBB,ProShares Short SmallCap600,PCX,Alternatives,Small Cap
+SBIO,ALPS Medical Breakthroughs ETF,PCX,Health Care,Mid Cap
+SBM,ProShares Short Basic Materials,PCX,Materials,Trading
+SBUG,iPath Silver ETN,PCX,Commodities,
+SCC,ProShares UltraShort Consumer Services,PCX,Consumer Discretionary,Trading
+SCDL,ETRACS 2x Leveraged US Dividend Factor TR ETN,PCX,Financials,Trading
+SCHA,Schwab U.S. Small-Cap ETF,PCX,Financials,Small Cap
+SCHB,Schwab U.S. Broad Market ETF,PCX,Financials,Large Cap
+SCHC,Schwab International Small-Cap Equity ETF,PCX,Financials,Small Cap
+SCHD,Schwab U.S. Dividend Equity ETF,PCX,Fixed Income,Value
+SCHE,Schwab Emerging Markets Equity ETF,PCX,Fixed Income,Emerging Markets
+SCHF,Schwab International Equity ETF,PCX,Fixed Income,Developed Markets
+SCHG,Schwab U.S. Large-Cap Growth ETF,PCX,Fixed Income,Growth
+SCHH,Schwab U.S. REIT ETF,PCX,Real Estate,REITs
+SCHI,Schwab 5-10 Year Corporate Bond ETF,PCX,Fixed Income,Corporate Bonds
+SCHJ,Schwab 1-5 Year Corporate Bond ETF,PCX,Fixed Income,Corporate Bonds
+SCHK,Schwab 1000 ETF,PCX,Fixed Income,Large Cap
+SCHM,Schwab U.S. Mid-Cap ETF,PCX,Fixed Income,Mid Cap
+SCHO,Schwab Short-Term U.S. Treasury ETF,PCX,Fixed Income,Treasury Bonds
+SCHP,Schwab U.S. TIPS ETF,PCX,Fixed Income,Inflation-Protected Securities
+SCHQ,Schwab Long-Term U.S. Treasury ETF,PCX,Fixed Income,Treasury Bonds
+SCHR,Schwab Intermediate-Term U.S. Treasury ETF,PCX,Fixed Income,Treasury Bonds
+SCHV,Schwab U.S. Large-Cap Value ETF,PCX,Fixed Income,Value
+SCHX,Schwab U.S. Large-Cap ETF,PCX,Fixed Income,Large Cap
+SCHY,Schwab Strategic Trust - Schwab International Dividend Equity ETF,PCX,Fixed Income,Developed Markets
+SCHZ,Schwab U.S. Aggregate Bond ETF,PCX,Fixed Income,Investment Grade Bonds
+SCJ,iShares MSCI Japan Small-Cap ETF,PCX,Fixed Income,Small Cap
+SCO,ProShares UltraShort Bloomberg Crude Oil,PCX,Commodities,Trading
+SCZ,iShares MSCI EAFE Small-Cap ETF,NGM,Fixed Income,Small Cap
+SDCI,USCF SummerHaven Dynamic Commodity Strategy No K-1 Fund,PCX,Commodities,Commodities Broad Basket
+SDD,ProShares UltraShort SmallCap600,PCX,Derivatives,Trading
+SDEF,Sound Enhanced Fixed Income ETF,PCX,Fixed Income,Corporate Bonds
+SDEI,Sound Equity Income ETF,PCX,Fixed Income,
+SDEM,Global X MSCI SuperDividend Emerging Markets ETF,PCX,Fixed Income,Emerging Markets
+SDG,iShares MSCI Global Impact ETF,NMS,Fixed Income,
+SDGA,Impact Shares Sustainable Development Goals Global Equity ETF,PCX,Fixed Income,Factors
+SDIV,Global X SuperDividend ETF,PCX,Fixed Income,
+SDOG,ALPS Sector Dividend Dogs ETF,PCX,Fixed Income,Factors
+SDOW,ProShares UltraPro Short Dow30,PCX,Derivatives,Trading
+SDP,ProShares UltraShort Utilities,PCX,Derivatives,Trading
+SDS,ProShares UltraShort S&P500,PCX,Derivatives,Trading
+SDVY,First Trust SMID Cap Rising Dividend Achievers ETF,NMS,Fixed Income,
+SDY,SPDR S&P Dividend ETF,PCX,Fixed Income,Factors
+SEF,ProShares Short Financials,PCX,Financials,Trading
+SEIX,Virtus Seix Senior Loan ETF,PCX,Fixed Income,
+SENT,AdvisorShares Alpha DNA Equity Sentiment ETF,PCX,Financials,Blend
+SFB,Stifel Financial Corporation 5.,NYQ,Financials,
+SFY,SoFi Select 500 ETF,PCX,Financials,Blend
+SFYF,SoFi Social 50 ETF,PCX,Financials,Blend
+SFYX,SoFi Next 500 ETF,PCX,Financials,Blend
+SGDJ,Sprott Junior Gold Miners ETF,PCX,Materials,Small Cap
+SGDM,Sprott Gold Miners ETF,PCX,Materials,Large Cap
+SGG,iPath Series B Bloomberg Sugar Subindex Total Return ETN,PCX,Commodities,
+SGOL,Aberdeen Standard Gold ETF Trust,PCX,Commodities,
+SGOV,iShares 0-3 Month Treasury Bond ETF,PCX,Fixed Income,Treasury Bonds
+SH,ProShares Short S&P500,PCX,Derivatives,Large Cap
+SHBT,Russell 2000 High Beta ETF,PCX,Real Estate,Small Cap
+SHE,SPDR SSGA Gender Diversity Index ETF,PCX,Real Estate,Blend
+SHLD,VictoryShares Protect America ETF,NMS,Industrials,
+SHM,SPDR Nuveen Bloomberg Barclays Short Term Municipal Bond ETF,PCX,Fixed Income,Municipal Bonds
+SHMO,Russell 2000 High Momentum ETF,PCX,Real Estate,Small Cap
+SHV,iShares Short Treasury Bond ETF,NGM,Fixed Income,Treasury Bonds
+SHVY,Russell 2000 High Volatility ET,PCX,Real Estate,Small Cap
+SHY,iShares 1-3 Year Treasury Bond ETF,NGM,Fixed Income,Treasury Bonds
+SHYG,iShares 0-5 Year High Yield Corporate Bond ETF,PCX,Fixed Income,High Yield Bonds
+SHYL,Xtrackers Short Duration High Yield Bond ETF,PCX,Fixed Income,High Yield Bonds
+SIJ,ProShares UltraShort Industrials,PCX,Derivatives,Trading
+SIL,Global X Silver Miners ETF,PCX,Materials,Materials
+SILJ,ETFMG Prime Junior Silver Miners ETF,PCX,Materials,Materials
+SIMS,SPDR S&P Kensho Intelligent Structures ETF,PCX,Industrials,Utilities
+SIVR,Aberdeen Standard Physical Silver Shares ETF,PCX,Commodities,
+SIXA,6 Meridian Mega Cap Equity ETF,PCX,Real Estate,Large Cap
+SIXH,6 Meridian Hedged Equity-Index Option Strategy ETF,PCX,Real Estate,Large Cap
+SIXL,6 Meridian Low Beta Equity Strategy ETF,PCX,Real Estate,Large Cap
+SIXS,6 Meridian Small Cap Equity ETF,PCX,Real Estate,Small Cap
+SIZE,iShares MSCI USA Size Factor ETF,PCX,Real Estate,Small Cap
+SJB,ProShares Short High Yield,PCX,Derivatives,High Yield Bonds
+SJNK,SPDR Bloomberg Barclays Short Term High Yield Bond ETF,PCX,Fixed Income,High Yield Bonds
+SKF,ProShares UltraShort Financials,PCX,Derivatives,Trading
+SKOR,FlexShares Credit-Scored US Corporate Bond Index Fund,NMS,Fixed Income,Corporate Bonds
+SKYU,ProShares Ultra Cloud Computing,NMS,Derivatives,Trading
+SKYY,First Trust Cloud Computing ETF,NGM,Information Technology,Technology
+SLBT,Russell 2000 Low Beta ETF,PCX,Equities,Small Cap
+SLQD,iShares 0-5 Year Investment Grade Corporate Bond ETF,NMS,Fixed Income,Corporate Bonds
+SLV,iShares Silver Trust,PCX,Commodities,
+SLVO,Credit Suisse X-Links Silver Shares Covered Call ETN,NGM,Derivatives,
+SLVY,Russell 2000 Low Volatility ETF,PCX,,Small Cap
+SLX,VanEck Vectors ETF Trust - VanEck Vectors Steel ETF,PCX,Materials,Developed Markets
+SLY,SPDR S&P 600 Small Cap ETF,PCX,Equities,Small Cap
+SLYG,SPDR S&P 600 Small Cap Growth ETF,PCX,Equities,Small Cap
+SLYV,SPDR S&P 600 Small Cap Value ETF,PCX,Equities,Small Cap
+SMCP,AlphaMark Actively Managed Small Cap ETF,NMS,Equities,Small Cap
+SMDD,ProShares UltraPro Short MidCap400,PCX,Equities,Mid Cap
+SMDY,Syntax Stratified MidCap ETF,PCX,,Mid Cap
+SMEZ,SPDR EURO STOXX Small Cap ETF,PCX,Equities,Small Cap
+SMH,VanEck Vectors Semiconductor ETF,NMS,Information Technology,Technology
+SMHB,ETRACS 2xMonthly Pay Leveraged US Small Cap High Dividend ETN,PCX,,Small Cap
+SMLE,Xtrackers S&P SmallCap 600 ESG ETF,PCX,,Small Cap
+SMLF,iShares MSCI USA Small-Cap Multifactor ETF,PCX,,Small Cap
+SMLV,SPDR SSGA US Small Cap Low Volatility Index ETF,PCX,Equities,Small Cap
+SMMU,PIMCO Short Term Municipal Bond Active Exchange-Traded Fund,PCX,Fixed Income,Municipal Bonds
+SMN,ProShares UltraShort Basic Materials,PCX,Materials,Trading
+SMOG,VanEck Vectors Low Carbon Energy ETF,PCX,Energy,Developed Markets
+SNLN,Highland/iBoxx Senior Loan ETF,NGM,Fixed Income,Corporate Bonds
+SNPE,Xtrackers S&P 500 ESG ETF,PCX,Equities,Developed Markets
+SNSR,Global X Internet of Things ETF,NGM,Information Technology,
+SNUG,Alpha Architect Merlyn.AI Tactical Growth and Income ETF,NMS,Alternatives,
+SOCL,Global X Funds - Global X Social Media ETF,NGM,Communication Services,
+SOJB,The Southern Company JR SUB NT 76,NYQ,Fixed Income,Corporate Bonds
+SOJC,The Southern Company JR 2017B NT 77,NYQ,Fixed Income,Corporate Bonds
+SOXL,Direxion Daily Semiconductor Bull 3X Shares,PCX,Information Technology,Trading
+SOXQ,Invesco PHLX Semiconductor ETF,NGM,Information Technology,Technology
+SOXS,Direxion Daily Semiconductor Bear 3X Shares,PCX,Information Technology,Trading
+SOXX,iShares PHLX Semiconductor ETF,NGM,Information Technology,Technology
+SOYB,Teucrium Soybean,PCX,Commodities,
+SPAB,SPDR Portfolio Aggregate Bond ETF,PCX,Fixed Income,Investment Grade Bonds
+SPAK,Defiance Next Gen SPAC Derived ETF,PCX,Financials,
+SPBO,SPDR Portfolio Corporate Bond ETF,PCX,Fixed Income,Corporate Bonds
+SPCX,SPAC and New Issue ETF,PCX,Financials,
+SPD,Simplify US Equity PLUS Downside Convexity ETF,PCX,Financials,
+SPDN,Direxion Daily S&P 500 Bear 1X Shares,PCX,Derivatives,Trading
+SPDV,AAM S&P 500 High Dividend Value ETF,PCX,Financials,Value
+SPDW,SPDR Portfolio Developed World ex-US ETF,PCX,Financials,Developed Markets
+SPEM,SPDR Portfolio Emerging Markets ETF,PCX,Financials,Emerging Markets
+SPEU,SPDR Portfolio Europe ETF,PCX,Financials,Developed Markets
+SPFF,Global X SuperIncome Preferred ETF,PCX,Financials,
+SPGM,SPDR Portfolio MSCI Global Stock Market ETF,PCX,Financials,Developed Markets
+SPGP,Invesco S&P 500 GARP ETF,PCX,Financials,Growth
+SPHB,Invesco S&P 500 High Beta ETF,PCX,Financials,Factors
+SPHD,Invesco S&P 500 High Dividend Low Volatility ETF,PCX,Financials,Factors
+SPHQ,Invesco S&P 500 Quality ETF,PCX,Financials,Large Cap
+SPHY,SPDR Portfolio High Yield Bond ETF,PCX,Fixed Income,High Yield Bonds
+SPIB,SPDR Portfolio Intermediate Term Corporate Bond ETF,PCX,Fixed Income,Corporate Bonds
+SPIP,SPDR Portfolio TIPS ETF,PCX,Fixed Income,Inflation-Protected Securities
+SPLB,SPDR Portfolio Long Term Corporate Bond ETF,PCX,Fixed Income,Corporate Bonds
+SPLG,SPDR Portfolio S&P 500 ETF,PCX,Financials,Large Cap
+SPLV,Invesco S&P 500 Low Volatility ETF,PCX,Financials,Large Cap
+SPMB,SPDR Portfolio Mortgage Backed Bond ETF,PCX,Fixed Income,
+SPMD,SPDR Portfolio S&P 400 Mid Cap ETF,PCX,Financials,Mid Cap
+SPMO,Invesco S&P 500 Momentum ETF,PCX,Financials,Large Cap
+SPQQ,Siren Large Cap Blend Index ETF,NMS,Information Technology,Large Cap
+SPRE,SP Funds S&P Global REIT Sharia ETF,PCX,Real Estate,REITs
+SPSB,SPDR Portfolio Short Term Corporate Bond ETF,PCX,Fixed Income,Corporate Bonds
+SPSK,SP Funds Dow Jones Global Sukuk ETF,PCX,Fixed Income,Corporate Bonds
+SPSM,SPDR Portfolio S&P 600 Small Cap ETF,PCX,Alternatives,Small Cap
+SPTI,SPDR Portfolio Intermediate Term Treasury ETF,PCX,Fixed Income,Treasury Bonds
+SPTL,SPDR Portfolio Long Term Treasury ETF,PCX,Fixed Income,Treasury Bonds
+SPTM,SPDR Portfolio S&P 1500 Composite Stock Market ETF,PCX,Alternatives,Blend
+SPTS,SPDR Portfolio Short Term Treasury ETF,PCX,Fixed Income,Treasury Bonds
+SPUC,Simplify US Equity PLUS Upside Convexity ETF,PCX,Information Technology,
+SPUS,SP Funds S&P 500 Sharia Industry Exclusions ETF,PCX,Alternatives,Large Cap
+SPUU,Direxion Daily S&P 500 Bull 2X Shares,PCX,Alternatives,Large Cap
+SPVM,Invesco S&P 500 Value with Momentum ETF,PCX,Alternatives,Value
+SPVU,Invesco S&P 500 Enhanced Value ETF,PCX,Alternatives,Value
+SPXB,ProShares S&P 500 Bond ETF,PCX,Fixed Income,Corporate Bonds
+SPXE,ProShares S&P 500 ex-Energy ETF,PCX,Alternatives,Large Cap
+SPXL,Direxion Daily S&P500 Bull 3X Shares,PCX,Alternatives,Large Cap
+SPXN,ProShares S&P 500 ex-Financials ETF,PCX,Alternatives,Large Cap
+SPXS,Direxion Daily S&P 500 Bear 3X Shares,PCX,Derivatives,Large Cap
+SPXT,ProShares S&P 500 ex-Technology ETF,PCX,Alternatives,Large Cap
+SPXU,ProShares UltraPro Short S&P500,PCX,Derivatives,Large Cap
+SPXV,ProShares S&P 500 ex-Health Care ETF,PCX,Alternatives,Large Cap
+SPXZ,Morgan Creek - Exos SPAC Originated ETF,PCX,Alternatives,Factors
+SPY,SPDR S&P 500 ETF Trust,PCX,Alternatives,Large Cap
+SPYC,Simplify US Equity PLUS Convexity ETF,PCX,Alternatives,
+SPYD,SPDR Portfolio S&P 500 High Dividend ETF,PCX,Alternatives,Large Cap
+SPYG,SPDR Portfolio S&P 500 Growth ETF,PCX,Alternatives,Growth
+SPYV,SPDR Portfolio S&P 500 Value ETF,PCX,Equities,Value
+SPYX,SPDR S&P 500 Fossil Fuel Reserves Free ETF,PCX,Equities,Large Cap
+SQEW,LeaderShares Equity Skew ETF,PCX,,
+SQLV,Legg Mason Small-Cap Quality Value ETF,NGM,Equities,Value
+SQQQ,ProShares UltraPro Short QQQ,NMS,Equities,Trading
+SRET,Global X SuperDividend REIT ETF,NGM,Real Estate,REITs
+SRLN,SPDR Blackstone Senior Loan ETF,PCX,Fixed Income,Bonds
+SRS,ProShares UltraShort Real Estate,PCX,Real Estate,Trading
+SRTY,ProShares UltraPro Short Russell2000,PCX,Equities,Small Cap
+SRVR,Pacer Benchmark Data & Infrastructure Real Estate SCTR ETF,PCX,Real Estate,REITs
+SSAM,Rockledge SectorSAM ETF,PCX,,
+SSG,ProShares UltraShort Semiconductors,PCX,Derivatives,Trading
+SSLY,Syntax Stratified SmallCap ETF,PCX,Equities,Small Cap
+SSO,ProShares Ultra S&P500,PCX,Derivatives,Large Cap
+SSPY,Syntax Stratified LargeCap ETF,PCX,,Large Cap
+SSUS,Day Hagan/Ned Davis Research Smart Sector ETF,PCX,Equities,Factors
+STIP,iShares 0-5 Year TIPS Bond ETF,PCX,Fixed Income,Inflation-Protected Securities
+STNC,Stance Equity ESG Large Cap Core ETF,PCX,Information Technology,Large Cap
+STPZ,PIMCO 1-5 Year U.S. TIPS Index Exchange-Traded Fund,PCX,Fixed Income,Inflation-Protected Securities
+SUB,iShares Short-Term National Muni Bond ETF,PCX,Fixed Income,Municipal Bonds
+SUBZ,Roundhill Streaming Services & Technology ETF,PCX,Information Technology,
+SUSA,iShares MSCI USA ESG Select ETF,PCX,Information Technology,Developed Markets
+SUSB,iShares ESG 1-5 Year USD Corporate Bond ETF,NMS,Fixed Income,Corporate Bonds
+SUSC,iShares ESG USD Corporate Bond ETF,NGM,Fixed Income,Corporate Bonds
+SUSL,iShares ESG MSCI USA Leaders ETF,NMS,Information Technology,Developed Markets
+SVOL,Simplify Volatility Premium ETF,PCX,Derivatives,Factors
+SWAN,Amplify BlackSwan Growth & Treasury Core ETF,PCX,Alternatives,
+SYE,SPDR MFS Systematic Core Equity ETF,PCX,Financials,Blend
+SYG,SPDR MFS Systematic Growth Equity ETF,PCX,Financials,Growth
+SYUS,Syntax Stratified U.S. Total Market ETF,PCX,Financials,Blend
+SYV,SPDR MFS Systematic Value Equity ETF,PCX,Financials,Value
+SZK,ProShares UltraShort Consumer Goods,PCX,Consumer Staples,Trading
+SZNE,Pacer CFRA-Stovall Equal Weight Seasonal Rotation ETF,PCX,Financials,
+TAAG,Trend Aggregation Growth ETF,PCX,Financials,Blend
+TACE,Trend Aggregation Conservative ETF,PCX,Financials,Government Bonds
+TADS,Trend Aggregation Dividend Stock ETF,PCX,Financials,Growth
+TAGS,Teucrium Agricultural Fund,PCX,Commodities,
+TAN,Invesco Solar ETF,PCX,Energy,Developed Markets
+TAXF,American Century Diversified Municipal Bond ETF,PCX,Fixed Income,Municipal Bonds
+TBF,ProShares Short 20+ Year Treasury,PCX,Fixed Income,Treasury Bonds
+TBT,ProShares UltraShort 20+ Year Treasury,PCX,Fixed Income,Treasury Bonds
+TBX,ProShares Short 7-10 Year Treasury,PCX,Fixed Income,Treasury Bonds
+TCHP,T. Rowe Price Blue Chip Growth ETF,PCX,Information Technology,Growth
+TDIV,First Trust NASDAQ Technology Dividend Index Fund,NGM,Information Technology,Growth
+TDSA,Cabana Target Drawdown 5 ETF,PCX,Alternatives,
+TDSB,Cabana Target Drawdown 7 ETF,PCX,Alternatives,
+TDSC,Cabana Target Drawdown 10 ETF,PCX,Alternatives,
+TDSD,Cabana Target Drawdown 13 ETF,PCX,Alternatives,
+TDSE,Cabana Target Drawdown 16 ETF,PCX,Alternatives,
+TDTF,FlexShares iBoxx 5-Year Target Duration TIPS Index Fund,PCX,Fixed Income,Inflation-Protected Securities
+TDTT,FlexShares iBoxx 3-Year Target Duration TIPS Index Fund,PCX,Fixed Income,Inflation-Protected Securities
+TDVG,T. Rowe Price Dividend Growth ETF,PCX,Information Technology,Growth
+TECB,iShares U.S. Tech Breakthrough Multisector ETF,PCX,Information Technology,Developed Markets
+TECL,Direxion Daily Technology Bull 3X Shares,PCX,Information Technology,Developed Markets
+TECS,Direxion Daily Technology Bear 3X Shares,PCX,Information Technology,Developed Markets
+TEQI,T. Rowe Price Equity Income ETF,PCX,Alternatives,Value
+TERM,EquityCompass Tactical Risk Manager ETF,PCX,Alternatives,Large Cap
+TFI,SPDR Nuveen Bloomberg Barclays Municipal Bond ETF,PCX,Fixed Income,Municipal Bonds
+TFLO,iShares Treasury Floating Rate Bond ETF,PCX,Fixed Income,Treasury Bonds
+TGIF,SoFi Weekly Income ETF,PCX,Fixed Income,High Yield Bonds
+TGRW,T. Rowe Price Growth Stock ETF,PCX,Financials,Growth
+THCX,The Cannabis ETF,PCX,Health Care,Developed Markets
+THD,iShares MSCI Thailand ETF,PCX,Financials,Emerging Markets
+THNQ,Robo Global Artificial Intelligence ETF,PCX,Information Technology,Technology
+TIP,iShares TIPS Bond ETF,PCX,Fixed Income,Inflation-Protected Securities
+TIPX,SPDR Bloomberg Barclays 1-10 Year TIPS ETF,PCX,Fixed Income,Inflation-Protected Securities
+TIPZ,PIMCO Broad U.S. TIPS Index Exchange-Traded Fund,PCX,Fixed Income,Inflation-Protected Securities
+TLH,iShares 10-20 Year Treasury Bond ETF,PCX,Fixed Income,Treasury Bonds
+TLT,iShares 20+ Year Treasury Bond ETF,NGM,Fixed Income,Treasury Bonds
+TLTD,FlexShares Morningstar Developed Markets ex-US Factor Tilt Index Fund,PCX,Information Technology,Developed Markets
+TLTE,FlexShares Morningstar Emerging Markets Factor Tilt Index Fund,PCX,Information Technology,Emerging Markets
+TMF,Direxion Daily 20+ Year Treasury Bull 3X Shares,PCX,Fixed Income,Treasury Bonds
+TMV,Direxion Daily 20+ Year Treasury Bear 3X Shares,PCX,Fixed Income,Treasury Bonds
+TNA,Direxion Daily Small Cap Bull 3X Shares,PCX,Financials,Small Cap
+TOK,iShares MSCI Kokusai ETF,PCX,Financials,Developed Markets
+TOLZ,ProShares DJ Brookfield Global Infrastructure ETF,PCX,Real Estate,Developed Markets
+TOTL,SPDR DoubleLine Total Return Tactical ETF,PCX,Fixed Income,Investment Grade Bonds
+TPAY,Ecofin Digital Payments Infrastructure Fund,PCX,Information Technology,Developed Markets
+TPHD,Timothy Plan High Dividend Stock ETF,PCX,Financials,Value
+TPIF,Timothy Plan International ETF,PCX,Financials,Developed Markets
+TPLC,Timothy Plan US Large/Mid Cap Core ETF,PCX,Financials,Large Cap
+TPOR,Direxion Daily Transportation Bull 3X Shares,PCX,Industrials,Trading
+TPSC,Timothy Plan US Small Cap Core ETF,PCX,Financials,Small Cap
+TPVY,TriplePoint Venture Growth BDC Corp.,NYQ,Financials,
+TPYP,Tortoise North American Pipeline Fund,PCX,Energy,Energy
+TQQQ,ProShares UltraPro QQQ,NMS,Information Technology,Large Cap
+TRND,Pacer Trendpilot Fund of Funds ETF,PCX,Alternatives,Developed Markets
+TRXT,PIMCO Total Return Exchange-Tra,PCX,Fixed Income,Investment Grade Bonds
+TSXV,Global X S&P TSX Venture 30 Can,PCX,,Small Cap
+TTT,ProShares UltraPro Short 20+ Year Treasury,PCX,Fixed Income,Treasury Bonds
+TUR,iShares MSCI Turkey ETF,NMS,Equities,Emerging Markets
+TUSA,First Trust Total US Market AlphaDEX ETF,NGM,Equities,Blend
+TWIO,Trajan Wealth Income Opportunities ETF,PCX,Equities,Corporate Bonds
+TWM,ProShares UltraShort Russell2000,PCX,Equities,Small Cap
+TYD,Direxion Daily 7-10 Year Treasury Bull 3X Shares,PCX,Equities,Treasury Bonds
+TYH,Direxion Technology Bull 3X Sha,PCX,Equities,Developed Markets
+TYO,Direxion Daily 7-10 Year Treasury Bear 3X Shares,PCX,Equities,Treasury Bonds
+TZA,Direxion Daily Small Cap Bear 3X Shares,PCX,Equities,Small Cap
+UAE,iShares MSCI UAE ETF,NMS,Equities,Emerging Markets
+UBD,Guggenheim U.S. Capital Markets,NMS,,
+UBOT,"Direxion Daily Robotics, Artificial Intelligence & Automation Index Bull 2X Shares",PCX,Information Technology,Trading
+UBR,ProShares Ultra MSCI Brazil Capped,PCX,Financials,Emerging Markets
+UBT,ProShares Ultra 20+ Year Treasury,PCX,Fixed Income,Treasury Bonds
+UCC,ProShares Ultra Consumer Services,PCX,Equities,Developed Markets
+UCIB,UBS ETRACS UBS Bloomberg Constant Maturity Commodity Index (CMCI) Total Return ETN Series B,PCX,Commodities,Investment Grade Bonds
+UCO,ProShares Ultra Bloomberg Crude Oil,PCX,Equities,Trading
+UCON,First Trust TCW Unconstrained Plus Bond ETF,PCX,Equities,Corporate Bonds
+UCYB,ProShares Ultra Nasdaq Cybersecurity,NGM,Equities,Developed Markets
+UDN,Invesco DB US Dollar Index Bearish Fund,PCX,Equities,Currencies
+UDOW,ProShares UltraPro Dow30,PCX,Equities,Large Cap
+UEVM,VictoryShares USAA MSCI Emerging Markets Value Momentum ETF,PCX,Financials,Emerging Markets
+UFO,Procure Space ETF,NMS,Industrials,
+UGA,"United States Gasoline Fund, LP",PCX,Energy,
+UGCE,Uncommon Portfolio Design Core Equity ETF,PCX,Financials,
+UGE,ProShares Ultra Consumer Goods,PCX,Consumer Staples,Trading
+UGL,ProShares Ultra Gold,PCX,Commodities,Trading
+UITB,VictoryShares USAA Core Intermediate-Term Bond ETF,PCX,Equities,Corporate Bonds
+UIVM,VictoryShares USAA MSCI International Value Momentum ETF,PCX,Equities,Value
+UJB,ProShares Ultra High Yield,PCX,Fixed Income,High Yield Bonds
+ULE,ProShares Ultra Euro,PCX,Currencies,Trading
+ULQ,Guggenheim U.S. Capital Markets,NMS,,
+ULST,SPDR SSgA Ultra Short Term Bond ETF,PCX,Fixed Income,Corporate Bonds
+ULTR,IQ Ultra Short Duration ETF,PCX,Fixed Income,Corporate Bonds
+ULVM,VictoryShares USAA MSCI USA Value Momentum ETF,PCX,Alternatives,Blend
+UMDD,ProShares UltraPro MidCap400,PCX,Derivatives,Mid Cap
+UMI,USCF Midstream Energy Income Fund,PCX,Energy,Mid Cap
+UNG,"United States Natural Gas Fund, LP",PCX,Commodities,
+UNL,"United States 12 Month Natural Gas Fund, LP",PCX,Commodities,
+UNMA,Unum Group 6.250% JR NT58,NYQ,Fixed Income,Corporate Bonds
+UPRO,ProShares UltraPro S&P500,PCX,Derivatives,Large Cap
+UPV,ProShares Ultra FTSE Europe,PCX,Derivatives,Developed Markets
+UPW,ProShares Ultra Utilities,PCX,Derivatives,Trading
+URA,Global X Uranium ETF,PCX,Materials,Developed Markets
+URE,ProShares Ultra Real Estate,PCX,Real Estate,REITs
+URNM,North Shore Global Uranium Mining ETF,PCX,Materials,Developed Markets
+URTH,iShares MSCI World ETF,PCX,Financials,Developed Markets
+URTY,ProShares UltraPro Russell2000,PCX,Financials,Small Cap
+USAI,Pacer American Energy Independence ETF,PCX,Energy,Developed Markets
+USCI,"United States Commodity Index Fund, LP",PCX,Commodities,
+USD,ProShares Ultra Semiconductors,PCX,Information Technology,Developed Markets
+USDU,WisdomTree Bloomberg U.S. Dollar Bullish Fund,PCX,Currencies,Currencies
+USFR,WisdomTree Floating Rate Treasury Fund,PCX,Fixed Income,Treasury Bonds
+USHG,AGFiQ Dynamic Hedged U.S. Equity ETF,PCX,Equities,Large Cap
+USI,Principal Ultra-Short Active Income ETF,PCX,Fixed Income,Investment Grade Bonds
+USIG,iShares Broad USD Investment Grade Corporate Bond ETF,NGM,Fixed Income,Corporate Bonds
+USL,"United States 12 Month Oil Fund, LP",PCX,Energy,
+USLB,Invesco Russell 1000 Low Beta Equal Weight ETF,NGM,Equities,Large Cap
+USMC,Principal U.S. Mega-Cap ETF,NMS,Equities,Large Cap
+USML,ETRACS 2x Leveraged MSCI US Minimum Volatility Factor TR ETN,PCX,Equities,Large Cap
+USO,"United States Oil Fund, LP",PCX,Energy,
+USOI,Credit Suisse X-Links Crude Oil Shares Covered Call ETNs,NGM,Energy,
+USRT,iShares Core U.S. REIT ETF,PCX,Real Estate,REITs
+USSG,Xtrackers MSCI USA ESG Leaders Equity ETF,PCX,Alternatives,Large Cap
+UST,ProShares Ultra 7-10 Year Treasury,PCX,Fixed Income,Treasury Bonds
+USTB,VictoryShares USAA Core Short-Term Bond ETF,PCX,Fixed Income,Treasury Bonds
+USVM,VictoryShares USAA MSCI USA Small Cap Value Momentum ETF,PCX,Alternatives,Value
+USXF,iShares ESG Advanced MSCI USA ETF,NGM,Alternatives,Developed Markets
+UTES,Virtus Reaves Utilities ETF,PCX,Utilities,
+UTRN,Vesper U.S. Large Cap Short-Term Reversal Strategy ETF,PCX,Alternatives,Large Cap
+UTSL,Direxion Daily Utilities Bull 3X Shares,PCX,Utilities,Trading
+UUP,Invesco DB US Dollar Index Bullish Fund,PCX,Currencies,Money Market Instruments
+UWM,ProShares Ultra Russell2000,PCX,Alternatives,Small Cap
+UXI,ProShares Ultra Industrials,PCX,Industrials,Trading
+UYG,ProShares Ultra Financials,PCX,Financials,Trading
+UYM,ProShares Ultra Basic Materials,PCX,Materials,Trading
+UZB,United States Cellular Corporation SR NT 120163,NYQ,Fixed Income,Corporate Bonds
+VABS,Virtus Newfleet ABS/MBS ETF,PCX,Fixed Income,Corporate Bonds
+VALQ,American Century STOXX U.S. Quality Value ETF,PCX,Equities,Value
+VALT,ETFMG Sit Ultra Short ETF,PCX,Fixed Income,Money Market Instruments
+VAW,Vanguard Materials Index Fund ETF Shares,PCX,Materials,Small Cap
+VB,Vanguard Small-Cap Index Fund ETF Shares,PCX,Equities,Small Cap
+VBK,Vanguard Small-Cap Growth Index Fund ETF Shares,PCX,Equities,Small Cap
+VBND,Vident Core U.S. Bond Strategy ETF,PCX,Fixed Income,Corporate Bonds
+VBR,Vanguard Small-Cap Value Index Fund ETF Shares,PCX,Equities,Small Cap
+VCAR,Simplify Volt RoboCar Disruption and Tech ETF,PCX,Information Technology,Technology
+VCIT,Vanguard Intermediate-Term Corporate Bond Index Fund ETF Shares,NGM,Fixed Income,Corporate Bonds
+VCLO,Simplify Volt Cloud and Cybersecurity Disruption ETF,PCX,Information Technology,Technology
+VCLT,Vanguard Long-Term Corporate Bond Index Fund ETF Shares,NMS,Fixed Income,Corporate Bonds
+VCR,Vanguard Consumer Discretionary Index Fund ETF Shares,PCX,Consumer Discretionary,Value
+VCSH,Vanguard Short-Term Corporate Bond Index Fund ETF Shares,NGM,Fixed Income,Corporate Bonds
+VDC,Vanguard Consumer Staples Index Fund ETF Shares,PCX,Consumer Staples,Value
+VDE,Vanguard Energy Index Fund ETF Shares,PCX,Energy,Value
+VEA,Vanguard FTSE Developed Markets Index Fund ETF Shares,PCX,Equities,Developed Markets
+VEGA,AdvisorShares STAR Global Buy-Write ETF,PCX,Alternatives,
+VEGI,iShares MSCI Global Agriculture Producers ETF,PCX,Materials,Materials
+VEGN,US Vegan Climate ETF,PCX,Equities,Factors
+VETS,Pacer Military Times Best Employers ETF,NMS,Industrials,Factors
+VEU,Vanguard FTSE All-World ex-US Index Fund ETF Shares,PCX,Real Estate,Developed Markets
+VFH,Vanguard Financials Index Fund ETF Shares,PCX,Financials,Financials
+VFIN,Simplify Volt Fintech Disruption ETF,PCX,Information Technology,Technology
+VGIT,Vanguard Intermediate-Term Treasury Index Fund ETF Shares,NMS,Fixed Income,Treasury Bonds
+VGK,Vanguard FTSE Europe Index Fund ETF Shares,PCX,Equities,Developed Markets
+VGLT,Vanguard Long-Term Treasury Index Fund ETF Shares,NMS,Fixed Income,Treasury Bonds
+VGSH,Vanguard Short-Term Treasury Index Fund ETF Shares,NMS,Fixed Income,Treasury Bonds
+VGT,Vanguard Information Technology Index Fund ETF Shares,PCX,Information Technology,Developed Markets
+VHT,Vanguard Health Care Index Fund ETF Shares,PCX,Health Care,Developed Markets
+VICE,AdvisorShares Vice ETF,PCX,Alternatives,Developed Markets
+VIDI,Vident International Equity Fund,PCX,Alternatives,Developed Markets
+VIG,Vanguard Dividend Appreciation Index Fund ETF Shares,PCX,Alternatives,Developed Markets
+VIGI,Vanguard International Dividend Appreciation Index Fund ETF Shares,NMS,Alternatives,Developed Markets
+VIOG,Vanguard S&P Small-Cap 600 Growth Index Fund ETF Shares,PCX,Alternatives,Small Cap
+VIOO,Vanguard S&P Small-Cap 600 Index Fund ETF Shares,PCX,Alternatives,Small Cap
+VIOV,Vanguard S&P Small-Cap 600 Value Index Fund ETF Shares,PCX,Alternatives,Small Cap
+VIS,Vanguard Industrials Index Fund ETF Shares,PCX,Industrials,Developed Markets
+VLU,SPDR S&P 1500 Value Tilt ETF,PCX,Alternatives,Value
+VMBS,Vanguard Mortgage-Backed Securities Index Fund ETF Shares,NGM,Fixed Income,Investment Grade Bonds
+VNLA,Janus Henderson Short Duration Income ETF,PCX,Fixed Income,Corporate Bonds
+VNMC,Natixis Vaughan Nelson Mid Cap ETF,PCX,Financials,Mid Cap
+VNQ,Vanguard Real Estate Index Fund ETF Shares,PCX,Real Estate,REITs
+VNQI,Vanguard Global ex-U.S. Real Estate Index Fund ETF Shares,NGM,Real Estate,REITs
+VNSE,Natixis Vaughan Nelson Select ETF,PCX,Financials,Blend
+VO,Vanguard Mid-Cap Index Fund ETF Shares,PCX,Financials,Mid Cap
+VOE,Vanguard Mid-Cap Value Index Fund ETF Shares,PCX,Financials,Value
+VONE,Vanguard Russell 1000 Index Fund ETF Shares,NGM,Financials,Large Cap
+VONG,Vanguard Russell 1000 Growth Index Fund ETF Shares,NMS,Financials,Growth
+VONV,Vanguard Russell 1000 Value Index Fund ETF Shares,NGM,Financials,Value
+VOO,Vanguard S&P 500 ETF,PCX,Financials,Large Cap
+VOOG,Vanguard S&P 500 Growth Index Fund ETF Shares,PCX,Financials,Growth
+VOOV,Vanguard S&P 500 Value Index Fund ETF Shares,PCX,Financials,Value
+VOT,Vanguard Mid-Cap Growth Index Fund ETF Shares,PCX,Financials,Growth
+VOX,Vanguard Communication Services Index Fund ETF Shares,PCX,Communication Services,Blend
+VPC,Virtus Private Credit ETF,PCX,Financials,Bonds
+VPL,Vanguard FTSE Pacific Index Fund ETF Shares,PCX,Financials,Developed Markets
+VPN,Global X Data Center REITs & Digital Infrastructure ETF,NGM,Real Estate,REITs
+VPOP,Simplify Volt Pop Culture Disruption ETF,PCX,Financials,Blend
+VPU,Vanguard Utilities Index Fund ETF Shares,PCX,Utilities,Blend
+VRAI,Virtus Real Asset Income ETF,PCX,Real Estate,Factors
+VRIG,Invesco Variable Rate Investment Grade ETF,NMS,Fixed Income,Investment Grade Bonds
+VROM,Global X/ Auto ETF,PCX,,
+VRP,Invesco Variable Rate Preferred ETF,PCX,Fixed Income,Bonds
+VSDA,VictoryShares Dividend Accelerator ETF,NMS,Financials,Blend
+VSL,Volshares Large Cap ETF,PCX,Financials,Large Cap
+VSLU,ETF Opportunities Trust - Applied Finance Valuation Large Cap ETF,PCX,Financials,Large Cap
+VSMV,VictoryShares US Multi-Factor Minimum Volatility ETF,NGM,Financials,Blend
+VSS,Vanguard FTSE All-World ex-US Small-Cap Index Fund ETF Shares,PCX,Financials,Small Cap
+VT,Vanguard Total World Stock Index Fund ETF Shares,PCX,Financials,Blend
+VTC,Vanguard Total Corporate Bond ETF ETF Shares,NGM,Fixed Income,Corporate Bonds
+VTEB,Vanguard Tax-Exempt Bond Index Fund ETF Shares,PCX,Fixed Income,Municipal Bonds
+VTHR,Vanguard Russell 3000 Index Fund ETF Shares,NMS,Financials,Large Cap
+VTI,Vanguard Total Stock Market Index Fund ETF Shares,PCX,Financials,Blend
+VTIP,Vanguard Short-Term Inflation-Protected Securities Index Fund ETF Shares,NMS,Fixed Income,Inflation-Protected Securities
+VTRN,VictoryShares Top Veteran Employers ETF,NGM,Financials,Blend
+VTV,Vanguard Value Index Fund ETF Shares,PCX,Financials,Value
+VTWG,Vanguard Russell 2000 Growth Index Fund ETF Shares,NGM,Financials,Growth
+VTWO,Vanguard Russell 2000 Index Fund ETF Shares,NMS,Financials,Small Cap
+VTWV,Vanguard Russell 2000 Value Index Fund ETF Shares,NMS,Financials,Value
+VUG,Vanguard Growth Index Fund ETF Shares,PCX,Financials,Growth
+VUSE,Vident Core U.S. Equity Fund,PCX,Financials,Blend
+VV,Vanguard Large-Cap Index Fund ETF Shares,PCX,Information Technology,Large Cap
+VWO,Vanguard FTSE Emerging Markets Index Fund ETF Shares,PCX,Financials,Emerging Markets
+VWOB,Vanguard Emerging Markets Government Bond Index Fund ETF Shares,NGM,Fixed Income,Government Bonds
+VXF,Vanguard Extended Market Index Fund ETF Shares,PCX,Financials,Mid Cap
+VXUS,Vanguard Total International Stock Index Fund ETF Shares,NGM,Financials,Developed Markets
+VYM,Vanguard High Dividend Yield Index Fund ETF Shares,PCX,Financials,Value
+VYMI,Vanguard International High Dividend Yield Index Fund ETF Shares,NGM,Financials,Value
+WALA,Western Alliance Bancorporation SUB DEBENTURS 56,NYQ,Fixed Income,
+WANT,Direxion Daily Cnsmr Discret Bull 3XShrs,PCX,Consumer Discretionary,Trading
+WBIE,WBI BullBear Rising Income 3000 ETF,PCX,Alternatives,Blend
+WBIF,WBI BullBear Value 3000 ETF,PCX,Alternatives,Value
+WBIG,WBI BullBear Yield 3000 ETF,PCX,Alternatives,Value
+WBII,WBI BullBear Global Income ETF,PCX,Alternatives,Blend
+WBIL,WBI BullBear Quality 3000 ETF,PCX,Alternatives,Blend
+WBIN,WBI BullBear Trend Switch US Total Return ETF,PCX,Fixed Income,Factors
+WBIT,WBI BullBear Trend Switch US 3000 Total Return ETF,PCX,Alternatives,Blend
+WBIY,WBI Power Factor High Dividend ETF,PCX,Financials,Value
+WBND,Western Asset Total Return ETF,NMS,Fixed Income,Investment Grade Bonds
+WCAT,Jefferies TR/J CRB Wildcatters ,PCX,Energy,
+WCBR,WisdomTree Cybersecurity Fund,NGM,Information Technology,
+WCLD,WisdomTree Cloud Computing Fund,NMS,Information Technology,Growth
+WDIV,SPDR S&P Global Dividend ETF,PCX,Financials,Developed Markets
+WEAT,Teucrium Wheat,PCX,Commodities,
+WEBL,Direxion Daily Dow Jones Internet Bull 3X Shares,PCX,Information Technology,Trading
+WEBS,Direxion Daily Dow Jones Internet Bear 3X Shares,PCX,Information Technology,Trading
+WFH,Direxion Work From Home ETF,PCX,Information Technology,Technology
+WFVK,Wilshire 5000 Total Market ETF,PCX,,Large Cap
+WGLD,Wilshire wShares Enhanced Gold Trust ETF,PCX,Commodities,
+WHFBZ,"WhiteHorse Finance, Inc. - 6.50",NMS,Financials,
+WINC,Western Asset Short Duration Income ETF,NGM,Fixed Income,Corporate Bonds
+WIP,SPDR FTSE International Government Inflation-Protected Bond ETF,PCX,Fixed Income,Inflation-Protected Securities
+WIZ,Alpha Architect Merlyn.AI Bull-Rider Bear-Fighter ETF,PCX,,
+WOMN,Impact Shares YWCA Women's Empowerment ETF,PCX,Equities,Large Cap
+WOOD,iShares Global Timber & Forestry ETF,NMS,Materials,Materials
+WPS,iShares International Developed Property ETF,PCX,Real Estate,REITs
+WTMF,WisdomTree Managed Futures Strategy Fund,PCX,Alternatives,Derivatives
+WWJD,Inspire International ESG ETF,PCX,Equities,Factors
+WWOW,Direxion World Without Waste ETF,PCX,Equities,
+WXSP,Wilshire 4500 Completion,PCX,,Mid Cap
+XAR,SPDR S&P Aerospace & Defense ETF,PCX,Industrials,Industrials
+XBI,SPDR S&P Biotech ETF,PCX,Health Care,Health Care
+XBUY,Amplify International Online Retail ETF,PCX,Consumer Discretionary,
+XCEM,Columbia EM Core ex-China ETF,PCX,Equities,Emerging Markets
+XDIV,Metaurus U.S. Equity Ex-Dividend Fund-Series 2027,PCX,Equities,Factors
+XES,SPDR S&P Oil & Gas Equipment & Services ETF,PCX,Energy,Energy
+XGC,Guggenheim International Small ,PCX,,
+XHB,SPDR S&P Homebuilders ETF,PCX,Consumer Discretionary,Developed Markets
+XHE,SPDR S&P Health Care Equipment ETF,PCX,Health Care,Developed Markets
+XHS,SPDR S&P Health Care Services ETF,PCX,Health Care,Developed Markets
+XITK,SPDR FactSet Innovative Technology ETF,PCX,Information Technology,Developed Markets
+XLB,Materials Select Sector SPDR Fund,PCX,Materials,Materials
+XLBT,Russell Developed ex US Low Bet,PCX,,
+XLC,Communication Services Select Sector SPDR Fund,PCX,Communication Services,Communications
+XLE,Energy Select Sector SPDR Fund,PCX,Energy,Energy
+XLF,Financial Select Sector SPDR Fund,PCX,Financials,Financials
+XLG,Invesco S&P 500 Top 50 ETF,PCX,Alternatives,Large Cap
+XLI,Industrial Select Sector SPDR Fund,PCX,Industrials,Industrials
+XLK,Technology Select Sector SPDR Fund,PCX,Information Technology,Technology
+XLP,Consumer Staples Select Sector SPDR Fund,PCX,Consumer Staples,Consumer Staples
+XLRE,The Real Estate Select Sector SPDR Fund,PCX,Real Estate,REITs
+XLSR,SPDR SSGA U.S. Sector Rotation ETF,PCX,Alternatives,Factors
+XLU,Utilities Select Sector SPDR Fund,PCX,Utilities,Utilities
+XLV,Health Care Select Sector SPDR Fund,PCX,Health Care,Health Care
+XLVO,Russell Developed ex US Low Vol,PCX,,
+XLY,Consumer Discretionary Select Sector SPDR Fund,PCX,Consumer Discretionary,Consumer Discretionary
+XME,SPDR S&P Metals and Mining ETF,PCX,Materials,Materials
+XMHQ,Invesco S&P MidCap Quality ETF,PCX,Equities,Mid Cap
+XMLV,Invesco S&P MidCap Low Volatility ETF,PCX,Equities,Mid Cap
+XMMO,Invesco S&P MidCap Momentum ETF,PCX,Alternatives,Mid Cap
+XMVM,Invesco S&P MidCap Value with Momentum ETF,PCX,Alternatives,Mid Cap
+XNTK,SPDR NYSE Technology ETF,PCX,Information Technology,Large Cap
+XOIL,Global X Oil Equities ETF,PCX,Energy,
+XOP,SPDR S&P Oil & Gas Exploration & Production ETF,PCX,Energy,Energy
+XOUT,GraniteShares XOUT U.S. Large Cap ETF,PCX,Alternatives,Large Cap
+XPH,SPDR S&P Pharmaceuticals ETF,PCX,Health Care,Developed Markets
+XPP,ProShares Ultra FTSE China 50,PCX,Financials,Trading
+XRLV,Invesco S&P 500 ex-Rate Sensitive Low Volatility ETF,PCX,Equities,Factors
+XRO,Guggenheim Sector Rotation ETF,PCX,,
+XRT,SPDR S&P Retail ETF,PCX,Consumer Discretionary,Consumer Discretionary
+XRU,CurrencyShares Russian Ruble Tr,PCX,Currencies,
+XSD,SPDR S&P Semiconductor ETF,PCX,Information Technology,Technology
+XSLV,Invesco S&P SmallCap Low Volatility ETF,PCX,Financials,Small Cap
+XSMO,Invesco S&P SmallCap Momentum ETF,PCX,Financials,Small Cap
+XSOE,WisdomTree Emerging Markets ex-State-Owned Enterprises Fund,PCX,Alternatives,Emerging Markets
+XSVM,Invesco S&P SmallCap Value with Momentum ETF,PCX,Financials,Small Cap
+XSW,SPDR S&P Software & Services ETF,PCX,Information Technology,Small Cap
+XT,iShares Exponential Technologies ETF,NGM,Information Technology,Developed Markets
+XTL,SPDR S&P Telecom ETF,PCX,Communication Services,Developed Markets
+XTN,SPDR S&P Transportation ETF,PCX,Industrials,Developed Markets
+XVOL,Acruence Active Hedge U.S. Equity ETF,PCX,Alternatives,Factors
+XWEB,SPDR S&P Internet ETF,PCX,Information Technology,Technology
+XYLD,Global X S&P 500 Covered Call ETF,PCX,Alternatives,Blend
+XYLG,Global X S&P 500 Covered Call & Growth ETF,PCX,Alternatives,Blend
+YANG,Direxion Daily FTSE China Bear 3X Shares,PCX,Derivatives,Trading
+YCL,ProShares Ultra Yen,PCX,Currencies,Trading
+YCS,ProShares UltraShort Yen,PCX,Currencies,Trading
+YINN,Direxion Daily FTSE China Bull 3X Shares,PCX,Derivatives,Emerging Markets
+YLD,Principal Active Income ETF,PCX,Fixed Income,High Yield Bonds
+YLDE,ClearBridge Dividend Strategy ESG ETF,NGM,Financials,Value
+YOLO,AdvisorShares Pure Cannabis ETF,PCX,Health Care,
+YXI,ProShares Short FTSE China 50,PCX,Derivatives,Emerging Markets
+YYY,Amplify High Income ETF,PCX,Financials,Factors
+ZCAN,SPDR Solactive Canada ETF,PCX,Equities,Large Cap
+ZDEU,SPDR Solactive Germany ETF,PCX,Equities,Large Cap
+ZGBR,SPDR Solactive United Kingdom ETF,PCX,Equities,Developed Markets
+ZHOK,SPDR Solactive Hong Kong ETF,PCX,Equities,Developed Markets
+ZIG,The Acquirers Fund ETF,PCX,Equities,Large Cap
+ZIONL,Zions Bancorporation N.A. - 6.9,NMS,Fixed Income,
+ZJPN,SPDR Solactive Japan ETF,PCX,Fixed Income,Developed Markets
+ZROZ,PIMCO 25+ Year Zero Coupon U.S. Treasury Index Exchange-Traded Fund,PCX,Fixed Income,Treasury Bonds
+ZSL,ProShares UltraShort Silver,PCX,Commodities,
