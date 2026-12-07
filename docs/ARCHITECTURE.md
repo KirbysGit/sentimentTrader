@@ -146,7 +146,7 @@ produces numbers per (decision day, stock) under a **timing contract**: a value 
 public by D's 6 PM run, and trades enter at the next morning's open. Missing data stays missing (not zero).
 Only stocks that were S&P 500 members on D are included on D (point-in-time universe).
 
-Inputs today (~50): price (momentum, reversal, volume spikes, volatility, 52-week high, beta...), Reddit
+Inputs today (~70): price (momentum, reversal, volume spikes, volatility, 52-week high, beta...), Reddit
 (mentions, abnormal attention, sentiment, breadth), news (count, expected reaction learned from past
 reactions, realized reaction, surprise), earnings (days to/since, surprise, drift), macro x beta, options,
 **reaction** (abnormal volume, gap size, follow-through after a gap, volume shrug, big news that gets a shrug),
