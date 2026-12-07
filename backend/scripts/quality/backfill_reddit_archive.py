@@ -11,6 +11,7 @@ From rtsa/backend:
   python scripts/quality/backfill_reddit_archive.py --gaps-only                 # download posts for those days
   python scripts/quality/backfill_reddit_archive.py --start 2026-03-01 --end 2026-03-05
   python scripts/quality/backfill_reddit_archive.py --gaps-only --process       # + run them through the processor
+  python scripts/quality/backfill_reddit_archive.py --process-existing          # process archive files already downloaded
 
 Downloaded posts are written in the collector's raw format to data/raw/reddit/YYYY/MM/DD/
 reddit_posts_archive_<day>.csv (collected_via = "arctic_shift"). --process then runs the normal
@@ -40,7 +41,8 @@ UA = {"User-Agent": "rtsa-research-backfill/1.0"}
 MIN_POSTS_PER_DAY = 30   # a day with fewer stored posts than this counts as a gap
 
 
-def _get(path, params, tries=4):
+def _get(path, params, tries=6):
+    # the archive sometimes answers 422/5xx for a moment under load; back off and retry before giving up.
     for i in range(tries):
         try:
             r = requests.get(f"{API}/{path}", params=params, headers=UA, timeout=30)
@@ -52,7 +54,7 @@ def _get(path, params, tries=4):
         except requests.RequestException:
             if i == tries - 1:
                 raise
-            time.sleep(2 * (i + 1))
+            time.sleep(min(60, 5 * 2 ** i))
     return []
 
 
@@ -133,7 +135,12 @@ def backfill_day(day, subs, with_comments=True, refetch=False):
     dt = datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
     rows = []
     for sub in subs:
-        ps = posts_for_day(sub, dt)
+        try:
+            ps = posts_for_day(sub, dt)
+        except requests.RequestException as ex:
+            # don't save a partial day (a saved file is never refetched); the next run sees it as a gap again.
+            print(f"  {day} r/{sub}: archive request failed ({ex}); skipping {day}, rerun to retry it")
+            return None
         for p in ps:
             rows.append(to_row(p, sub, top_comments(p.get("id", "")) if with_comments else ""))
         print(f"  {day} r/{sub}: {len(ps)} posts")
@@ -154,12 +161,23 @@ def main():
     ap.add_argument("--gaps-only", action="store_true", help="download only the gap days")
     ap.add_argument("--no-comments", action="store_true", help="skip top comments (much faster)")
     ap.add_argument("--process", action="store_true", help="run the downloaded posts through RedditProcessor")
+    ap.add_argument("--process-existing", action="store_true",
+                    help="skip downloading; process every archive file already on disk (within --start/--end if given)")
     ap.add_argument("--refetch", action="store_true", help="download again even if the day's archive file exists")
     a = ap.parse_args()
     start = pd.Timestamp(a.start).date() if a.start else None
     end = pd.Timestamp(a.end).date() if a.end else None
 
-    if a.find_gaps or a.gaps_only:
+    written = []
+    if a.process_existing:
+        written = sorted(raw_reddit_dir.rglob("reddit_posts_archive_*.csv"))
+        if start or end:
+            def _day(p):
+                return datetime.strptime(p.stem.rsplit("_", 1)[-1], "%Y%m%d").date()
+            written = [p for p in written if (not start or _day(p) >= start) and (not end or _day(p) <= end)]
+        print(f"{len(written)} archive file(s) on disk to process")
+        a.process = True
+    elif a.find_gaps or a.gaps_only:
         days = find_gaps(start, end)
         print(f"{len(days)} day(s) with fewer than {MIN_POSTS_PER_DAY} stored posts: " + ", ".join(map(str, days)))
         if a.find_gaps:
@@ -169,12 +187,17 @@ def main():
             ap.error("give --start and --end, or --gaps-only")
         days = list(pd.date_range(start, end, freq="D").date)
 
-    written = []
-    for d in days:
+    skipped = []
+    for d in ([] if a.process_existing else days):
         p = backfill_day(d, subreddits, with_comments=not a.no_comments, refetch=a.refetch)
         if p:
             written.append(p)
-    print(f"wrote {len(written)} file(s)")
+        elif not archive_path(d).exists():
+            skipped.append(d)
+    if not a.process_existing:
+        print(f"wrote {len(written)} file(s)")
+    if skipped:
+        print(f"{len(skipped)} day(s) not saved, rerun to retry: " + ", ".join(map(str, skipped)))
 
     if a.process and written:
         from src.b_analysis.reddit_processor import RedditProcessor
