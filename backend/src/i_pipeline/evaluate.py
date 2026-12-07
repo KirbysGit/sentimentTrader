@@ -104,7 +104,7 @@ def walk_forward_eval(feats: pd.DataFrame, features: Optional[List[str]] = None,
     feature sets are tested together (default: the number of features)."""
     if not live:
         from . import holdout
-        holdout.assert_research_safe(feats[["date", LABEL]], "walk_forward_eval")
+        holdout.assert_research_safe(feats[["date"] + sorted({LABEL, label} & set(feats.columns))], "walk_forward_eval")
     cat = catalog().set_index("feature")
     if features is None:
         features = [f for f in cat.index if f in feats.columns and bool(cat.loc[f, "cross_sectional"])]

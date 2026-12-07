@@ -127,3 +127,17 @@ def test_one_day_label_and_horizon_aware_eval():
     s = res.status_now.iloc[0]
     assert s["label"] == "y_excess_1d" and s["n_tested"] == 30 and s["oos_ic_all"] > 0.5
     assert s["pass_bar"] == round(E.pass_bar(30), 2)
+
+
+def test_short_label_inside_holdout_is_refused():
+    import pytest
+    from src.i_pipeline import holdout
+    dates = pd.bdate_range("2026-10-01", "2026-12-31")
+    tick = [f"T{i}" for i in range(12)]
+    n = len(dates) * len(tick)
+    rng = np.random.default_rng(0)
+    feats = pd.DataFrame({"date": np.repeat(dates, len(tick)), "ticker": tick * len(dates),
+                          "price.ret_1d": rng.normal(size=n), "y_excess_1d": rng.normal(size=n),
+                          "y_excess_5d": np.nan})
+    with pytest.raises(holdout.HoldoutViolation):
+        E.walk_forward_eval(feats, features=["price.ret_1d"], verbose=False, label="y_excess_1d", horizon=1)
