@@ -1,0 +1,211 @@
+"""Small-cap re-test: do the crowd / meme / reaction inputs and the four leads work on Russell 2000 names?
+
+Research only. Features and labels come from holdout.clip_for_research and event-study exits stop before the
+locked window (2026-12-07 .. 2027-06-07), so nothing here looks at it.
+
+Parts:
+  1. the universe: names per day, how many pass the sleeve's tradable floors, price coverage, survivorship note.
+  2. every crowd.*, nlp_meme.*, reaction.* and reddit.* feature, on tradable small caps, at 1 / 2 / 5 days:
+     whole-sample daily rank IC + t (non-overlapping blocks), top-minus-bottom fifth spread, walk-forward status
+     against a pass bar that counts every feature at every horizon.
+  3. the four leads as event studies (src/k_discovery/leads.py defines them, so research and the nightly
+     watchlist use the same rules): after the flag, did the stock beat SPY, and the small-cap index IWM, over
+     2 / 5 / 20 / 60 trading days? Each calendar week counts once in the t-stat.
+  4. lead_priors.csv: each lead's result at its home horizon (vs SPY). The nightly watchlist uses it, halved,
+     as its starting weight, so the small-cap evidence (not the S&P 500 numbers) sets where each lead starts.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Dict, Optional
+
+import numpy as np
+import pandas as pd
+
+from . import paths
+
+HORIZONS = (1, 2, 5)
+EVENT_HORIZONS = (2, 5, 20, 60)
+FEATURE_START = "2025-10-01"
+out_dir = paths.pipeline_dir / "smallcap"
+
+
+def universe_table(feats: pd.DataFrame) -> pd.DataFrame:
+    g = feats.groupby("date").agg(members=("ticker", "nunique"), tradable=("tradable", "sum"))
+    m = g.resample("QE").median()
+    m.index = m.index.strftime("%Y-Q%q") if hasattr(m.index, "strftime") else m.index
+    return m.reset_index().rename(columns={"date": "quarter"})
+
+
+def feature_tests(feats: pd.DataFrame) -> pd.DataFrame:
+    from src.l_nlp.meme_eval import horizon_table, oos_status
+    from .evaluate import pass_bar
+    cols = [c for c in feats.columns if c.split(".")[0] in ("crowd", "nlp_meme", "reaction", "reddit") and feats[c].notna().any()]
+    if not cols:
+        return pd.DataFrame()
+    tr = feats[feats["tradable"].astype(bool)] if "tradable" in feats.columns else feats
+    n_tested = len(cols) * len(HORIZONS)
+    tabs = []
+    for h in HORIZONS:
+        t = horizon_table(tr, cols, h)
+        if t.empty:
+            continue
+        try:
+            o = oos_status(tr, cols, h, n_tested)
+            if len(o):
+                t = t.merge(o, on=["feature", "horizon"], how="left")
+        except Exception as ex:
+            print(f"  walk-forward h={h} skipped: {type(ex).__name__}: {ex}")
+        tabs.append(t)
+    if not tabs:
+        return pd.DataFrame()
+    out = pd.concat(tabs, ignore_index=True)
+    out["pass_bar"] = pass_bar(n_tested)
+    return out.sort_values("t", key=lambda s: -s.abs(), na_position="last").reset_index(drop=True)
+
+
+def lead_events(feats: pd.DataFrame, insider: Optional[pd.DataFrame], dates: pd.DatetimeIndex) -> pd.DataFrame:
+    """(day, ticker, group) for every lead flag on tradable small caps, before the holdout window."""
+    from src.k_discovery import leads as L
+    from src.k_discovery.discovery import blocked_words
+    cl = L.insider_clusters(dates, insider, tickers=set(feats["ticker"])) if insider is not None else None
+    fl = L.lead_flags(feats, cl, dates=dates, blocked=blocked_words())
+    if fl.empty:
+        return pd.DataFrame(columns=["day", "ticker", "group"])
+    # one event per (lead, ticker) per run of consecutive flagged days: the first day it fired.
+    fl = fl.sort_values(["lead", "ticker", "date"])
+    pos = {d: i for i, d in enumerate(dates)}
+    fl["p"] = fl["date"].map(pos)
+    fl = fl.dropna(subset=["p"])
+    first = fl.groupby(["lead", "ticker"])["p"].diff().fillna(99) > 1
+    ev = fl[first].rename(columns={"date": "day", "lead": "group"})[["day", "ticker", "group"]]
+    from . import holdout
+    return ev[ev["day"] < holdout.start()]
+
+
+def event_tests(events: pd.DataFrame, open_: pd.DataFrame, spy_open: pd.Series, iwm_open: Optional[pd.Series]) -> pd.DataFrame:
+    from .event_study import study
+    from . import holdout
+    hs = holdout.start()
+    o = open_[open_.index < hs]
+    rows = []
+    for bench, b in (("SPY", spy_open), ("IWM", iwm_open)):
+        if b is None or b.dropna().empty:
+            continue
+        r = study(events, o, b[b.index < hs], horizons=EVENT_HORIZONS)
+        rows.append(r.assign(benchmark=bench))
+    return pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()
+
+
+def lead_priors(ev: pd.DataFrame) -> pd.DataFrame:
+    """Each lead at its home horizon vs SPY, all periods: mean (weekly-averaged), t, n, sd of event returns."""
+    from src.k_discovery import leads as L
+    rows = []
+    if ev.empty:
+        return pd.DataFrame(columns=["lead", "horizon", "mean", "t", "n", "sd", "period"])
+    for lead, spec in L.LEADS.items():
+        a = ev[(ev["group"] == lead) & (ev["horizon_days"] == spec["horizon"]) & (ev["period"] == "all") & (ev["benchmark"] == "SPY")]
+        if a.empty:
+            continue
+        a = a.iloc[0]
+        rows.append({"lead": lead, "horizon": spec["horizon"], "mean": a["mean_%"] / 100, "t": a["t"], "n": a["n"],
+                     "sd": np.nan, "period": "pre-holdout"})
+    return pd.DataFrame(rows)
+
+
+def run(fetch: bool = False, save: bool = True, verbose: bool = True, feature_start: str = FEATURE_START) -> Dict:
+    from . import holdout, smallcap
+    from .build import build_features, load_prices
+    from src.l_nlp.bakeoff import _md
+    notes = []
+    if fetch:
+        try:
+            r = smallcap.download_membership(verbose=verbose)
+            notes.append(f"membership: {r}")
+        except Exception as ex:
+            notes.append(f"membership download failed: {type(ex).__name__}: {ex}")
+        if smallcap.membership_path.exists():
+            notes.append(f"prices: {smallcap.fetch_prices(verbose=verbose)}")
+    if not smallcap.membership_path.exists() or not smallcap.prices_path.exists():
+        return {"report": "No small-cap universe/prices on disk (run with --fetch from a machine that reaches iShares + Yahoo).\n" + "\n".join(notes)}
+
+    # long price history for the event studies (insider clusters need years), shorter window for features.
+    core = load_prices()
+    bench = core[core["ticker"].isin(["SPY", "IWM"])]
+    sc = smallcap.load_prices()
+    prices = pd.concat([bench, sc], ignore_index=True)
+    op = prices.pivot_table(index="date", columns="ticker", values="open")
+    dates = pd.DatetimeIndex(op.index[op["SPY"].notna()]) if "SPY" in op.columns else pd.DatetimeIndex(op.index)
+    op = op.reindex(dates)
+    have = set(sc["ticker"])
+    cov = smallcap.coverage(dates, have | set(core["ticker"].unique()))
+
+    feats = build_features(prices=prices, universe="smallcap", only=["price", "news", "reaction", "reddit", "crowd", "nlp_meme"],
+                           start=feature_start, verbose=verbose)
+    feats = holdout.clip_for_research(feats)
+    uni = universe_table(feats)
+    tests = feature_tests(feats)
+
+    # leads: flags on the feature window; insider clusters over the full price history.
+    try:
+        from .alt.insider import load_insider
+        insider = load_insider()
+    except Exception as ex:
+        insider = None
+        notes.append(f"insider data unavailable: {type(ex).__name__}")
+    long_feats = feats
+    if insider is not None and len(insider):
+        # cluster events need only membership/tradability, not the other features: use a light frame since PRICE_START.
+        from .smallcap import membership_mask, tradable_mask
+        mm = membership_mask(dates, have).stack()
+        tm = tradable_mask(sc).reindex(index=dates).fillna(False).stack()
+        both = (mm & tm.reindex(mm.index).fillna(False))
+        both = both[both]
+        long_feats = pd.DataFrame(list(both.index), columns=["date", "ticker"]).assign(tradable=True)
+        long_feats = long_feats[long_feats["date"] < holdout.start()]
+    ev_cl = lead_events(long_feats, insider, dates) if insider is not None and len(insider) else pd.DataFrame()
+    ev_cl = ev_cl[ev_cl["group"] == "insider_cluster"] if len(ev_cl) else ev_cl
+    ev_fe = lead_events(feats, None, dates)
+    events = pd.concat([e for e in (ev_cl, ev_fe) if len(e)], ignore_index=True) if (len(ev_cl) or len(ev_fe)) else pd.DataFrame(columns=["day", "ticker", "group"])
+    spy = op["SPY"] if "SPY" in op.columns else None
+    iwm = op["IWM"] if "IWM" in op.columns else None
+    ev = event_tests(events, op, spy, iwm) if len(events) and spy is not None else pd.DataFrame()
+    pri = lead_priors(ev)
+    summ = pd.DataFrame()
+    if len(ev):
+        from .event_study import summary_table
+        parts = []
+        for b, g in ev.groupby("benchmark"):
+            parts.append(summary_table(g).assign(benchmark=b))
+        summ = pd.concat(parts, ignore_index=True)
+
+    lab = feats.dropna(subset=["y_excess_5d"])
+    period = f"{lab['date'].min().date()} to {lab['date'].max().date()}" if len(lab) else "no labelled days"
+    bar = float(tests["pass_bar"].iloc[0]) if len(tests) else float("nan")
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    passing = tests[(tests.get("status") == "PASS")] if len(tests) and "status" in tests.columns else pd.DataFrame()
+    md = [f"# Small-cap re-test, {now}\n", smallcap.survivorship_note() + "\n",
+          f"Feature sample (pre-holdout): {period}. Price coverage of member-days since {smallcap.PRICE_START}: "
+          f"{cov.get('coverage_pct', float('nan')):.1f}%. Pass bar t >= {bar:.2f} ({len(tests)} feature x horizon tests). "
+          f"{len(passing)} pass. Small sample: leads to watch, not verdicts.\n"]
+    md += [f"- {n}" for n in notes] + [""]
+    md += ["## Universe (median per quarter)\n", _md(uni, 0),
+           "## Every feature on tradable small caps (1/2/5 days vs SPY)\n",
+           "ic/t: daily rank IC, t from non-overlapping blocks. spread: top minus bottom fifth, % per horizon. "
+           "oos_*/status: walk-forward.\n", _md(tests.head(60)),
+           "## The four leads as event studies\n",
+           "Mean excess return after the flag (weekly averages), vs SPY and vs IWM (the small-cap index: the size "
+           "effect is removed). years_pos: calendar years with a positive mean (>= 10 events).\n", _md(summ, 2),
+           "## Priors handed to the nightly watchlist (home horizon, vs SPY; the watchlist halves them)\n", _md(pri, 4)]
+    report = "\n".join(md)
+    if save:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        (out_dir / f"report_{now}.md").write_text(report, encoding="utf-8")
+        (out_dir / "latest.md").write_text(report, encoding="utf-8")
+        if len(tests):
+            tests.to_csv(out_dir / f"features_{now}.csv", index=False)
+        if len(ev):
+            ev.to_csv(out_dir / f"events_{now}.csv", index=False)
+        if len(pri):
+            pri.to_csv(out_dir / "lead_priors.csv", index=False)
+    return {"report": report, "tests": tests, "events": ev, "priors": pri, "universe": uni}

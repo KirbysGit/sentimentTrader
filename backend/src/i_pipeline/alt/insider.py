@@ -259,6 +259,11 @@ def fetch_recent(since: Optional[date] = None, until: Optional[date] = None, cik
     if ciks is None:
         from ..universe import price_symbols
         want = set(price_symbols())
+        try:   # the small-cap universe too, for the leads watchlist's insider-cluster lead
+            from ..smallcap import current_symbols
+            want |= set(current_symbols())
+        except Exception:
+            pass
         ciks = {c for c, t in cik_map(http).items() if t in want}
     ciks = set(int(c) for c in ciks)
     ds = load_datasets()
