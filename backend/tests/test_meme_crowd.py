@@ -28,6 +28,11 @@ def test_meme_intensity_is_not_the_same_as_bs():
     assert plain["meme_intensity"] == 0.0 and np.isnan(plain["meme_direction"])   # "22x P/E" isn't a meme
 
 
+def test_plain_investor_words_lean_but_are_not_memes():
+    s = slang.score("I think the stock is undervalued and bullish, holding for the long run, good money")
+    assert s["meme_intensity"] == 0.0 and s["meme_direction"] == 1.0
+
+
 def test_direction_and_sarcasm():
     bear = slang.score("bought puts, guhhh, bagholder life, my wife's boyfriend laughed")
     assert bear["meme_direction"] == -1.0
@@ -71,12 +76,11 @@ def test_crowd_features_see_acceleration_spread_and_memes():
     assert w["posts_accel"].loc[d, "AAA"] > 0.8 and abs(w["posts_accel"].loc[d, "BBB"]) < 0.1
     assert w["new_subs_3d"].loc[d, "AAA"] == 2 and w["new_subs_3d"].loc[d, "BBB"] == 0
     assert w["sub_breadth_3d"].loc[d, "AAA"] == 2 and w["sub_breadth_3d"].loc[dates[20], "AAA"] == 3
-    assert w["meme_intensity_5d"].loc[d, "AAA"] > 0.5 and w["meme_intensity_5d"].loc[d, "BBB"] == 0.0
+    assert w["meme_x_accel"].loc[d, "AAA"] > 0.4 and w["meme_x_accel"].loc[d, "BBB"] == 0.0
     assert w["viral_meme_5d"].loc[d, "AAA"] > w["viral_meme_5d"].loc[d, "BBB"]
-    assert w["meme_direction_5d"].loc[d, "AAA"] == 1.0 and np.isnan(w["meme_direction_5d"].loc[d, "BBB"])
     assert w["sarcasm_share_5d"].loc[d, "AAA"] > 0 and w["dd_share_5d"].loc[d, "BBB"] == 1.0
     # CCC is never mentioned: counts are 0 on covered days, averages stay missing (no opinion != neutral).
-    assert w["sub_breadth_3d"].loc[d, "CCC"] == 0 and np.isnan(w["meme_intensity_5d"].loc[d, "CCC"])
+    assert w["sub_breadth_3d"].loc[d, "CCC"] == 0 and np.isnan(w["meme_x_accel"].loc[d, "CCC"])
 
 
 def test_crowd_features_never_use_later_posts():

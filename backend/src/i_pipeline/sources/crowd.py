@@ -8,13 +8,14 @@ language, because popular memes move the crowd even when they say nothing about 
     sub_breadth_3d     distinct subreddits that posted about it in the last 3 trading days
     new_subs_3d        of those, how many had NOT mentioned it in the 20 trading days before (cross-sub spread:
                        a WSB meme reaching r/stocks / r/investing)
-    meme_intensity_5d  engagement-weighted meme intensity of its posts, last 5 trading days (slang.py)
-    meme_direction_5d  engagement-weighted meme direction (calls/moon vs puts/guh), last 5 days
     viral_meme_5d      log1p(sum of meme_intensity x engagement), last 5 days: loud AND popular memes
-    meme_x_accel       meme_intensity_5d x posts_accel: meme language that is accelerating
+    meme_x_accel       meme intensity (5 days, engagement weighted) x posts_accel: meme talk accelerating
     top_post_5d        log1p(engagement of its single most popular post), last 5 days
     sarcasm_share_5d   share of its posts with sarcasm markers, last 5 days
     dd_share_5d        share of its posts that present themselves as research (DD), last 5 days
+
+Meme intensity and direction themselves are the nlp_meme input (reddit_hype_5d / reddit_tone_5d); they are not
+repeated here, because a duplicate feature only raises everyone's multiple-testing bar.
 
 Timing: a post counts for decision day D if it was made before D's 6 PM New York run (news.assign_days), the
 same rule as the NLP inputs. Missing means "no Reddit coverage yet"; a covered day with no posts is 0 for counts
@@ -36,10 +37,8 @@ FEATURES = {
     "posts_accel": "log(1 + posts/day, last 2 days) - log(1 + posts/day, 10 days before): talk accelerating?",
     "sub_breadth_3d": "distinct subreddits posting about it, last 3 trading days",
     "new_subs_3d": "subreddits in the last 3 days that hadn't mentioned it in the 20 days before (spread)",
-    "meme_intensity_5d": "engagement-weighted meme-language intensity (0..1) of its posts, last 5 days",
-    "meme_direction_5d": "engagement-weighted meme direction (-1 puts/guh .. +1 calls/moon), last 5 days",
     "viral_meme_5d": "log1p(sum of meme intensity x engagement), last 5 days (loud and popular memes)",
-    "meme_x_accel": "meme_intensity_5d x posts_accel (meme talk that is accelerating)",
+    "meme_x_accel": "meme intensity (5 days) x posts_accel (meme talk that is accelerating)",
     "top_post_5d": "log1p(engagement of its most popular post), last 5 days",
     "sarcasm_share_5d": "share of its posts with sarcasm markers (/s, clown, 'what could go wrong'), last 5 days",
     "dd_share_5d": "share of its posts written as research (DD, thesis, catalyst, float), last 5 days",
@@ -73,9 +72,10 @@ def post_slang(posts: pd.DataFrame) -> pd.DataFrame:
     return have.set_index("text_id")[cols]
 
 
-def crowd_features(posts: pd.DataFrame, dates: pd.DatetimeIndex, tickers) -> dict:
+def crowd_features(posts: pd.DataFrame, dates: pd.DatetimeIndex, tickers, extras: bool = False) -> dict:
     """posts: one row per (post, ticker) with decision_day, subreddit, engagement, text_id + slang columns.
-    Returns {feature: wide frame (dates x tickers)}."""
+    Returns {feature: wide frame (dates x tickers)}. extras=True also returns meme_intensity_5d and
+    meme_direction_5d (the nlp_meme input's numbers, for checks on stocks outside the feature store)."""
     dates = pd.DatetimeIndex(dates)
     tickers = list(tickers)
     if posts.empty:
@@ -124,12 +124,13 @@ def crowd_features(posts: pd.DataFrame, dates: pd.DatetimeIndex, tickers) -> dic
     num = roll_sum(wide(v.assign(x=v["meme_intensity"] * v["w"]), "x", "sum"), 5)
     den = roll_sum(wide(v, "w", "sum"), 5)
     inten = mask(num / den.replace(0, np.nan))
-    out["meme_intensity_5d"] = inten
-    d = r.dropna(subset=["meme_direction"])
-    num = roll_sum(wide(d.assign(x=d["meme_direction"] * d["w"]), "x", "sum"), 5)
-    den = roll_sum(wide(d, "w", "sum"), 5)
-    out["meme_direction_5d"] = mask(num / den.replace(0, np.nan))
     vir = roll_sum(wide(v.assign(x=v["meme_intensity"] * v["eng"]), "x", "sum"), 5)
+    if extras:
+        out["meme_intensity_5d"] = inten
+        d = r.dropna(subset=["meme_direction"])
+        num = roll_sum(wide(d.assign(x=d["meme_direction"] * d["w"]), "x", "sum"), 5)
+        den = roll_sum(wide(d, "w", "sum"), 5)
+        out["meme_direction_5d"] = mask(num / den.replace(0, np.nan))
     out["viral_meme_5d"] = mask(np.log1p(vir))
     out["meme_x_accel"] = mask(inten * accel)
     top = wide(r, "eng", "max").fillna(0.0).rolling(5, min_periods=1).max()

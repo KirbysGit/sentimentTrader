@@ -74,7 +74,7 @@ def outside_universe(max_date: pd.Timestamp) -> pd.DataFrame:
     """Pooled check on discovery-sleeve tickers (prices in data/discovery/prices.csv)."""
     from src.i_pipeline.labels import excess_labels
     from src.i_pipeline import news as N
-    from src.i_pipeline.sources.crowd import FEATURES, attach_slang, crowd_features
+    from src.i_pipeline.sources.crowd import attach_slang, crowd_features
     from src.k_discovery import discovery as D
     from .texts import load_posts, post_tickers
     dp = D.load_prices()
@@ -103,7 +103,7 @@ def outside_universe(max_date: pd.Timestamp) -> pd.DataFrame:
         return pd.DataFrame()
     r["decision_day"] = N.assign_days(r["created_at"], cal)["decision_day"].values
     r = r.dropna(subset=["decision_day"])
-    w = crowd_features(attach_slang(r), cal, tickers)
+    w = crowd_features(attach_slang(r), cal, tickers, extras=True)
     if not w:
         return pd.DataFrame()
     spy_open = spy["open"].reindex(cal)     # already split/dividend adjusted by discovery._spy_prices
@@ -112,7 +112,7 @@ def outside_universe(max_date: pd.Timestamp) -> pd.DataFrame:
         y = excess_labels(op, spy_open, h)
         # only days where Reddit mentioned the stock in the last 5 days: that's when the crowd is "on" it.
         on = w["sarcasm_share_5d"].notna()
-        for f in FEATURES:
+        for f in w:
             x = w[f].where(on)
             df = pd.DataFrame({"x": x.stack(), "y": y.reindex_like(x).stack()}).dropna()
             if len(df) < 30:
@@ -121,10 +121,16 @@ def outside_universe(max_date: pd.Timestamp) -> pd.DataFrame:
             q = df["x"].rank(pct=True)
             top, bot = df.loc[q > 2 / 3, "y"], df.loc[q <= 1 / 3, "y"]
             rho = df["x"].rank().corr(df["y"].rank())
+            # rough t: daily (top - bottom) gap on days with both, non-overlapping blocks of the horizon.
+            g = df.assign(side=np.where(q > 2 / 3, 1, np.where(q <= 1 / 3, -1, 0)))
+            day = g[g["side"] != 0].groupby([g.index.get_level_values(0)[g["side"] != 0], "side"])["y"].mean().unstack()
+            gap = (day.get(1) - day.get(-1)).dropna() if day.shape[1] == 2 else pd.Series(dtype=float)
+            st = block_stats(gap, h)
             rows.append({"feature": f"crowd.{f}", "horizon": h, "obs": len(df),
                          "tickers": int(df.index.get_level_values(1).nunique()), "spearman": rho,
                          "top_third_pct": 100 * top.mean(), "bottom_third_pct": 100 * bot.mean(),
-                         "top_minus_bottom_pct": 100 * (top.mean() - bot.mean())})
+                         "top_minus_bottom_pct": 100 * (top.mean() - bot.mean()), "gap_t": st["ic_t"],
+                         "gap_days": int(len(gap))})
     return pd.DataFrame(rows)
 
 
@@ -238,7 +244,8 @@ def run(feats: Optional[pd.DataFrame] = None, save: bool = True, verbose: bool =
           _md(table),
           "## Outside the S&P 500: discovery names (pooled, small)\n",
           "Mean excess return over the horizon when the feature is in its top vs bottom third, days the crowd was "
-          "talking about the stock only.\n", _md(outside)]
+          "talking about the stock only. gap_t: t of the daily top-minus-bottom gap (non-overlapping blocks). "
+          "These names are discovery candidates, i.e. already picked for rising attention: a biased sample.\n", _md(outside)]
     for k, title in (("by_subreddit", "Meme language by subreddit"), ("meme_vs_bs", "Meme intensity vs hype_rules 'BS' score"),
                      ("meme_vs_bs_corr", "Correlation"), ("top_phrases", "Most frequent lexicon hits (20k-post sample)")):
         if k in san:

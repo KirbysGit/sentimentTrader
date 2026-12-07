@@ -27,15 +27,15 @@ from typing import Dict, Iterable, List
 
 import numpy as np
 
-LEXICON_VERSION = "slang-v1"
+LEXICON_VERSION = "slang-v2"
 
 # ---- 1. normalization --------------------------------------------------------------------------
 
 # emoji -> word tokens the lexicon understands (several emoji share one meaning).
 EMOJI = {
     "🚀": " rocket ", "🌙": " moon ", "🌕": " moon ", "💎": " diamond ", "🙌": " hands ", "👐": " hands ",
-    "🦍": " ape ", "🐒": " ape ", "🦧": " ape ", "📈": " chartup ", "📉": " chartdown ", "🔥": " fire ",
-    "💰": " money ", "🤑": " money ", "💵": " money ", "🍗": " tendies ", "🐻": " bear ", "🐂": " bull ",
+    "🦍": " ape ", "🐒": " ape ", "🦧": " ape ", "📈": " chartup ", "📉": " chartdown ", "🔥": " fireemoji ",
+    "💰": " moneybag ", "🤑": " moneybag ", "💵": " moneybag ", "🍗": " tendies ", "🐻": " bear ", "🐂": " bull ",
     "🤡": " clown ", "💀": " skull ", "😭": " crying ", "😂": " lol ", "🤣": " lol ", "🩸": " blood ",
     "🌈": " rainbow ", "🧻": " paper ", "🏳️": " surrender ", "🪦": " grave ", "🎰": " casino ", "🍆": " pump ",
 }
@@ -96,32 +96,36 @@ def normalize(text: str) -> str:
 #   meme     crowd identity / culture, no direction (apes, regard, casino, wife's boyfriend)
 #   sarcasm  says the opposite of what it means
 #   dd       presents itself as research (substance, written in crowd language or not)
+#   lean_*   plain investor words (bullish, overvalued, crash): direction only, not meme language
 LEXICON: Dict[str, List[str]] = {
     "bull": [
         "rocket", "moon", "to the moon", "tendies", "diamond hands?", "diamond", "hold the line", "not selling",
         "buy the dip", "btfd", "calls", "call options?", "long calls", "leaps", "lfg+", "printing", "brr",
         "squeeze", "short squeeze", "gamma squeeze", "mother of all short squeezes", "moass", "chartup",
-        "free money", "easy money", "lambo", "ten ?bagger", "\\d{2,3}x (gains?|returns?|potential|bagger)", "bull", "bullish", "going up",
-        "send it", "ripping", "mooning", "breakout", "undervalued", "fomo", "money", "fire",
+        "free money", "easy money", "moneybag", "fireemoji", "lambo", "ten ?bagger", "\\d{2,3}x (gains?|returns?|potential|bagger)", "send it", "ripping", "mooning", "fomo",
         "can'?t stop won'?t stop", "next (tesla|nvda|nvidia|amazon|gme)", "explode", "parabolic",
     ],
     "bear": [
-        "puts", "put options?", "bear", "bearish", "chartdown", "crash", "crashing", "drill", "drilling",
-        "tank", "tanking", "dump", "dumping", "rug ?pull", "rugged", "going to zero", "dead cat bounce",
-        "bubble", "overvalued", "short it", "shorting", "it'?s over", "blood", "red day", "sell everything",
-        "recession", "doom", "skull", "grave", "surrender",
+        "puts", "put options?", "chartdown", "drill", "drilling", "tanking", "dumping", "rug ?pull", "rugged",
+        "going to zero", "dead cat bounce", "it'?s over", "blood", "red day", "sell everything", "doom", "skull",
+        "grave", "surrender",
     ],
     "loss": [
         "guh+", "bagholder", "bag holder", "holding bags", "loss porn", "rope", "wendy'?s", "dumpster",
         "behind (the )?wendy'?s", "lost everything", "down \\d+%", "margin call", "account (is )?(wiped|gone)",
-        "crying", "paper hands?", "paper", "sold the bottom", "bought the top", "theta (gang|burn)",
+        "crying", "paper hands?", "sold the bottom", "bought the top", "theta (gang|burn)",
     ],
     "meme": [
         "ape", "regard", "smooth brain", "wife'?s boyfriend", "casino", "yolo", "all in", "zerodte",
         "fd", "fds", "lol", "tard", "gains? porn", "wallstreetbets", "stocks only go up", "sir this is",
-        "this is the way", "hold", "holding", "holder", "bananas?", "crayons", "rainbow", "degenerate",
+        "this is the way", "bananas?", "crayons", "rainbow", "degenerate",
         "degen", "lets? go", "fud", "shill", "shills", "hedgies", "kenny", "pump", "pumping",
     ],
+    # plain investor English: counts for direction only, never for meme intensity (v2: these were the most
+    # frequent hits on r/valueinvesting and made serious subs look meme-y).
+    "lean_bull": ["bull", "bullish", "going up", "breakout", "undervalued", "rally", "rallying", "buy the dip"],
+    "lean_bear": ["bear", "bearish", "crash", "crashing", "tank", "dump", "bubble", "overvalued", "recession",
+                  "short it", "shorting", "sell off", "selloff"],
     "sarcasm": [
         "sarcasmtag", "clown", "what could (possibly )?go wrong", "can'?t go tits up", "totally not",
         "trust me bro", "financial advice", "this is fine", "copium", "hopium", "copes?", "coping",
@@ -135,7 +139,7 @@ LEXICON: Dict[str, List[str]] = {
     ],
 }
 # "money"/"fire"/"paper"/"hold" are weak on their own: half weight.
-WEAK = {"money", "fire", "paper", "hold", "holding", "holder", "lol", "bull", "bear", "diamond"}
+WEAK = {"lol", "diamond", "moneybag", "fireemoji"}
 
 def _rx(pats):
     return re.compile(r"(?<![a-z0-9$])(?:" + "|".join(f"(?:{p})" for p in sorted(pats, key=len, reverse=True))
@@ -189,8 +193,8 @@ def score(text: str) -> Dict[str, float]:
     # density per ~40 words, saturating: 1 meme word in a long DD post is ~0.1, a short emoji wall ~0.9.
     per = meme / max(h["words"] / 40.0, 1.0)
     intensity = 1.0 - math.exp(-per / 2.0)
-    bull = h["bull"]
-    bear = h["bear"] + h["loss"]
+    bull = h["bull"] + 0.5 * h["lean_bull"]
+    bear = h["bear"] + h["loss"] + 0.5 * h["lean_bear"]
     sarcasm = 1.0 if h["sarcasm"] >= 1.0 else 0.0
     direction = (bull - bear) / (bull + bear) if bull + bear >= 1.0 else float("nan")
     if sarcasm and direction == direction:
