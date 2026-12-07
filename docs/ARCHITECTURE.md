@@ -388,12 +388,14 @@ and data snapshot health.
 - Reddit inputs add nothing so far; news inputs have only ~7 months of history.
 - NLP bake-off (2026-12-07): VADER and the hype rules add nothing yet (best |t| ~1.1); the model judges
   are scored in the cloud next. See stage 2b.
-- Alternative inputs (2026-12-07, research run before the holdout): **none passes**. Congress trades are
-  lagged noise: by filing date, member purchases beat SPY by -0.06% (5 days), -0.03% (20), -0.29% (60), all
-  within luck, and even by *trade* date (hindsight) there is nothing. Nancy Pelosi's purchases (64) lagged SPY
-  (-1.4% over 5 days; too few to mean much). Net congressional buying over 60 days has t ~2.4, below the
-  ~2.9 bar and in the "buying is bad" direction. Short interest and reaction features are noise; "news that
-  gets a shrug" looks promising (t ~2.1) on only 12 months. Insider buying awaits SEC access.
+- Alternative inputs (2026-12-07, research run before the holdout): **none passes** (54 inputs in that run, bar
+  t >= 2.9). Congress trades are lagged noise: by filing date, member purchases beat SPY by -0.05% (5 days),
+  +0.17% (20), +0.45% (60), all with |t| < 1.4, and by *trade* date (hindsight) there is nothing either.
+  Nancy Pelosi's 64 purchases lagged SPY (-1.3% over 5 days; too few to mean much). Net congressional buying
+  over 60 days has t ~2.4, below the bar and in the "buying is bad" direction. Short interest, reaction and
+  Wikipedia features are noise; Wikipedia attention per dollar traded flipped sign (t -3.5 against the learned
+  direction), which is a warning sign, not an edge. "News that gets a shrug" looks promising (t ~2.1) on only
+  12 months. Insider buying awaits SEC access.
 - On the live ledger replay, one signal (earnings hold window) rates HIGH confidence (+0.7% per 5 days,
   80% range +0.3% to +1.1%) while its 12-month backtest does not pass: worth watching, not trading.
 

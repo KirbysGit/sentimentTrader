@@ -9,7 +9,7 @@ How to read it:
 - **ledger** is the input's live paper record (stage 7), once the evening job has run with it.
 - **known when** is the timing rule: the earliest evening a value can be used without peeking.
 
-Inputs scored: 102. Bar to PASS today: t >= 2.88. Passing: 0.
+Inputs scored: 102. Bar to PASS today: t >= 2.90. Passing: 0.
 
 ## price (price)
 
@@ -201,10 +201,10 @@ Source: Wikimedia pageviews API (free, no key). History: since 2015-07; currentl
 
 | feature | what it measures | status | sign | t (12m) | data from | ledger |
 |---|---|---|---|---|---|---|
-| `views_z` | last 7 days' views vs the prior 90 days, log scale, in std units (abnormal attention this week) | NOT SCORED YET |  |  |  |  |
-| `views_spike_1d` | yesterday's views vs the prior 60 days, log scale, in std units (one-day spike) | NOT SCORED YET |  |  |  |  |
-| `views_trend` | log(7-day mean views) minus log(mean of the 28 days before that) | NOT SCORED YET |  |  |  |  |
-| `attention_per_dollar` | log(30-day mean views) minus log(20-day dollar volume): how 'retail' a stock's attention is | NOT SCORED YET |  |  |  |  |
+| `views_z` | last 7 days' views vs the prior 90 days, log scale, in std units (abnormal attention this week) | PARKED | - | 1.33 | 2019-01-02 |  |
+| `views_spike_1d` | yesterday's views vs the prior 60 days, log scale, in std units (one-day spike) | PARKED | - | 0.13 | 2019-01-02 |  |
+| `views_trend` | log(7-day mean views) minus log(mean of the 28 days before that) | PARKED | - | 0.09 | 2019-01-02 |  |
+| `attention_per_dollar` | log(30-day mean views) minus log(20-day dollar volume): how 'retail' a stock's attention is | PARKED | + | -3.53 | 2019-01-02 |  |
 
 ## shorts (short_interest)
 
