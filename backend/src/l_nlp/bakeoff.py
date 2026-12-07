@@ -138,8 +138,18 @@ def run(feats: Optional[pd.DataFrame] = None, judges: Optional[List[str]] = None
     judges = judges or J.default_judges()
     judges = [j for j in judges if not load_scores(j).empty]
     if feats is None:
+        import os
         only = ["reddit", "news"] + [f"nlp_{j}" for j in judges]
-        feats = build_features(only=only, save=False, verbose=verbose, start="2025-10-01")
+        # an explicit --judges list (benched judges included) decides which judge sources are built here.
+        prev = os.environ.get("RTSA_NLP_JUDGES")
+        os.environ["RTSA_NLP_JUDGES"] = ",".join(judges)
+        try:
+            feats = build_features(only=only, save=False, verbose=verbose, start="2025-10-01")
+        finally:
+            if prev is None:
+                os.environ.pop("RTSA_NLP_JUDGES", None)
+            else:
+                os.environ["RTSA_NLP_JUDGES"] = prev
     feats = holdout.clip_for_research(feats)
     nlp_cols = [c for c in feats.columns if c.startswith("nlp_")]
     table = feature_table(feats, nlp_cols + REFERENCE)

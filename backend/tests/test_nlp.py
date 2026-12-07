@@ -255,3 +255,21 @@ def test_benched_judges_leave_the_store(tmp_path, monkeypatch):
     assert not SOURCES["nlp_llm"]().available(ctx) and SOURCES["nlp_vader"]().available(ctx)
     monkeypatch.setenv("RTSA_NLP_JUDGES", "vader,llm")
     assert SOURCES["nlp_llm"]().available(ctx)
+
+
+def test_bakeoff_builds_explicitly_chosen_benched_judges(monkeypatch):
+    from src.l_nlp import bakeoff
+    seen = {}
+
+    def fake_build(only, **k):
+        seen["avail"] = {n: n.replace("nlp_", "") in J.default_judges() for n in only if n.startswith("nlp_")}
+        raise RuntimeError("stop")
+
+    monkeypatch.delenv("RTSA_NLP_JUDGES", raising=False)
+    monkeypatch.setattr(bakeoff, "load_scores", lambda j: pd.DataFrame({"text_id": ["x"]}))
+    monkeypatch.setattr("src.i_pipeline.build.build_features", fake_build)
+    with pytest.raises(RuntimeError):
+        bakeoff.run(judges=["llm"], save=False, verbose=False)
+    assert seen["avail"] == {"nlp_llm": True}
+    import os
+    assert "RTSA_NLP_JUDGES" not in os.environ
