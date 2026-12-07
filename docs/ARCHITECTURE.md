@@ -6,8 +6,8 @@ explain the flow to someone else in a few minutes, and so the weak spots are eas
 **Keep this file current.** Any change to a stage (new input, new rule, new threshold, new step) updates
 the matching section here in the same pull request.
 
-Last updated: 2026-12-07 (NLP bake-off: six free text judges read every Reddit post and headline, each one
-scored as its own input; earlier: discovery watchlist, segment weights, confidence and the multiple-testing bar,
+Last updated: 2026-12-07 (NLP bake-off: free text judges read every Reddit post and headline, each one
+scored as its own input; zero-shot and the small LLM benched after the first cloud run; earlier: discovery watchlist, segment weights, confidence and the multiple-testing bar,
 exit and risk rules option B, discovery sleeve in the paper book).
 
 ---
@@ -35,7 +35,7 @@ flowchart TD
     end
     R & N --> NL["2b. NLP judges<br/>VADER, hype rules, FinBERT,<br/>zero-shot, small LLM<br/>tone + hype per text"]
     NL --> F
-    IN --> F["2. Feature store<br/>~66 inputs per stock per day<br/>point-in-time S&P 500"]
+    IN --> F["2. Feature store<br/>~50 inputs per stock per day<br/>point-in-time S&P 500"]
     F --> L["3. Label<br/>5-day return vs SPY<br/>from the next open"]
     L --> V["4. Input scoring<br/>monthly walk-forward<br/>PASS needs t above a rising bar"]
     V --> C["5. Combine passing inputs<br/>IC weights x ledger weights<br/>x segment weights"]
@@ -56,7 +56,7 @@ flowchart TD
 If the diagram doesn't render where you're reading this, the same flow in words:
 
 1. **Inputs** are collected every evening (Reddit, news, prices, earnings, macro, options).
-2. They become a **feature store**: one row per stock per day, ~66 numbers each. Reddit posts and headlines
+2. They become a **feature store**: one row per stock per day, ~50 numbers each. Reddit posts and headlines
    are also read by several **NLP judges** (word lists, finance BERT, a small LLM); each judge's
    tone and hype scores become inputs of their own, so the judges compete on the same test (the bake-off).
 3. Each row gets a **label**: how much the stock beat or lagged SPY over the next 5 trading days.
@@ -130,7 +130,7 @@ produces numbers per (decision day, stock) under a **timing contract**: a value 
 public by D's 6 PM run, and trades enter at the next morning's open. Missing data stays missing (not zero).
 Only stocks that were S&P 500 members on D are included on D (point-in-time universe).
 
-Inputs today (~66): price (momentum, reversal, volume spikes, volatility, 52-week high, beta...), Reddit
+Inputs today (~50): price (momentum, reversal, volume spikes, volatility, 52-week high, beta...), Reddit
 (mentions, abnormal attention, sentiment, breadth), news (count, expected reaction learned from past
 reactions, realized reaction, surprise), earnings (days to/since, surprise, drift), macro x beta, options.
 
@@ -152,8 +152,8 @@ headline + summary) and gives each a **tone** (-1 bearish .. +1 bullish) and/or 
 | `vader` | word-list sentiment, no model: the baseline every model must beat | tone |
 | `hype_rules` | hand-written counter: rockets, YOLO, squeeze, SHOUTING vs revenue, EPS, %, $ figures, filings | hype |
 | `finbert` | ProsusAI/finbert, finance-tuned BERT (~440 MB) | tone |
-| `zeroshot` | small NLI model (deberta-v3-xsmall) asked the five-way question below | tone + hype |
-| `llm` | Qwen2.5-0.5B-Instruct (~1 GB) asked the same question; answer read from the five letters' probabilities | tone + hype |
+| `zeroshot` | small NLI model (deberta-v3-xsmall) asked the five-way question below. **Benched** (see result) | tone + hype |
+| `llm` | Qwen2.5-0.5B-Instruct (~1 GB) asked the same question; answer read from the five letters' probabilities. **Benched** | tone + hype |
 | `llm_api` | optional: any OpenAI-compatible free tier (e.g. Groq). Off unless `RTSA_NLP_API_KEY` secret + `RTSA_NLP_API_URL` / `RTSA_NLP_API_MODEL` variables are set | tone + hype |
 
 The five-way question, built on the thesis: (A) hype/meme bullish, (B) hype/meme bearish (panic, doom),
@@ -184,12 +184,23 @@ API request is left unscored and retried the next night. Old Reddit posts are ma
 First result (2026-12-07, VADER + hype rules on 103k texts, Jan-Nov 2026): no NLP feature gets near |t| = 2.
 Hype rules do pass the sanity check (r/wallstreetbets 0.21 vs r/SecurityAnalysis 0.06, headlines 0.00), and the
 most-hyped fifth of Reddit-discussed stocks lagged the least-hyped fifth by ~1.5% per 5 days, but with t 0.7:
-a lead to watch, not a signal. The model judges (FinBERT, zero-shot, LLM) run in the cloud next.
+a lead to watch, not a signal.
+
+Cloud run (2026-12-07, 4 hours on a free runner, pre-holdout sample):
+- Speed: FinBERT 9 texts/s (42k of 104k scored, the rest fills in over ~6 nights), zero-shot 0.6/s, the LLM 0.3/s.
+  New texts arrive at ~470 a day, so zero-shot and the LLM can't even keep up on a free runner.
+- BS check (mean hype by subreddit): hype rules pass (WSB 0.21, SecurityAnalysis 0.06, headlines 0.00). Zero-shot
+  fails (headlines 0.42 more "hype" than WSB 0.34). The LLM calls nearly everything hype (WSB 0.96, headlines 0.89).
+- Agreement on tone: FinBERT and zero-shot agree (0.63); the LLM agrees with nobody (0.13-0.20), i.e. mostly noise.
+- Prediction: no judge reaches |t| = 2 (best: hype rules on headlines 1.7, FinBERT crowd-minus-news 1.4 on 16 weeks).
+- Decision: zero-shot and the LLM are **benched** (`BENCHED` in `judges.py`): not scored nightly and left out of
+  the feature store, so they don't raise the testing bar. `RTSA_NLP_JUDGES` brings them back (e.g. on a PC with a
+  GPU or a bigger model). The realistic way to test a capable LLM for free is the `llm_api` judge (a free-tier key).
 
 Weaknesses and bottlenecks:
 - **Small sample.** ~7 months of news, ~11 of Reddit before the holdout. Anything found here is a lead.
-- **More inputs, higher bar.** ~29 NLP features (37 with the API judge) raise the multiple-testing bar for
-  every input from ~2.8 to ~3.0. If a judge is clearly useless after a few months, drop it to lower the bar.
+- **More inputs, higher bar.** The 13 active NLP features (21 with the API judge) raise the multiple-testing bar
+  for every input from ~2.8 to ~2.9. If a judge is clearly useless after a few months, bench it to lower the bar.
 - **Small models.** The 0.5B LLM and xsmall zero-shot model are chosen to fit a free runner; they misread
   sarcasm and WSB slang. `RTSA_NLP_LLM_MODEL` can point at a bigger model on a PC.
 - **Crude rules.** `hype_rules` counts "$37 into NVDA" as substance (a $ figure) and some caps-heavy rants
@@ -215,7 +226,7 @@ unseen months have a positive rank correlation with the label at **t >= the mult
 whole unseen record is positive too. Inputs that don't pass are PARKED (kept and re-checked monthly).
 
 **Multiple-testing bar** (`pass_bar`): if you flip 37 coins, one will look lucky. So the bar rises with the
-number of things tested: t >= 2.0 for one input, ~2.8 for 37, ~3.0 for the ~66 tested since the NLP
+number of things tested: t >= 2.0 for one input, ~2.8 for 37, ~2.9 for the ~50 tested since the NLP
 judges were added, ~3.1 for 100.
 `RTSA_PASS_BAR=fixed` restores the old flat 2.0.
 
@@ -352,8 +363,9 @@ and data snapshot health.
 - No input passes the out-of-sample bar, so the strategy holds SPY. The earlier "edge" on a hand-picked
   list was hindsight; on the point-in-time S&P 500 nothing beats SPY reliably yet.
 - Reddit inputs add nothing so far; news inputs have only ~7 months of history.
-- NLP bake-off (2026-12-07): VADER and the hype rules add nothing yet (best |t| ~1.1); the model judges
-  are scored in the cloud next. See stage 2b.
+- NLP bake-off (2026-12-07): no text judge predicts 5-day returns yet (best |t| ~1.7). Hand-written hype rules
+  are the only judge that tells WSB from SecurityAnalysis; the small zero-shot model and 0.5B LLM failed that
+  check and are too slow on a free runner, so they are benched. See stage 2b.
 - On the live ledger replay, one signal (earnings hold window) rates HIGH confidence (+0.7% per 5 days,
   80% range +0.3% to +1.1%) while its 12-month backtest does not pass: worth watching, not trading.
 
