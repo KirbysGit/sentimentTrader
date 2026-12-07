@@ -145,8 +145,10 @@ def make_judge_source(judge: str, axes, model: str):
         judge_axes = tuple(axes)
 
         def available(self, ctx):
+            # benched judges drop out of the store, so their empty features don't raise everyone's testing bar.
+            from src.l_nlp.judges import default_judges
             from src.l_nlp.store import scores_path
-            return scores_path(judge).exists()
+            return judge in default_judges() and scores_path(judge).exists()
 
         def build(self, ctx):
             from src.l_nlp.store import load_scores
