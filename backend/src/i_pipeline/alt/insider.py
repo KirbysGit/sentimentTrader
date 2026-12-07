@@ -164,10 +164,14 @@ def cik_map(http: Optional[Polite] = None) -> Dict[int, str]:
     p = paths.insider_dir / "company_tickers.json"
     import json, time
     if not p.exists() or time.time() - p.stat().st_mtime > 7 * 86400:
-        r = (http or _http()).get(TICKERS_URL)
-        _check_block(r)
-        r.raise_for_status()
-        p.write_bytes(r.content)
+        try:
+            r = (http or _http()).get(TICKERS_URL)
+            _check_block(r)
+            r.raise_for_status()
+            p.write_bytes(r.content)
+        except Exception:
+            if not p.exists():   # a stale list is fine (tickers rarely change); no list at all is not
+                raise
     d = json.loads(p.read_text())
     out = {}
     for v in d.values():
