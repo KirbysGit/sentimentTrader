@@ -355,3 +355,21 @@ def fetch_all(options: bool = True) -> None:
             print(f"  fetched {name}")
         except Exception as ex:
             print(f"  fetch {name} failed: {ex}")
+
+
+def fetch_alt(verbose: bool = True) -> dict:
+    """The free alternative-data feeds (insider Form 4, congress trades, Wikipedia views, FINRA short
+    interest). Each is independent and catches its own errors: a site being down only costs that feed
+    one evening (all four can be re-fetched later, nothing here is lost for good). The first run downloads
+    the history (~10-30 minutes); after that each takes seconds to a few minutes."""
+    from .alt import congress, insider, short_interest, wiki
+    paths.ensure_dirs()
+    status = {}
+    for name, fn in (("insider", insider.fetch_insider), ("congress", congress.fetch_congress),
+                     ("wiki", wiki.fetch_wiki), ("short_interest", short_interest.fetch_short_interest)):
+        try:
+            status[name] = fn(verbose=verbose)
+        except Exception as ex:
+            status[name] = f"failed: {type(ex).__name__}: {str(ex)[:120]}"
+            print(f"  alt data {name} failed: {ex}")
+    return status

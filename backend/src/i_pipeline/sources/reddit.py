@@ -44,6 +44,10 @@ class RedditSource(Source):
     kind = "social"
     description = "Mentions, engagement and sentiment from the PRAW collector (7 finance subreddits)."
     min_history_months = 3
+    data_source = "Reddit, 7 finance subreddits (PRAW + Arctic Shift archive)"
+    history = "reliable since early 2026"
+    timing = "posts made before the 6 PM run"
+    cadence = "daily"
     features = {
         "mentions": "posts mentioning the ticker (0 on covered days with no mention)",
         "mentions_z20": "log1p(mentions) vs the ticker's own 20-day mean, std units (abnormal attention)",

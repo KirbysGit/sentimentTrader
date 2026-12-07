@@ -13,6 +13,10 @@ class PriceSource(Source):
     kind = "price"
     description = "Momentum, reversal, volatility and volume features from adjusted daily OHLCV."
     min_history_months = 12
+    data_source = "Yahoo Finance daily OHLCV (yfinance)"
+    history = "since 2017 for every S&P 500 member"
+    timing = "D's close, known by the 6 PM run"
+    cadence = "daily"
     features = {
         "ret_1d": "close-to-close return on D (short-term reversal candidate)",
         "ret_5d": "5-day return to D",

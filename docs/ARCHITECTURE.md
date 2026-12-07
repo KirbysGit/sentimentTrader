@@ -6,8 +6,9 @@ explain the flow to someone else in a few minutes, and so the weak spots are eas
 **Keep this file current.** Any change to a stage (new input, new rule, new threshold, new step) updates
 the matching section here in the same pull request.
 
-Last updated: 2026-12-07 (NLP bake-off: free text judges read every Reddit post and headline, each one
-scored as its own input; zero-shot and the small LLM benched after the first cloud run; earlier: discovery watchlist, segment weights, confidence and the multiple-testing bar,
+Last updated: 2026-12-07 (alternative inputs: reaction, Wikipedia page views, FINRA short interest, SEC insider
+buying and congressional trades by filing date, plus event studies and a feature dictionary; earlier: NLP bake-off
+(zero-shot and the small LLM benched after the first cloud run), discovery watchlist, segment weights, confidence and the multiple-testing bar,
 exit and risk rules option B, discovery sleeve in the paper book).
 
 ---
@@ -15,7 +16,8 @@ exit and risk rules option B, discovery sleeve in the paper book).
 ## The idea in one paragraph
 
 We don't trade the news itself. We trade **how the crowd reacts** to it. Every evening the system
-collects what people are saying (Reddit, news headlines) and what prices did, turns that into a few dozen
+collects what people are saying (Reddit, news headlines), what they look at (Wikipedia), who is positioned
+how (short sellers, insiders, members of Congress) and what prices did, turns that into a few dozen
 numbers per stock ("inputs"), and asks one question of each input: *does a higher value line up with a stock
 beating SPY over the next 5 trading days, on data it has never seen?* Only inputs that clear that bar are
 combined into picks. Every input also keeps a live paper record, and inputs that keep losing get turned
@@ -32,6 +34,7 @@ flowchart TD
         E[Earnings dates<br/>+ calendar]
         M[Macro<br/>VIX, rates, oil]
         O[Options<br/>snapshots]
+        A[Alt data<br/>Wikipedia views, short interest,<br/>insider + Congress filings]
     end
     R & N --> NL["2b. NLP judges<br/>VADER, hype rules, FinBERT,<br/>zero-shot, small LLM<br/>tone + hype per text"]
     NL --> F
@@ -55,8 +58,9 @@ flowchart TD
 
 If the diagram doesn't render where you're reading this, the same flow in words:
 
-1. **Inputs** are collected every evening (Reddit, news, prices, earnings, macro, options).
-2. They become a **feature store**: one row per stock per day, ~50 numbers each. Reddit posts and headlines
+1. **Inputs** are collected every evening (Reddit, news, prices, earnings, macro, options, plus alternative
+   data: Wikipedia page views, FINRA short interest, SEC insider filings, congressional trade filings).
+2. They become a **feature store**: one row per stock per day, ~70 numbers each. Reddit posts and headlines
    are also read by several **NLP judges** (word lists, finance BERT, a small LLM); each judge's
    tone and hype scores become inputs of their own, so the judges compete on the same test (the bake-off).
 3. Each row gets a **label**: how much the stock beat or lagged SPY over the next 5 trading days.
@@ -84,7 +88,7 @@ snapshots on the `data-store` release (`backend/scripts/ci/data_store.py`, 10 ni
 | step | what | can it break collection? |
 |---|---|---|
 | collection (stages 1-4) | Reddit posts, processing, prices | it *is* collection |
-| evening steps (`src/evening.py`) | snapshots, nlp, model, segments, ledger, discovery, confidence, paper, shadow, report | **no**: each step is wrapped on its own, runs after collection, and a failure only marks that step FAILED in the report |
+| evening steps (`src/evening.py`) | snapshots, nlp, altdata, model, dictionary, segments, ledger, discovery, confidence, paper, shadow, report | **no**: each step is wrapped on its own, runs after collection, and a failure only marks that step FAILED in the report |
 
 Turn every evening step off with `RTSA_EVENING=0`. Run them by hand: `python scripts/pipeline/run_evening.py`
 (flags: `--no-fetch`, `--dry-run`, `--discovery-only`, `--segments-now`, `--report-only`).
@@ -108,6 +112,10 @@ worth poking at when you look for flaws.
 | Macro | VIX, yield curve, credit spreads, dollar, oil, 10-year | free (FRED, Yahoo fallback) | `sources/macro.py` |
 | Options | nightly IV, put/call, skew per stock | free (yfinance), **no history**: we build our own | `fetch.py` |
 | Sectors | GICS sector per S&P 500 stock | free (GitHub CSV) | `src/j_ledger/segments.py` |
+| Insider trades | SEC Form 4: open-market buys/sells by officers and directors, since 2017 | free (SEC quarterly datasets + daily EDGAR; needs a contact in `RTSA_SEC_USER_AGENT`) | `alt/insider.py`, `sources/insider.py` |
+| Congress trades | House periodic transaction reports (PDFs) since 2016, by **filing date**; Senate off by default | free (House Clerk; Senate eFD only after you accept its terms yourself, `RTSA_SENATE_EFD=1`) | `alt/congress.py`, `sources/congress.py` |
+| Wikipedia | daily page views per company article since 2015-07 | free (Wikimedia API) | `alt/wiki.py`, `sources/wiki.py` |
+| Short interest | FINRA short shares + days to cover, twice a month since 2017-12 | free (FINRA API) | `alt/short_interest.py`, `sources/shorts.py` |
 
 Weaknesses and bottlenecks:
 - **Cloud sources.** The nightly run is on GitHub's runners now (a PC that is off no longer loses a day).
@@ -119,6 +127,14 @@ Weaknesses and bottlenecks:
   the resolver fix (now ~0.6%). Some days have no posts (collector gaps), and engagement counts are
   refreshed for a week after posting (slight lookahead, being phased out with point-in-time snapshots).
 - **Survivorship leftover.** ~4% of S&P 500 member-days have no Yahoo prices (acquired/delisted companies).
+- **Alt-data first fill is slow.** Each night downloads a capped slice (1,500 House PDFs, 150 Wikipedia
+  articles) so a first fill takes several nights; SEC blocks IPs that look automated ("rate threshold") even
+  at 8 requests a second, and asks for a real contact, so insider data needs the `RTSA_SEC_USER_AGENT` secret.
+- **Disclosure lag.** Congress members file a median ~28 days after trading (90th percentile ~6 months);
+  insiders within 2 business days. We only use a trade from the day after it was *filed*.
+- **Coverage gaps.** Senate trades are off unless you accept the eFD terms yourself. Wikipedia covers
+  today's S&P 500 names only (former members unmapped; renamed companies can map to the wrong article).
+  Free short interest has no share float, so "crowded" is days-to-cover, not % of float.
 - **Rate limits.** The full options snapshot takes 15-20 minutes for ~550 names; Yahoo throttles bursts.
 
 ### 2. Feature store (organizing the inputs)
@@ -130,9 +146,18 @@ produces numbers per (decision day, stock) under a **timing contract**: a value 
 public by D's 6 PM run, and trades enter at the next morning's open. Missing data stays missing (not zero).
 Only stocks that were S&P 500 members on D are included on D (point-in-time universe).
 
-Inputs today (~50): price (momentum, reversal, volume spikes, volatility, 52-week high, beta...), Reddit
+Inputs today (~70): price (momentum, reversal, volume spikes, volatility, 52-week high, beta...), Reddit
 (mentions, abnormal attention, sentiment, breadth), news (count, expected reaction learned from past
-reactions, realized reaction, surprise), earnings (days to/since, surprise, drift), macro x beta, options.
+reactions, realized reaction, surprise), earnings (days to/since, surprise, drift), macro x beta, options,
+**reaction** (abnormal volume, gap size, follow-through after a gap, volume shrug, big news that gets a shrug),
+**Wikipedia** attention (abnormal views, spikes, trend, attention per dollar traded), **short interest**
+(days to cover, change, vs own history, squeeze setup), **insider** buying ($ vs daily volume, number of
+buyers, CEO/CFO buys, discretionary sales) and **Congress** (members buying, net $, fresh buys). Sparse inputs
+(insider, Congress) are missing on days with no filing.
+
+**Feature dictionary** (`src/i_pipeline/dictionary.py` -> `docs/FEATURES.md`, refreshed nightly by the
+`dictionary` evening step): one row per input with what it measures, source, history depth, timing/lag,
+coverage, walk-forward status and its ledger record.
 
 Weaknesses: inputs are heavily correlated (several reversal variants are nearly the same signal); the
 combiner drops near-duplicates but the scoring still tests them all, which raises the multiple-testing bar.
@@ -226,12 +251,18 @@ unseen months have a positive rank correlation with the label at **t >= the mult
 whole unseen record is positive too. Inputs that don't pass are PARKED (kept and re-checked monthly).
 
 **Multiple-testing bar** (`pass_bar`): if you flip 37 coins, one will look lucky. So the bar rises with the
-number of things tested: t >= 2.0 for one input, ~2.8 for 37, ~2.9 for the ~50 tested since the NLP
-judges were added, ~3.1 for 100.
+number of things tested: t >= 2.0 for one input, ~2.8 for 37, ~2.9 for the ~50 tested after the NLP
+judges, ~3.0 for the ~70 with the alternative inputs, ~3.1 for 100.
 `RTSA_PASS_BAR=fixed` restores the old flat 2.0.
 
 Weaknesses: the bar is strict on purpose, so a genuinely weak-but-real input can stay parked for a long
 time. 12 months is a short window for slow effects. Currently **no input passes**.
+
+**Event studies** (`src/i_pipeline/event_study.py`, `scripts/eval/run_alt_inputs.py`): sparse inputs are
+also tested as events. Buy at the next open after the filing became public, measure excess return vs SPY
+over 5 / 20 / 60 trading days, t from weekly averages, and count the calendar years that were positive.
+Nothing is fitted, every group is reported, and congressional trades are also shown by *trade* date as a
+hindsight check (not tradable). Prices stop before the locked holdout.
 
 ### 5. Combine (the model) + segment weights
 
@@ -273,6 +304,10 @@ is scored with the same label. From the last 60 results each signal is:
 The model multiplies passing inputs' weights by this. **Evidence tier** (new, multiple-testing guard):
 a signal's whole record must reach the same rising bar to be called CONFIRMED; t >= 2 but below the bar is
 PROMISING; anything else is UNPROVEN. With ~30 signals judged the bar is ~2.7.
+
+Sparse inputs (insider, Congress) only pick stocks that actually had a filing, so a quiet day gives fewer
+than 10 picks instead of random ones. A newly added input with no record is replayed over the last 120 days
+on its first night.
 
 Weaknesses: the first run replays ~120 days so weights aren't blank, but replayed records are only as good
 as the walk-forward signs. A 60-prediction window reacts in ~3 months, which can be slow in a fast regime.
@@ -358,7 +393,7 @@ and data snapshot health.
 
 ---
 
-## Where the system stands today (2026-12-03)
+## Where the system stands today (2026-12-07)
 
 - No input passes the out-of-sample bar, so the strategy holds SPY. The earlier "edge" on a hand-picked
   list was hindsight; on the point-in-time S&P 500 nothing beats SPY reliably yet.
@@ -366,6 +401,14 @@ and data snapshot health.
 - NLP bake-off (2026-12-07): no text judge predicts 5-day returns yet (best |t| ~1.7). Hand-written hype rules
   are the only judge that tells WSB from SecurityAnalysis; the small zero-shot model and 0.5B LLM failed that
   check and are too slow on a free runner, so they are benched. See stage 2b.
+- Alternative inputs (2026-12-07, research run before the holdout): **none passes** (54 inputs in that run, bar
+  t >= 2.9). Congress trades are lagged noise: by filing date, member purchases beat SPY by -0.05% (5 days),
+  +0.17% (20), +0.45% (60), all with |t| < 1.4, and by *trade* date (hindsight) there is nothing either.
+  Nancy Pelosi's 64 purchases lagged SPY (-1.3% over 5 days; too few to mean much). Net congressional buying
+  over 60 days has t ~2.4, below the bar and in the "buying is bad" direction. Short interest, reaction and
+  Wikipedia features are noise; Wikipedia attention per dollar traded flipped sign (t -3.5 against the learned
+  direction), which is a warning sign, not an edge. "News that gets a shrug" looks promising (t ~2.1) on only
+  12 months. Insider buying awaits SEC access.
 - On the live ledger replay, one signal (earnings hold window) rates HIGH confidence (+0.7% per 5 days,
   80% range +0.3% to +1.1%) while its 12-month backtest does not pass: worth watching, not trading.
 
@@ -383,7 +426,7 @@ and data snapshot health.
 6. **Confidence isn't used for sizing yet.** Picks are equal weight regardless of confidence.
 7. **Reading text vs reading the crowd.** The NLP judges score what a text *says*; the thesis is about how
    the crowd *reacts*. `news_reaction_vs_tone_5d` is the first bridge; reaction features (price and volume
-   right after a headline or Reddit spike) are being built separately.
+   right after a headline or Reddit spike) now exist as the `reaction` inputs; none passes yet.
 
 ## Where the files are
 
@@ -393,6 +436,8 @@ and data snapshot health.
 | inputs and features | `src/i_pipeline/` (`sources/` = one file per data source) |
 | ledger, confidence, segments, report | `src/j_ledger/` |
 | discovery | `src/k_discovery/` |
+| alternative data (download) | `src/i_pipeline/alt/` (insider, congress, wiki, short_interest) |
+| event studies, feature dictionary | `src/i_pipeline/event_study.py`, `dictionary.py`, `scripts/eval/run_alt_inputs.py`, `docs/FEATURES.md` |
 | NLP judges + bake-off | `src/l_nlp/`, `src/i_pipeline/sources/nlp.py`, `scripts/eval/nlp_bakeoff.py` |
 | paper trading | `src/h_trade/` |
 | detailed notes | `INPUT_PIPELINE.md`, `EVENING.md` |

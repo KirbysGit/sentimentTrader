@@ -56,6 +56,8 @@ jobs:
       RTSA_NLP_API_KEY: ${{ secrets.RTSA_NLP_API_KEY }}
       RTSA_NLP_API_URL: ${{ vars.RTSA_NLP_API_URL }}
       RTSA_NLP_API_MODEL: ${{ vars.RTSA_NLP_API_MODEL }}
+      # SEC asks every script for a contact in its User-Agent ("Name email"); kept as a secret because the repo is public.
+      RTSA_SEC_USER_AGENT: ${{ secrets.RTSA_SEC_USER_AGENT }}
       RTSA_RUNNER: github-actions
     steps:
       - uses: actions/checkout@v4

@@ -31,6 +31,10 @@ class EarningsSource(Source):
     kind = "earnings"
     description = "Days to/since earnings and the last EPS surprise (post-earnings drift)."
     min_history_months = 12
+    data_source = "Yahoo earnings dates + EPS surprise, Nasdaq calendar"
+    history = "~10 years of reports per stock"
+    timing = "report timestamp at or before 6 PM on D"
+    cadence = "weekly refresh"
     features = {
         "days_to_next": "trading days until the next scheduled report (capped at 70)",
         "days_since_last": "trading days since the last report (capped at 70)",

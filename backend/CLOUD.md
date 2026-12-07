@@ -41,6 +41,7 @@ GitHub: repo > Settings > Secrets and variables > Actions > New repository secre
 | `DATA_PASSPHRASE` | unlocking the data snapshots (required: the run stops without it) |
 | `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, `REFRESH_TOKEN` | Reddit collection |
 | `ALPACA_PAPER_API_KEY`, `ALPACA_PAPER_SECRET_KEY` | paper trading and Alpaca news |
+| `RTSA_SEC_USER_AGENT` | insider (Form 4) downloads: SEC requires a contact, e.g. `rtsa-research <your email or GitHub noreply address>`. Without it the insider feed is skipped. |
 
 ## Running it by hand
 
@@ -52,6 +53,14 @@ skips the shrink check.
 Turn off the PC's scheduled task once the cloud run has worked for a night: two runs would both place paper
 trades on the same Alpaca account. GitHub emails you when a run fails (a red run means a step failed; the data
 is still saved).
+
+## Alternative data (insider, congress, Wikipedia, short interest)
+
+The `altdata` evening step downloads four free feeds (see docs/ARCHITECTURE.md, stage 1). Their history is
+large, so the first nights fill it in a slice at a time (House filings and Wikipedia articles are capped per
+night) and the rest of the run is never held up. After about a week everything is caught up and each feed takes
+seconds to a few minutes. SEC sometimes refuses data-center addresses ("Request Rate Threshold Exceeded"); the
+step then reports the insider feed as blocked and carries on.
 
 ## Sources from GitHub's runners
 

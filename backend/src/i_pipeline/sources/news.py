@@ -24,6 +24,10 @@ class NewsSource(Source):
     kind = "news"
     description = "Alpaca/Benzinga headlines scored by how the market actually reacted (walk-forward ridge on words, stock and outlet)."
     min_history_months = 3
+    data_source = "Alpaca / Benzinga headlines (free with paper keys)"
+    history = "since 2026-04-29"
+    timing = "headlines published before the 6 PM run"
+    cadence = "daily"
     features = {
         "count": "headlines about the stock known by the evening run",
         "count_z20": "log1p(count) vs the stock's own 20-day norm, std units (abnormal news attention)",
@@ -77,6 +81,9 @@ class NewsSource(Source):
         lc = np.log1p(count)
         cz = (lc - lc.rolling(20, min_periods=10).mean()) / lc.rolling(20, min_periods=10).std().replace(0, np.nan)
         surprise = realized - exp_by_event
+        # shared with the reaction source (big news that gets a shrug).
+        ctx.extras["news_count_z20"] = cz
+        ctx.extras["news_covered"] = covered
 
         out = {
             "count": count,
