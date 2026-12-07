@@ -131,14 +131,15 @@ def run(fetch: bool = False, save: bool = True, verbose: bool = True, feature_st
 
     # long price history for the event studies (insider clusters need years), shorter window for features.
     core = load_prices()
-    bench = core[core["ticker"].isin(["SPY", "IWM"])]
     sc = smallcap.load_prices()
-    prices = pd.concat([bench, sc], ignore_index=True)
+    # benchmarks + members whose history lives in the core file (former S&P 500 names etc.)
+    bench = core[core["ticker"].isin({"SPY", "IWM"} | set(smallcap.symbols_since()))]
+    prices = pd.concat([bench, sc], ignore_index=True).drop_duplicates(["date", "ticker"], keep="first")
     op = prices.pivot_table(index="date", columns="ticker", values="open")
     dates = pd.DatetimeIndex(op.index[op["SPY"].notna()]) if "SPY" in op.columns else pd.DatetimeIndex(op.index)
     op = op.reindex(dates)
-    have = set(sc["ticker"])
-    cov = smallcap.coverage(dates, have | set(core["ticker"].unique()))
+    have = set(prices["ticker"])
+    cov = smallcap.coverage(dates, have)
 
     feats = build_features(prices=prices, universe="smallcap", only=["price", "news", "reaction", "reddit", "crowd", "nlp_meme"],
                            start=feature_start, verbose=verbose)
@@ -158,7 +159,7 @@ def run(fetch: bool = False, save: bool = True, verbose: bool = True, feature_st
         # cluster events need only membership/tradability, not the other features: use a light frame since PRICE_START.
         from .smallcap import membership_mask, tradable_mask
         mm = membership_mask(dates, have).stack()
-        tm = tradable_mask(sc).reindex(index=dates).fillna(False).stack()
+        tm = tradable_mask(prices[~prices["ticker"].isin(["SPY", "IWM"])]).reindex(index=dates).fillna(False).stack()
         both = (mm & tm.reindex(mm.index).fillna(False))
         both = both[both]
         long_feats = pd.DataFrame(list(both.index), columns=["date", "ticker"]).assign(tradable=True)

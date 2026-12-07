@@ -277,3 +277,30 @@ def test_dollar_volume_fallback_universe(env):
     jun = set(m.loc["2021-06-30", "tickers"].split(","))
     assert syms[0] not in may | jun                     # $0.50 stock never in
     assert set(S.load_prices()["ticker"]) <= set(syms[18:])   # prices pruned to names ever listed
+
+
+def test_paper_risk_prices_include_small_caps(env):
+    """Lead picks only have prices in the small-cap file: the paper book's screen must still see them."""
+    from src.h_trade import risk
+    pd.DataFrame({"date": ["2026-12-01"], "ticker": ["SPY"], "open": 1, "high": 1, "low": 1, "close": 600, "adj_close": 600,
+                  "volume": 1}).to_csv(paths.prices_path, index=False)
+    S._refresh_paths()
+    pd.DataFrame({"date": ["2026-12-01"], "ticker": ["SMLL"], "open": 9, "close": 10, "adj_close": 10,
+                  "volume": 1e6}).to_csv(S.prices_path, index=False, compression="gzip")
+    p = risk.load_prices({"SPY", "SMLL"})
+    assert set(p["ticker"]) == {"SPY", "SMLL"}
+
+
+def test_smallcap_build_keeps_members_priced_in_core_file(env):
+    """A member whose history is only in the core file (e.g. a former S&P 500 name) stays in the universe."""
+    from src.i_pipeline import build
+    dates = pd.bdate_range("2026-01-01", periods=120)
+    rows = [pd.DataFrame({"date": dates.strftime("%Y-%m-%d"), "ticker": t, "open": 10.0, "high": 10.0, "low": 10.0,
+                          "close": 10.0, "adj_close": 10.0, "volume": 1e6}) for t in ("SPY", "IWM", "OLDSP")]
+    pd.concat(rows).to_csv(paths.prices_path, index=False)
+    S._refresh_paths()
+    pd.DataFrame({"date": dates.strftime("%Y-%m-%d"), "ticker": "NEWSC", "open": 10.0, "close": 10.0, "adj_close": 10.0,
+                  "volume": 1e6}).to_csv(S.prices_path, index=False, compression="gzip")
+    pd.DataFrame({"date": ["2025-12-31"], "tickers": ["OLDSP,NEWSC"], "source": "ishares_monthly"}).to_csv(S.membership_path, index=False)
+    f = build.build_features(universe="smallcap", only=["price"], start="2026-03-01", verbose=False)
+    assert set(f["ticker"]) == {"OLDSP", "NEWSC"}

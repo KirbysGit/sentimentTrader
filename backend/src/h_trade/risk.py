@@ -32,6 +32,22 @@ def load_prices(tickers=None) -> pd.DataFrame:
         return pd.DataFrame()
     if tickers is not None:
         p = p[p["ticker"].isin(set(tickers))]
+    # small caps (leads watchlist) and discovery names keep their prices in their own files: add the missing ones,
+    # or the discovery-sleeve screen would reject them for "no recent price data".
+    want = None if tickers is None else set(tickers) - set(p["ticker"])
+    if want is None or want:
+        for extra in (paths.market_dir / "prices_smallcap.csv.gz", paths.discovery_dir / "prices.csv"):
+            try:
+                if not extra.exists():
+                    continue
+                e = pd.read_csv(extra)
+                e = e[~e["ticker"].isin(set(p["ticker"]))]
+                if want is not None:
+                    e = e[e["ticker"].isin(want)]
+                if len(e):
+                    p = pd.concat([p, e], ignore_index=True)
+            except Exception:
+                continue
     return p
 
 

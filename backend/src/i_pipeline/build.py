@@ -67,7 +67,9 @@ def build_features(prices: Optional[pd.DataFrame] = None, only: Optional[List[st
         if prices is None:
             from . import smallcap
             core = load_prices()
-            core = core[core["ticker"].isin([BENCHMARK, "IWM"])]
+            # benchmarks, plus members whose history is in the core file (e.g. former S&P 500 names: the
+            # small-cap downloader skips those on purpose)
+            core = core[core["ticker"].isin({BENCHMARK, "IWM"} | set(smallcap.symbols_since(str(start))))]
             sc = smallcap.load_prices(start=str((pd.Timestamp(start) - pd.Timedelta(days=200)).date()))
             prices = pd.concat([core, sc], ignore_index=True)
         if tickers is None:
