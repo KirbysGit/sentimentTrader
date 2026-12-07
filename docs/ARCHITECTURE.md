@@ -6,7 +6,9 @@ explain the flow to someone else in a few minutes, and so the weak spots are eas
 **Keep this file current.** Any change to a stage (new input, new rule, new threshold, new step) updates
 the matching section here in the same pull request.
 
-Last updated: 2026-12-07 (WSB slang reader + `meme` judge, `crowd` spread input, 1- and 2-day research labels;
+Last updated: 2026-12-07 (small-cap test universe: point-in-time Russell 2000 from free iShares files; nightly
+small-cap **leads watchlist** with per-pick confidence and self-weighting leads, feeding the discovery sleeve;
+earlier: WSB slang reader + `meme` judge, `crowd` spread input, 1- and 2-day research labels;
 earlier: alternative inputs: reaction, Wikipedia page views, FINRA short interest, SEC insider
 buying and congressional trades by filing date, plus event studies and a feature dictionary; earlier: NLP bake-off
 (zero-shot and the small LLM benched after the first cloud run), discovery watchlist, segment weights, confidence and the multiple-testing bar,
@@ -52,6 +54,9 @@ flowchart TD
     D --> DS["Discovery record<br/>scored vs SPY<br/>kept apart from core ledger"]
     DS --> CF
     D -- "max 20% of book, $40 a name" --> PT
+    SC["Small-cap universe<br/>point-in-time Russell 2000<br/>iShares IWM month-ends"] --> LD["Leads watchlist<br/>insider clusters, new-subreddit spread,<br/>news shrug, viral-peak AVOID"]
+    LD -- "own record per lead:<br/>losing lead benched" --> LD
+    LD -- "max 3 a night, ranked first<br/>in the discovery sleeve" --> PT
     CF --> RP["10. Evening report<br/>data/reports/latest.md"]
     PT --> RP
     LG --> RP
@@ -78,7 +83,9 @@ If the diagram doesn't render where you're reading this, the same flow in words:
 
 Off to the side, the **discovery watchlist** looks for lesser-known names outside the S&P 500 whose
 mentions are accelerating from a quiet base. It keeps its own research record, and its picks also trade in
-a small, separately capped discovery sleeve of the paper book.
+a small, separately capped discovery sleeve of the paper book. Next to it, the **leads watchlist** combines the
+four "near-miss" inputs on a point-in-time small-cap universe (Russell 2000) into a nightly shortlist with a
+confidence per pick; its picks trade first in the same sleeve, and each lead is turned down if it keeps losing.
 
 ## When it runs
 
@@ -89,7 +96,7 @@ snapshots on the `data-store` release (`backend/scripts/ci/data_store.py`, 10 ni
 | step | what | can it break collection? |
 |---|---|---|
 | collection (stages 1-4) | Reddit posts, processing, prices | it *is* collection |
-| evening steps (`src/evening.py`) | snapshots, nlp, altdata, model, dictionary, segments, ledger, discovery, confidence, paper, shadow, report | **no**: each step is wrapped on its own, runs after collection, and a failure only marks that step FAILED in the report |
+| evening steps (`src/evening.py`) | snapshots, nlp, altdata, model, dictionary, segments, ledger, discovery, smallcap, leads, confidence, paper, shadow, report | **no**: each step is wrapped on its own, runs after collection, and a failure only marks that step FAILED in the report |
 
 Turn every evening step off with `RTSA_EVENING=0`. Run them by hand: `python scripts/pipeline/run_evening.py`
 (flags: `--no-fetch`, `--dry-run`, `--discovery-only`, `--segments-now`, `--report-only`).
@@ -442,13 +449,83 @@ Weaknesses: thresholds are first guesses, not tuned; the research record ignores
 of small stocks (the paper book pays them); Reddit's ticker matcher still misreads some words; the first run downloads prices for a few hundred
 candidate symbols (one-time, a few minutes).
 
+### Small-cap universe (test universe for crowd effects)
+
+`src/i_pipeline/smallcap.py` -> `data/market/smallcap_membership.csv`, `data/market/prices_smallcap.csv.gz`
+
+Meme and spread effects happen in small companies, but the core universe is the S&P 500. This is a second,
+research universe: the **Russell 2000, point in time**.
+1. **Members:** iShares publishes the full IWM holdings file for past dates for free. We store one file per
+   month-end since 2020 (US equities only). On day D a stock is a member if it was in IWM at the latest
+   month-end on or before D, so names that later grew, shrank, were bought or went bust are in the universe
+   exactly while they were members. A file whose own date is more than a week from the date asked for is
+   rejected (the site answers some bad dates with *today's* list, which would leak the future into the past).
+2. **Fallback:** if past files can't be had, today's holdings are stored once (`source = current_only`) and
+   every report built on it opens with a survivorship-bias warning.
+3. **Prices:** Yahoo, from 2021, in their own file (names already in the core price file are skipped), so the
+   core feature store and S&P 500 tests are untouched. Refreshed nightly (evening step `smallcap`, membership
+   re-checked monthly).
+4. **Tradable filter:** on day D, price >= $5 and 20-day average dollar volume >= $2M (the discovery sleeve's
+   floors). Tests run on tradable member-days only.
+5. `build_features(universe="smallcap")` builds any input on this universe (never saved over the core store);
+   `scripts/eval/smallcap_eval.py` re-tests the crowd / meme / reaction inputs at 1, 2 and 5 days and the four
+   leads as event studies vs **SPY and IWM** (IWM removes the plain size effect), pre-holdout only.
+   Run it on GitHub: Actions > nlp-bakeoff > task `smallcap_eval` (report: `data/pipeline/smallcap/latest.md`).
+
+Weaknesses: monthly resolution (a mid-month IPO joins at the next month-end); acquired/delisted names have no
+Yahoo prices, so their last weeks drop out (the report states the coverage); iShares can change its site
+without notice (the fallback keeps it running, biased); class-share tickers (e.g. `MOG A`) may not match
+Yahoo's spelling.
+
+### Leads watchlist (small caps, side lane)
+
+`src/k_discovery/leads.py` -> `data/discovery/leads_*.csv`
+
+Four inputs came close to the bar without clearing it. Instead of waiting years, they are traded **small** so
+we learn from real picks, and each one is turned down automatically if it keeps losing.
+
+| lead | fires when (known by the 6 PM run) | direction | home horizon | why we watch it |
+|---|---|---|---|---|
+| `insider_cluster` | 2+ different insiders bought on the open market within ~2 months; the 2nd filing in the last 5 trading days | buy | 20 days | +1.23% vs SPY at 60 days, t 1.7 |
+| `crowd_spread` | Reddit talk reached a subreddit that hadn't mentioned the stock in 20 days (`crowd.new_subs_3d` >= 1) | buy | 5 days | +0.75% per 5 days, t 1.7 (non-S&P names) |
+| `news_shrug` | unusual news attention with a small price move, top 10% that day (`reaction.news_shrug_5d`) | buy | 5 days | t ~2.1 on 12 months |
+| `viral_top` | its most popular post in 5 days is in the top 10% that day (`crowd.top_post_5d`) | **avoid** | 2 days | a short-term top, t -2.3 |
+
+Every night, on tradable small caps outside the core universe:
+1. **Flags.** Every lead that fires is recorded for every name (up to 60 per lead a night), not just the picks,
+   and resolved at the lead's home horizon vs SPY and vs IWM. That is each lead's own live record.
+2. **Weights.** A lead's expected edge = its research prior (halved, because near-misses overstate) blended with
+   its live record: `(n_live x live_mean + 30 x prior) / (n_live + 30)`. After ~30 live flags the record counts
+   as much as the research and then takes over. A lead is **benched** (weight 0) when, after 40+ flags, its
+   live t is <= -1 against its direction, or when the blend points the wrong way. When `smallcap_eval` has run,
+   its small-cap results replace the S&P 500 numbers as priors. Every weight or status change goes to
+   `leads_adjustments.csv` with the numbers behind it.
+3. **Confidence.** For a name: expected 5-day excess = sum of its active leads' edges (scaled to 5 days);
+   uncertainty = their standard errors combined; confidence = chance the excess is above zero. Bands:
+   high >= 70%, medium >= 60%, low below.
+4. **Picks.** Confidence >= 55%, not at a viral peak, not bought in the last 5 trading days: at most 3 a night.
+   They go to tonight's signals as `sleeve = discovery`, ranked **ahead** of the attention-acceleration picks,
+   so the paper book's discovery rules size them (20% of the book in total, $40 a name, $5 / $300M floors,
+   25% stop, out before earnings, 4-week max hold). `RTSA_LEADS=0` turns the step off,
+   `RTSA_LEADS_PAPER=0` keeps the record but trades nothing.
+5. The evening report shows each lead's prior, live record and status, tonight's shortlist and the latest
+   weight changes.
+
+Weaknesses: the priors come from small, partly biased samples (the spread and viral leads were found on
+discovery names); `top_post_5d` uses the highest engagement ever seen for a post, so it leans slightly on the
+future; insider clusters need the SEC feed to keep running for small caps (the nightly Form 4 fetch now includes
+the current Russell 2000); live records from 2026-12-07 on are inside the locked holdout, which is fine for
+self-weighting but must not be used to *redesign* the leads before the final test; a $40 position in a small
+cap pays a much wider bid/ask spread than the record assumes.
+
 ### 10. Evening report
 
 `src/j_ledger/report.py` -> `data/reports/latest.md` (and `evening_YYYYMMDD.md`)
 
 Summary, each step's result, what changed (status changes, verdict changes), what finished its 5 days,
 what each signal picked tonight, the scorecard, **confidence** (bar, top signals, tonight's picks with
-ranges, log changes, calibration), **discovery** (picks, sleeve record), **segment tilts**, paper trading,
+ranges, log changes, calibration), **discovery** (picks, sleeve record), **leads watchlist** (each lead's
+prior, live record and status, tonight's shortlist, weight changes), **segment tilts**, paper trading,
 and data snapshot health.
 
 ---
@@ -492,8 +569,10 @@ and data snapshot health.
    the crowd *reacts*. `news_reaction_vs_tone_5d` is the first bridge; reaction features (price and volume
    right after a headline or Reddit spike) now exist as the `reaction` inputs; none passes yet.
 8. **Meme stocks vs the universe.** The crowd's favourite names are mostly small caps outside the S&P 500, and
-   Reddit engagement isn't stored point-in-time, so meme spread and upvote velocity are measured on the wrong
-   stocks with a blurred clock (stage 2c).
+   Reddit engagement isn't stored point-in-time, so upvote velocity is measured with a blurred clock (stage 2c).
+   The small-cap universe now lets the crowd inputs be tested on the right stocks; the clock problem remains.
+9. **Small-cap leads trade before they pass.** That is deliberate (learn from real picks), capped by the
+   discovery sleeve ($200 in total) and self-correcting, but its live record is a small sample for months.
 
 ## Where the files are
 
@@ -502,7 +581,8 @@ and data snapshot health.
 | 6 PM job | `src/orchestrator.py`, `src/evening.py` |
 | inputs and features | `src/i_pipeline/` (`sources/` = one file per data source) |
 | ledger, confidence, segments, report | `src/j_ledger/` |
-| discovery | `src/k_discovery/` |
+| discovery, leads watchlist | `src/k_discovery/` (`discovery.py`, `leads.py`) |
+| small-cap universe + re-test | `src/i_pipeline/smallcap.py`, `src/i_pipeline/smallcap_eval.py`, `scripts/eval/smallcap_eval.py` |
 | alternative data (download) | `src/i_pipeline/alt/` (insider, congress, wiki, short_interest) |
 | event studies, feature dictionary | `src/i_pipeline/event_study.py`, `dictionary.py`, `scripts/eval/run_alt_inputs.py`, `docs/FEATURES.md` |
 | NLP judges + bake-off | `src/l_nlp/`, `src/i_pipeline/sources/nlp.py`, `scripts/eval/nlp_bakeoff.py` |
