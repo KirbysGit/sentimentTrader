@@ -34,7 +34,17 @@ Your own long-term positions get their own tab (exposure by sector and sub-indus
   for personal accounts, so re-exporting is the way to keep it current.
 - **Heads-ups** (Holdings tab + a banner on Overview): Reddit spike (3x its usual mentions), viral peak (a known
   short-term-top warning), news burst, big move (10%+ vs SPY in 5 days), sector swing (sector 4%+ vs SPY in
-  5 days), earnings within 5 days.
+  5 days), earnings within 5 days, and **too concentrated**: one sector or one theme (sub-industry) above 40%
+  of the account.
+- **Funds are looked through.** VOO, QQQ, SCHD and friends are spread over their sectors, and their top holdings
+  (about 10 each, from Yahoo, refreshed weekly) count toward those names, so NVDA in QQQ adds to your NVDA.
+  Funds Yahoo has no breakdown for (gold, bitcoin ETFs) stay in "other funds".
+- **Crypto on Coinbase (watch only, optional):** at portal.cdp.coinbase.com > API Keys > *Secret API Keys* >
+  Create API key: permissions **View** only (leave Trade and Transfer off), advanced settings > signature
+  algorithm **ECDSA** (not Ed25519), no IP allowlist. Save the key, then add two secrets:
+  `COINBASE_API_KEY_NAME` (the `organizations/.../apiKeys/...` name) and `COINBASE_API_PRIVATE_KEY` (the whole
+  `-----BEGIN EC PRIVATE KEY----- ... -----END EC PRIVATE KEY-----` block). The build refuses a key that can trade
+  or transfer. Balances show on the Holdings tab only; crypto never enters the signals or the paper book.
 - **Email them to yourself (free, optional):** with Gmail, turn on 2-step verification, create an *app password*
   (Google Account > Security > App passwords), then add three secrets: `ALERT_SMTP_USER` (your Gmail address),
   `ALERT_SMTP_PASS` (the app password), `ALERT_EMAIL_TO` (where to send). The nightly run mails only new heads-ups

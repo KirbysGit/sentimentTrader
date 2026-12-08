@@ -174,7 +174,8 @@ def test_holdings_section_alerts_and_graph_nodes(tmp_path, monkeypatch):
     kinds = {(a["ticker"], a["kind"]) for a in h["alerts"]}
     assert ("AAA", "reddit_spike") in kinds
     secs = {r["sector"]: r for r in h["by_sector"]}
-    assert secs["Funds"]["value"] == 500 and secs["Tech"]["value"] == 150
+    assert secs[H.OTHER_FUNDS]["value"] == 500 and secs["Tech"]["value"] == 150   # lookup off: VOO not looked through
+    assert h["funds_not_looked_through"] == ["VOO"]
     nodes = {n["ticker"]: n for n in d["graph"]["nodes"]}
     assert nodes["AAA"]["held_%"] > 20 and "ZZZ" in nodes and "VOO" not in nodes   # funds stay off the graph
     assert "X123" not in X.to_json(d)
@@ -209,3 +210,86 @@ def test_viral_flag_only_tonight_and_lookup_funds(tmp_path, monkeypatch):
     monkeypatch.setattr(H, "_yahoo_sector", lambda t: ("Funds", "ETF / index fund"))
     out = H.sectors(pd.DataFrame({"ticker": ["FXAIX"], "is_fund": [False]}), pd.DataFrame())
     assert bool(out["is_fund"].iloc[0]) and out["sector"].iloc[0] == "Funds"
+
+
+def test_lookthrough_adds_fund_stocks_and_concentration():
+    from src.n_dashboard import holdings as H
+    h = pd.DataFrame({"ticker": ["NVDA", "QQQ", "XOM"], "value": [300.0, 600.0, 100.0], "is_fund": [False, True, False],
+                      "sector": ["Information Technology", "Funds", "Energy"],
+                      "sub_industry": ["Semiconductors", "Funds", "Integrated Oil & Gas"]})
+    lt = {"QQQ": {"sectors": {"Information Technology": 0.5, "Communication Services": 0.5}, "top": {"NVDA": 0.1, "AAPL": 0.08}}}
+    ex = H.exposures(h, lt, {"NVDA": "Semiconductors", "AAPL": "Technology Hardware"})
+    nv = ex["by_name"].set_index("ticker").loc["NVDA"]
+    assert nv["direct"] == 300 and abs(nv["via_funds"] - 60) < 1e-9 and abs(nv["weight_%"] - 36) < 1e-9
+    it = ex["by_sector"].set_index("sector").loc["Information Technology"]
+    assert it["direct"] == 300 and it["via_funds"] == 300 and abs(it["weight_%"] - 60) < 1e-9
+    al = H.concentration_alerts(ex)
+    assert [a["kind"] for a in al] == ["concentration"] and "Information Technology" in al[0]["detail"]
+    assert H.concentration_alerts(ex, limit=70) == []
+    # a balanced fund: 60% stocks, so only 60% of it lands in stock sectors
+    lt["QQQ"]["equity"] = 0.6
+    ex = H.exposures(h, lt, {})
+    bs = ex["by_sector"].set_index("sector")
+    assert abs(bs.loc["Information Technology", "via_funds"] - 180) < 1e-9 and abs(bs.loc[H.FUND_NON_EQUITY, "value"] - 240) < 1e-9
+    assert abs(bs["value"].sum() - 1000) < 1e-9
+
+
+def _ec_key():
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    k = ec.generate_private_key(ec.SECP256R1())
+    pem = k.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL, serialization.NoEncryption())
+    return k, pem
+
+
+def test_coinbase_jwt_signature_verifies():
+    import base64, json
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+    from src.n_dashboard import coinbase as C
+    k, pem = _ec_key()
+    tok = C.make_jwt("GET", "/api/v3/brokerage/portfolios", "organizations/o/apiKeys/k", pem, now=1000)
+    h, c, s = tok.split(".")
+    dec = lambda x: base64.urlsafe_b64decode(x + "=" * (-len(x) % 4))
+    claims = json.loads(dec(c))
+    assert json.loads(dec(h))["kid"] == "organizations/o/apiKeys/k" and claims["exp"] == 1120
+    assert claims["uri"] == "GET api.coinbase.com/api/v3/brokerage/portfolios"
+    raw = dec(s)
+    sig = encode_dss_signature(int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:], "big"))
+    k.public_key().verify(sig, f"{h}.{c}".encode(), ec.ECDSA(hashes.SHA256()))   # raises if wrong
+
+
+class _Resp:
+    def __init__(self, d, code=200): self._d, self.status_code = d, code
+    def json(self): return self._d
+
+
+def test_coinbase_fetch_sums_and_refuses_trade_keys(monkeypatch):
+    from src.n_dashboard import coinbase as C
+    monkeypatch.delenv("COINBASE_API_KEY_NAME", raising=False)
+    assert C.fetch() == {}
+    _, pem = _ec_key()
+    monkeypatch.setenv("COINBASE_API_KEY_NAME", "organizations/o/apiKeys/k")
+    monkeypatch.setenv("COINBASE_API_PRIVATE_KEY", pem.decode().replace("\n", "\\n"))
+    perms = {"can_view": True, "can_trade": False, "can_transfer": False}
+    seen = []
+
+    def http(url, params=None, headers=None, timeout=None):
+        seen.append(url)
+        assert headers["Authorization"].startswith("Bearer ")
+        if url.endswith("key_permissions"):
+            return _Resp(perms)
+        if url.endswith("/portfolios"):
+            return _Resp({"portfolios": [{"uuid": "p1"}, {"uuid": "p2"}, {"uuid": "gone", "deleted": True}]})
+        pos = [{"asset": "BTC", "total_balance_fiat": 800, "total_balance_crypto": 0.01, "cost_basis": {"value": "1000", "currency": "USD"},
+                "unrealized_pnl": -200, "is_cash": False},
+               {"asset": "USD", "total_balance_fiat": 5, "total_balance_crypto": 5, "is_cash": True}]
+        return _Resp({"breakdown": {"spot_positions": pos}})
+    c = C.fetch(http=http)
+    assert c["total_value"] == 1610 and c["cost_basis"] == 2000 and c["unrealized_pnl"] == -400 and c["pnl_%"] == -20
+    assert c["positions"][0]["asset"] == "BTC" and c["positions"][0]["amount"] == 0.02
+    assert not any("gone" in u for u in seen) and all("GET" not in u for u in seen)
+    perms["can_trade"] = True
+    seen.clear()
+    assert "View-only" in C.fetch(http=http)["error"] and len(seen) == 1   # stopped after the permission check
