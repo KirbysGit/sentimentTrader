@@ -101,6 +101,7 @@ class RedditSource(Source):
         sent5 = ws_num.rolling(5, min_periods=1).sum() / eng.rolling(5, min_periods=1).sum().replace(0, np.nan)
         lm = np.log1p(mentions)
         mz = (lm - lm.rolling(20, min_periods=10).mean()) / lm.rolling(20, min_periods=10).std().replace(0, np.nan)
+        ctx.extras["reddit_mentions_z20"] = mz   # the graph source averages neighbors' attention
         share = mentions.div(total_by_day.reindex(ctx.dates).replace(0, np.nan), axis=0)
 
         out = {

@@ -4,6 +4,8 @@
     1b. nlp        NLP bake-off: every judge (vader, hype rules, FinBERT, zero-shot, small LLM) reads new Reddit
                    posts + headlines within a time budget (src/l_nlp); each judge becomes its own input
     1c. altdata    insider Form 4, congress trades, Wikipedia views, FINRA short interest (each on its own)
+    1d. graph      stock relationship graph: GICS industries, shared directors/officers (SEC Forms 3/4/5) and
+                   10-K supply-chain links (src/m_graph); the model step turns it into graph.* inputs
     2. model       free data refresh, feature store, monthly input re-check, tonight's ranked signals
     3. segments    monthly: each input's weight by size / sector / market regime, shrunk when data is thin
     4. ledger      every signal's picks recorded, old picks scored vs SPY, weights updated
@@ -104,6 +106,13 @@ def run_evening(run_id: Optional[str] = None, snapshots: bool = True, model: boo
             from src.i_pipeline.fetch import fetch_alt
             return "; ".join(f"{k}: {v}" for k, v in fetch_alt().items())
         _step(results, "altdata", _alt)
+
+        def _graph():
+            # stock relationship graph: GICS industries, directors/officers (SEC Forms 3/4/5), 10-K supply links
+            # (src/m_graph). The model step then builds the graph.* inputs from it. RTSA_GRAPH=0 turns it off.
+            from src.m_graph.refresh import enabled as graph_on, refresh
+            return refresh() if graph_on() else "off (RTSA_GRAPH=0)"
+        _step(results, "graph", _graph)
 
     if model:
         def _model():

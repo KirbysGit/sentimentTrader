@@ -7,6 +7,8 @@
 # (data/pipeline/nlp_bakeoff/latest.md). task=meme_eval runs scripts/eval/meme_eval.py instead
 # (report: data/pipeline/meme_eval/latest.md). task=smallcap_eval downloads the point-in-time Russell 2000 list
 # + small-cap prices into the snapshot and runs scripts/eval/smallcap_eval.py (report: data/pipeline/smallcap/).
+# task=graph_eval refreshes the stock relationship graph (GICS, SEC Forms 3/4/5, 10-K supply links: budget_min
+# minutes of 10-K mining, resumable) and runs scripts/eval/graph_eval.py (report: data/pipeline/graph/latest.md).
 # Research only: it never looks at the locked holdout window.
 name: nlp-bakeoff
 
@@ -14,9 +16,9 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: "bakeoff = score + compare judges; meme_eval = meme language + crowd spread report (1/2/5 days); smallcap_eval = Russell 2000 universe + leads re-test"
+        description: "bakeoff = score + compare judges; meme_eval = meme language + crowd spread report (1/2/5 days); smallcap_eval = Russell 2000 universe + leads re-test; graph_eval = stock graph (budget_min = minutes of 10-K mining)"
         type: choice
-        options: [bakeoff, meme_eval, smallcap_eval]
+        options: [bakeoff, meme_eval, smallcap_eval, graph_eval]
         default: bakeoff
       budget_min:
         description: "Minutes of model scoring (all judges together)"
@@ -82,6 +84,13 @@ jobs:
         if: inputs.task == 'smallcap_eval'
         timeout-minutes: 150
         run: python scripts/eval/smallcap_eval.py --fetch --public
+
+      - name: Stock graph re-test
+        if: inputs.task == 'graph_eval'
+        timeout-minutes: 320
+        run: |
+          budget="${{ inputs.budget_min }}"
+          python scripts/eval/graph_eval.py --fetch --public --budget-min "${budget:-150}"
 
       - name: Score + compare
         if: inputs.task == 'bakeoff'
