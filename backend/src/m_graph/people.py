@@ -93,15 +93,27 @@ def load_roster() -> pd.DataFrame:
 
 
 def edges(roster: pd.DataFrame) -> pd.DataFrame:
-    """Roster rows (any number of quarters) -> stock -> person edges of the people layer."""
+    """Roster rows (any number of quarters) -> stock -> person edges of the people layer, point in time.
+
+    Each quarter's row keeps the role reported THAT quarter. Consecutive quarters with the same role are joined
+    into one stint while the gap between filings is under VALID_DAYS; a new role or a longer silence starts a
+    new edge. So a 10% owner who becomes a director later is a director only from that later filing, and a
+    stint never borrows a future filing to bridge a gap."""
     from src.i_pipeline.alt.insider import _role
     if roster.empty:
         return store.empty_edges()
-    r = roster.sort_values("last_filed")
-    g = r.groupby(["ticker", "owner_cik"], as_index=False).agg(
-        owner_name=("owner_name", "last"), relationship=("relationship", "last"), title=("title", "last"),
-        first_filed=("first_filed", "min"), last_filed=("last_filed", "max"), n=("n_filings", "sum"))
-    g["relation"] = [_role(a, b).lower() for a, b in zip(g["relationship"].fillna(""), g["title"].fillna(""))]
+    r = roster.copy()
+    r["relation"] = [_role(a, b).lower() for a, b in zip(r["relationship"].fillna(""), r["title"].fillna(""))]
+    r = r.sort_values(["ticker", "owner_cik", "first_filed"]).reset_index(drop=True)
+    same = (r["ticker"].eq(r["ticker"].shift()) & r["owner_cik"].eq(r["owner_cik"].shift())
+            & r["relation"].eq(r["relation"].shift()))
+    prev_last = r.groupby(["ticker", "owner_cik"])["last_filed"].cummax().shift()
+    new_stint = ~same | (r["first_filed"] > prev_last + pd.Timedelta(days=VALID_DAYS))
+    r["stint"] = new_stint.cumsum()
+    g = r.groupby("stint", as_index=False).agg(
+        ticker=("ticker", "first"), owner_cik=("owner_cik", "first"), relation=("relation", "first"),
+        owner_name=("owner_name", "last"), title=("title", "last"),
+        first_filed=("first_filed", "min"), last_filed=("last_filed", "max"))
     return pd.DataFrame({
         "src": "T:" + g["ticker"], "dst": "P:" + g["owner_cik"].astype("int64").astype(str), "layer": "people",
         "relation": g["relation"], "weight": 1.0,

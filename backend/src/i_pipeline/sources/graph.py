@@ -90,17 +90,9 @@ def stored_layer_W(layer: str, tickers: List[str], starts: List[pd.Timestamp], e
     if edges is None or edges.empty or not (edges["layer"] == layer).any():
         return out
     e = edges[edges["layer"] == layer]
-    prev_key, prev_W = None, None
     for ms in starts:
-        # links valid on the month's first day and public before it
-        links = store.links_as_of(e, ms, layer, tickers)
-        key = (len(links), float(links["weight"].sum()) if len(links) else 0.0, tuple(links["a"].head(3)) if len(links) else ())
-        if key == prev_key and prev_W is not None:
-            out[ms] = prev_W
-            continue
-        W = store.adjacency(links, tickers)
-        out[ms] = W
-        prev_key, prev_W = key, W
+        # links valid on the month's first day and public before it (rebuilt every month: cheap, never stale)
+        out[ms] = store.adjacency(store.links_as_of(e, ms, layer, tickers), tickers)
     return out
 
 

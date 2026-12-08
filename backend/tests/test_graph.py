@@ -182,3 +182,26 @@ def test_industry_merge_keeps_companies_that_left_the_list():
     assert set(m["ticker"]) == {"BRK-B", "OLD"}
     ed = industry.edges(m)
     assert set(ed["industry"]["dst"]) == {"IND:Multi-Sector Holdings", "IND:Oil"}
+
+
+def test_people_edges_keep_each_quarters_role_and_dont_bridge_long_gaps():
+    def row(q_first, q_last, rel):
+        return {"ticker": "AAA", "issuer_cik": 1, "owner_cik": 77, "owner_name": "X", "relationship": rel, "title": "",
+                "first_filed": pd.Timestamp(q_first), "last_filed": pd.Timestamp(q_last), "n_filings": 1}
+    r = pd.DataFrame([row("2020-02-01", "2020-03-01", "TenPercentOwner"), row("2020-05-01", "2020-05-02", "TenPercentOwner"),
+                      row("2024-02-01", "2024-02-02", "Director"), row("2027-01-01", "2027-01-02", "Director")])
+    e = people.edges(r).sort_values("known_from")
+    assert list(e["relation"]) == ["10pct_owner", "director", "director"]     # 2027 doesn't bridge 2024's stint
+    assert e.iloc[1]["known_from"] == pd.Timestamp("2024-02-02")
+    assert e.iloc[0]["known_until"] == pd.Timestamp("2020-05-02") + pd.Timedelta(days=people.VALID_DAYS)
+
+
+def test_stored_layer_rebuilds_neighbors_when_links_swap(tmp_path):
+    from src.i_pipeline.sources.graph import stored_layer_W
+    e = store.normalize(pd.DataFrame([E("T:A", "T:B", "supply", "customer", kf="2023-12-01", ku="2024-01-15"),
+                                      E("T:C", "T:D", "supply", "customer", kf="2023-12-01", ku="2024-01-15"),
+                                      E("T:A", "T:C", "supply", "customer", kf="2024-01-20"),
+                                      E("T:B", "T:D", "supply", "customer", kf="2024-01-20")]))
+    W = stored_layer_W("supply", ["A", "B", "C", "D"], [pd.Timestamp("2024-01-02"), pd.Timestamp("2024-02-01")], e)
+    assert W[pd.Timestamp("2024-01-02")][0, 1] == 1 and W[pd.Timestamp("2024-02-01")][0, 1] == 0
+    assert W[pd.Timestamp("2024-02-01")][0, 2] == 1
