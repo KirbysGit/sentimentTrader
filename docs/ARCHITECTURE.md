@@ -7,7 +7,7 @@ explain the flow to someone else in a few minutes, and so the weak spots are eas
 the matching section here in the same pull request.
 
 Last updated: 2026-12-08 (stock relationship **graph**: industry, co-movement, 10-K supply-chain and shared-director
-layers, turned into 22 neighbor inputs; earlier: small-cap test universe: point-in-time Russell 2000 from free iShares files; nightly
+layers, turned into 22 neighbor inputs, plus 14 **domain** inputs (sector and sub-industry as their own series); earlier: small-cap test universe: point-in-time Russell 2000 from free iShares files; nightly
 small-cap **leads watchlist** with per-pick confidence and self-weighting leads, feeding the discovery sleeve;
 earlier: WSB slang reader + `meme` judge, `crowd` spread input, 1- and 2-day research labels;
 earlier: alternative inputs: reaction, Wikipedia page views, FINRA short interest, SEC insider
@@ -208,6 +208,16 @@ the biggest neighbor, for stocks that aren't the biggest: does NVDA's move reach
 day?). The graph used in month M is the one known before M started; neighbors' returns are D's close. A stock
 with no neighbors on a layer is missing, not zero. They go through the same feature store, walk-forward scoring,
 ledger and confidence as every other input.
+
+**Domains** (`src/i_pipeline/sources/domain.py`, input `domain`, 14 inputs): the more "surface level" view. Each
+GICS sector (11, e.g. Information Technology, Financials) and sub-industry (~130, e.g. Semiconductors, Diversified
+Banks) is its own equal-weight index of the S&P 500 members in it that day. Per stock and level: the domain's
+return minus SPY over 5 / 20 / 60 days (momentum; ranking domains by it is sector rotation), `accel_20d` (is the
+run speeding up or turning), `rel_20d` (the stock vs its domain: leader or laggard), `breadth_20d` (share of members
+beating SPY: a broad move or one name) and `hype` (the domain's average abnormal Reddit/news attention). The free
+GICS list has only two of the four GICS levels (sector, sub-industry); industry group and industry need the
+paid GICS codes, so the middle levels are missing for now. The re-test prints a family table (which works
+better, closest neighbors or whole domains) and a "domains now" board.
 
 **Nightly** (`graph` step, after `altdata`): refresh GICS (weekly), new Form 3/4/5 quarters, and mine 10-Ks for 6
 minutes (`RTSA_GRAPH_10K_MIN`); `RTSA_GRAPH=0` turns it off. The big 10-K backfill runs from Actions >

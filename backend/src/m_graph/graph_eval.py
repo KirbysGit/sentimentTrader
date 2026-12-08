@@ -6,6 +6,8 @@ window (2026-12-07 .. 2027-06-07). Parts:
   2. every graph.* input at 1 / 2 / 5 days: whole-sample daily rank IC + t (non-overlapping blocks),
      top-minus-bottom fifth spread, and the walk-forward status against a pass bar that counts every
      input at every horizon
+  2b. the domain inputs (sector and sub-industry as their own series) on the same test, and a family table:
+     which works better, closest neighbors or whole domains?
   3. "is it just the stock's own move?": neighbors' return inputs with the stock's own return over the same
      window removed (cross-sectional residual), at 5 days
 Report: data/pipeline/graph/latest.md.
@@ -70,6 +72,40 @@ def own_move_removed(feats: pd.DataFrame, cols: List[str]) -> pd.DataFrame:
         st = block_stats(daily_rank_ic(_cs_resid(x, o), y), 5)
         rows.append({"feature": c, "minus_own": own[k], "ic": st["ic_mean"], "t": st["ic_t"], "blocks": st["n_blocks"]})
     return pd.DataFrame(rows)
+
+
+def families(tests: pd.DataFrame) -> pd.DataFrame:
+    if tests is None or tests.empty:
+        return pd.DataFrame()
+    t = tests.copy()
+    t["family"] = t["feature"].str.replace(r"^graph\.", "neighbors: ", regex=True).str.replace(r"^domain\.", "domain: ", regex=True)
+    t["family"] = t["family"].str.replace(r"_(nbr|catchup|leader|ret|accel|rel|breadth|hype).*$", "", regex=True)
+    rows = []
+    for f, g in t.groupby("family"):
+        oos = g["oos_t"] if "oos_t" in g.columns else pd.Series(dtype=float)
+        rows.append({"family": f, "inputs": g["feature"].nunique(), "tests": len(g),
+                     "best_t": g.loc[g["t"].abs().idxmax(), "t"] if g["t"].notna().any() else np.nan,
+                     "best_oos_t": oos.max() if oos.notna().any() else np.nan,
+                     "passing": int((g.get("status") == "PASS").sum()) if "status" in g.columns else 0})
+    return pd.DataFrame(rows).sort_values("best_oos_t", ascending=False)
+
+
+def domain_board(feats: pd.DataFrame) -> pd.DataFrame:
+    from . import industry
+    ind = industry.load()
+    if ind.empty or "domain.sector_ret_20d" not in feats.columns:
+        return pd.DataFrame()
+    last = feats.loc[feats["domain.sector_ret_20d"].notna(), "date"].max()
+    x = feats[feats["date"] == last].merge(ind[["ticker", "sector"]], on="ticker", how="inner")
+    cols = {"domain.sector_ret_5d": "ret_5d_%", "domain.sector_ret_20d": "ret_20d_%", "domain.sector_ret_60d": "ret_60d_%",
+            "domain.sector_breadth_20d": "breadth", "domain.sector_hype": "hype"}
+    g = x.groupby("sector")[[c for c in cols if c in x.columns]].first().rename(columns=cols)
+    for c in ("ret_5d_%", "ret_20d_%", "ret_60d_%"):
+        if c in g.columns:
+            g[c] = g[c] * 100
+    g = g.sort_values("ret_20d_%", ascending=False).reset_index()
+    g.insert(0, "as_of", str(pd.Timestamp(last).date()))
+    return g
 
 
 def coverage(feats: pd.DataFrame, cols: List[str]) -> pd.DataFrame:
@@ -149,9 +185,9 @@ def run(fetch: bool = False, budget_min: float = 150.0, save: bool = True, verbo
     if fetch:
         notes.append("refresh: " + R.refresh(tenk_budget_min=budget_min, verbose=verbose))
     prices = load_prices()
-    feats = build_features(prices=prices, only=["price", "reddit", "news", "graph"], save=False, start=start, verbose=verbose)
+    feats = build_features(prices=prices, only=["price", "reddit", "news", "graph", "domain"], save=False, start=start, verbose=verbose)
     feats = holdout.clip_for_research(feats)
-    cols = [c for c in feats.columns if c.startswith("graph.")]
+    cols = [c for c in feats.columns if c.startswith("graph.") or c.startswith("domain.")]
     tests = feature_tests(feats, cols)
     resid = own_move_removed(feats, cols)
     cov = coverage(feats, cols)
@@ -159,6 +195,8 @@ def run(fetch: bool = False, budget_min: float = 150.0, save: bool = True, verbo
     ex = examples(prices, last_month)
     summ = store.summary(as_of=last_month)
     tk, sup = tenk_stats(), top_supply_links()
+    fam = families(tests)
+    board = domain_board(feats)
 
     lab = feats.dropna(subset=["y_excess_5d"])
     period = f"{lab['date'].min().date()} to {lab['date'].max().date()}" if len(lab) else "no labelled days"
@@ -167,7 +205,13 @@ def run(fetch: bool = False, budget_min: float = 150.0, save: bool = True, verbo
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     md = [f"# Stock graph re-test, {now}\n",
           f"Universe: point-in-time S&P 500. Labelled sample (pre-holdout): {period}. Pass bar t >= {bar:.2f} "
-          f"({len(tests)} input x horizon tests). {len(passing)} pass. Hype inputs only have 2026 data: small sample.\n"]
+          f"({len(tests)} input x horizon tests). {len(passing)} pass. Hype inputs only have 2026 data: small sample.\n",
+          "## Which works better: closest neighbors or whole domains?\n",
+          "One row per family (a graph layer or a domain level), over its inputs at 1/2/5 days. best_t: strongest whole-sample "
+          "t; best_oos_t: strongest walk-forward t with the learned sign; passing: inputs that clear the bar.\n", _md(fam, 2),
+          "## Domains now (sector, last labelled day before the holdout)\n",
+          "ret_*: the sector's equal-weight return minus SPY, %. breadth: share of members beating SPY over 20 days. hype: average abnormal attention.\n",
+          _md(board, 2)]
     md += [f"- {n}" for n in notes] + [""]
     md += ["## The graph (links valid on " + str(last_month.date()) + ")\n", _md(summ, 0),
            "## Share of member-days where the stock has neighbors\n", _md(cov, 0),

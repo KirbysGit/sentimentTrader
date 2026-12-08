@@ -120,7 +120,7 @@ def test_graph_source_industry_values_and_no_lookahead(graph_tmp):
 def test_catalog_lists_graph_inputs_with_metadata():
     c = catalog()
     g = c[c["source"] == "graph"]
-    assert len(g) == 22 and (g["timing"] != "").all() and (g["data_source"] != "").all()
+    assert len(g) == 22 and len(c[c["source"] == "domain"]) == 14 and (g["timing"] != "").all() and (g["data_source"] != "").all()
 
 
 def test_name_aliases_and_common_words_blocked():
@@ -205,3 +205,26 @@ def test_stored_layer_rebuilds_neighbors_when_links_swap(tmp_path):
     W = stored_layer_W("supply", ["A", "B", "C", "D"], [pd.Timestamp("2024-01-02"), pd.Timestamp("2024-02-01")], e)
     assert W[pd.Timestamp("2024-01-02")][0, 1] == 1 and W[pd.Timestamp("2024-02-01")][0, 1] == 0
     assert W[pd.Timestamp("2024-02-01")][0, 2] == 1
+
+
+def test_domain_source_series_and_stock_vs_domain(tmp_path, monkeypatch):
+    from src.i_pipeline.sources.domain import DomainSource, domain_returns
+    monkeypatch.setattr(industry, "industries_path", tmp_path / "industries.csv")
+    pd.DataFrame({"ticker": ["A", "B", "C", "D"], "name": "x", "sector": ["Tech", "Tech", "Tech", "Banks"],
+                  "sub_industry": ["Chips", "Chips", "Chips", "Banks"], "cik": 1, "last_seen": "2026-01-01"}).to_csv(industry.industries_path, index=False)
+    ctx = make_ctx()
+    f = DomainSource().build(ctx).set_index(["date", "ticker"])
+    d = ctx.dates[200]
+    r = ctx.close.pct_change()
+    assert domain_returns(r, pd.Series({"A": "t", "B": "t", "C": "t", "D": "b"}), r.notna())["t"].loc[d] == pytest.approx(r.loc[d, ["A", "B", "C"]].mean())
+    assert np.isnan(f.loc[(d, "D"), "domain.sector_ret_5d"])          # one-stock domain: under the minimum
+    assert f.loc[(d, "A"), "domain.sector_ret_20d"] == f.loc[(d, "B"), "domain.sector_ret_20d"]
+    s20 = ctx.close["A"].loc[d] / ctx.close["A"].shift(20).loc[d] - 1
+    dom20 = s20 - f.loc[(d, "A"), "domain.sector_rel_20d"]
+    assert f.loc[(d, "A"), "domain.sector_ret_20d"] == pytest.approx(dom20)   # SPY flat in the fixture
+    assert 0 <= f.loc[(d, "A"), "domain.sector_breadth_20d"] <= 1
+    ctx2 = make_ctx()
+    ctx2.close.loc[ctx2.dates > d] *= 1.5
+    f2 = DomainSource().build(ctx2).set_index(["date", "ticker"])
+    a, b = f.loc[d].to_numpy(dtype=float), f2.loc[d].to_numpy(dtype=float)
+    assert np.allclose(np.nan_to_num(a, nan=-9), np.nan_to_num(b, nan=-9))

@@ -270,7 +270,7 @@ def _load_csv(p, **kw) -> pd.DataFrame:
     return pd.read_csv(p, **kw) if p.exists() else pd.DataFrame()
 
 
-def fetch(budget_min: float = 8.0, since: str = SINCE, max_list_refresh: int = 150, verbose: bool = True, seed: int = 7) -> str:
+def fetch(budget_min: float = 8.0, since: str = SINCE, max_list_refresh: int = 5000, verbose: bool = True, seed: int = 7) -> str:
     """Mine new 10-Ks for up to `budget_min` minutes. Order: filings of the last 60 days first, then the
     backlog in a fixed shuffled order (so a partial backfill covers every year evenly)."""
     from src.i_pipeline.alt.http import user_agent
