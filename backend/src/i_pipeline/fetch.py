@@ -1,6 +1,7 @@
 """Free data downloads (run on the machine that runs the daily collector).
 
-    prices    yfinance daily OHLCV for the fixed universe (incremental after the first run)
+    prices    yfinance daily OHLCV for the fixed universe (incremental after the first run); names Yahoo
+              misses are filled from Alpaca's free daily bars (download_prices_alpaca)
     earnings  yfinance earnings dates + EPS surprise (refreshed weekly)
     macro     FRED fredgraph.csv series, no API key (falls back to Yahoo proxies if FRED is unreachable)
     options   today's option-chain snapshot per stock (no free history exists, so we build our own)
@@ -30,11 +31,23 @@ def _yf():
 
 
 def _download_prices(symbols, start: str) -> pd.DataFrame:
-    yf = _yf()
+    """Daily OHLCV from Yahoo (yfinance); names Yahoo doesn't return (blocked, rate-limited, a bad batch) are
+    filled from Alpaca's free market data when the Alpaca keys are set (RTSA_ALPACA_PRICES=0 turns that off)."""
     rows = []
+    try:
+        yf = _yf()
+    except Exception as ex:
+        print(f"  prices: yfinance unavailable ({type(ex).__name__})")
+        yf = None
     for i in range(0, len(symbols), 200):  # chunks keep one bad batch from losing everything
         chunk = symbols[i:i + 200]
-        px = yf.download(chunk, start=start, auto_adjust=False, group_by="ticker", threads=True, progress=False)
+        if yf is None:
+            break
+        try:
+            px = yf.download(chunk, start=start, auto_adjust=False, group_by="ticker", threads=True, progress=False)
+        except Exception as ex:
+            print(f"  prices: Yahoo batch failed ({type(ex).__name__}: {str(ex)[:80]})")
+            continue
         if px is None or px.empty:
             continue
         lvl0 = set(px.columns.get_level_values(0))
@@ -47,11 +60,99 @@ def _download_prices(symbols, start: str) -> pd.DataFrame:
             d.columns = [str(c).lower().replace(" ", "_") for c in d.columns]
             d["ticker"] = t
             rows.append(d)
+    got = {str(r["ticker"].iloc[0]) for r in rows}
+    missing = [t for t in symbols if t not in got]
+    if missing and _alpaca_prices_on():
+        alp = download_prices_alpaca(missing, start)
+        _log_fallback(len(symbols), len(missing), alp)
+        if len(alp):
+            rows.append(alp)
     if not rows:
         return pd.DataFrame()
     new = pd.concat(rows, ignore_index=True)
     new["date"] = pd.to_datetime(new["date"]).dt.strftime("%Y-%m-%d")
     return new
+
+
+# ---- Alpaca fallback for daily prices (free Basic plan; same paper keys as the news feed) -------------------
+ALPACA_BARS_URL = "https://data.alpaca.markets/v2/stocks/bars"
+price_fallback_log = paths.market_dir / "price_fallback_log.csv"
+
+
+def _alpaca_prices_on() -> bool:
+    import os
+    return os.getenv("RTSA_ALPACA_PRICES", "1").strip().lower() not in ("0", "false", "no", "off")
+
+
+def _alpaca_bars(symbols, start: str, adjustment: str, feed: str, headers: dict, session=None) -> pd.DataFrame:
+    """One adjustment of daily bars for many symbols, all pages. Symbols in Yahoo spelling (BRK-B)."""
+    sess = session or requests.Session()
+    to_alp = {s: s.replace("-", ".") for s in symbols}
+    back = {v: k for k, v in to_alp.items()}
+    # the free plan serves consolidated (SIP) history older than 15 minutes; tonight's bar is long finished.
+    end = (datetime.now(timezone.utc) - timedelta(minutes=16)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    out = []
+    for i in range(0, len(symbols), 100):
+        chunk = [to_alp[s] for s in symbols[i:i + 100]]
+        params = {"symbols": ",".join(chunk), "timeframe": "1Day", "start": start, "end": end,
+                  "adjustment": adjustment, "feed": feed, "limit": 10000}
+        while True:
+            r = sess.get(ALPACA_BARS_URL, params=params, headers=headers, timeout=30)
+            r.raise_for_status()
+            js = r.json() or {}
+            for sym, bars in (js.get("bars") or {}).items():
+                for b in bars or []:
+                    out.append({"ticker": back.get(sym, sym.replace(".", "-")), "t": b.get("t"), "open": b.get("o"),
+                                "high": b.get("h"), "low": b.get("l"), "close": b.get("c"), "volume": b.get("v")})
+            tok = js.get("next_page_token")
+            if not tok:
+                break
+            params["page_token"] = tok
+            time.sleep(0.35)   # 200 calls/minute on the free plan
+        time.sleep(0.35)
+    if not out:
+        return pd.DataFrame(columns=["ticker", "date", "open", "high", "low", "close", "volume"])
+    d = pd.DataFrame(out)
+    d["date"] = pd.to_datetime(d.pop("t"), utc=True).dt.tz_convert("America/New_York").dt.strftime("%Y-%m-%d")
+    return d
+
+
+def download_prices_alpaca(symbols, start: str, session=None) -> pd.DataFrame:
+    """Daily bars in Yahoo's layout (date, open/high/low/close split-adjusted, adj_close also dividend-adjusted,
+    volume). Consolidated feed first, IEX-only if the plan refuses it (IEX volume is a slice of the market's)."""
+    from .news import alpaca_keys
+    headers = alpaca_keys()
+    syms = [s for s in symbols if s and not any(ch in s for ch in "^=")]
+    if not headers or not syms:
+        return pd.DataFrame()
+    for feed in ("sip", "iex"):
+        try:
+            px = _alpaca_bars(syms, start, "split", feed, headers, session)
+            if px.empty:
+                continue
+            adj = _alpaca_bars(syms, start, "all", feed, headers, session)[["ticker", "date", "close"]]
+            px = px.merge(adj.rename(columns={"close": "adj_close"}), on=["ticker", "date"], how="left")
+            px["price_source"] = f"alpaca_{feed}"
+            print(f"  prices: Alpaca ({feed}) filled {px['ticker'].nunique()} of {len(syms)} names Yahoo missed")
+            return px
+        except requests.HTTPError as ex:
+            print(f"  prices: Alpaca {feed} refused ({ex.response.status_code if ex.response is not None else '?'})")
+        except Exception as ex:
+            print(f"  prices: Alpaca {feed} failed ({type(ex).__name__}: {str(ex)[:80]})")
+    return pd.DataFrame()
+
+
+def _log_fallback(n_asked: int, n_missing: int, alp: pd.DataFrame) -> None:
+    try:
+        paths.ensure_dirs()
+        row = pd.DataFrame([{"run_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "asked": n_asked,
+                             "yahoo_missing": n_missing, "alpaca_filled": int(alp["ticker"].nunique()) if len(alp) else 0,
+                             "feed": str(alp["price_source"].iloc[0]) if len(alp) else ""}])
+        if price_fallback_log.exists():
+            row = pd.concat([pd.read_csv(price_fallback_log), row], ignore_index=True).tail(500)
+        row.to_csv(price_fallback_log, index=False)
+    except Exception:
+        pass
 
 
 def fetch_prices(start: str = "2018-01-01", full: bool = False) -> pd.DataFrame:

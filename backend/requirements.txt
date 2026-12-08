@@ -19,3 +19,6 @@ pytrends>=4.9.2
 cryptography>=42.0.0
 
 pypdf>=4.0.0          # House congressional trade PDFs (alt/congress.py)
+statsmodels>=0.14.0   # luck tests: Benjamini-Hochberg false discovery rate (src/i_pipeline/luck.py)
+arch>=7.0             # luck tests: SPA / StepM data-snooping test (block bootstrap)
+pandera>=0.24.0       # nightly data checks on the feature store (src/i_pipeline/checks.py)

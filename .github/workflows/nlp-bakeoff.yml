@@ -7,6 +7,8 @@
 # (data/pipeline/nlp_bakeoff/latest.md). task=meme_eval runs scripts/eval/meme_eval.py instead
 # (report: data/pipeline/meme_eval/latest.md). task=smallcap_eval downloads the point-in-time Russell 2000 list
 # + small-cap prices into the snapshot and runs scripts/eval/smallcap_eval.py (report: data/pipeline/smallcap/).
+# task=luck_eval runs scripts/eval/luck_eval.py: every S&P 500 input, small-cap input and lead re-ranked with
+# Benjamini-Hochberg q-values and arch's SPA/StepM test (report: data/pipeline/luck/latest.md).
 # Research only: it never looks at the locked holdout window.
 name: nlp-bakeoff
 
@@ -14,9 +16,9 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: "bakeoff = score + compare judges; meme_eval = meme language + crowd spread report (1/2/5 days); smallcap_eval = Russell 2000 universe + leads re-test"
+        description: "bakeoff = score + compare judges; meme_eval = meme language + crowd spread report (1/2/5 days); smallcap_eval = Russell 2000 universe + leads re-test; luck_eval = every near-miss re-ranked with false-discovery + data-snooping tests"
         type: choice
-        options: [bakeoff, meme_eval, smallcap_eval]
+        options: [bakeoff, meme_eval, smallcap_eval, luck_eval]
         default: bakeoff
       budget_min:
         description: "Minutes of model scoring (all judges together)"
@@ -82,6 +84,11 @@ jobs:
         if: inputs.task == 'smallcap_eval'
         timeout-minutes: 150
         run: python scripts/eval/smallcap_eval.py --fetch --public
+
+      - name: Luck re-rank (false discovery rate + data-snooping test over everything tried)
+        if: inputs.task == 'luck_eval'
+        timeout-minutes: 200
+        run: python scripts/eval/luck_eval.py --public
 
       - name: Score + compare
         if: inputs.task == 'bakeoff'

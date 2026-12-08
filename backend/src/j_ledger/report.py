@@ -180,6 +180,36 @@ def _segments_section(day: str) -> List[str]:
     return lines
 
 
+def _checks_section() -> List[str]:
+    """Data checks (src/i_pipeline/checks.py): only the problems, near the top so they're seen first."""
+    from src.i_pipeline import checks
+    t = _read(checks.latest_path)
+    if t.empty:
+        return []
+    bad = t[t["level"] != "OK"]
+    if bad.empty:
+        return ["Data checks: all OK (" + ", ".join(t["check"].head(6)) + ").", ""]
+    return ["## Data checks (look at these first)", "",
+            "FAIL: tonight's numbers are probably wrong for this input. WARN: unusual, worth a look. The run carried on.", "",
+            _table(bad.sort_values("level"), ["level", "check", "detail"], 30)]
+
+
+def _luck_section() -> List[str]:
+    """Luck tests next to the pass bar (src/i_pipeline/luck.py), re-computed with the monthly re-check."""
+    from src.i_pipeline.luck import FDR_Q, load_inputs_luck
+    t = load_inputs_luck()
+    if t.empty:
+        return []
+    spa = t["family_spa_p"].iloc[0]
+    lines = ["## Luck tests (second opinion on the pass bar, as of " + str(t["as_of"].iloc[0]) + ")", "",
+             f"q_bh: share of flukes expected if we accept every input down to this one (real if <= {FDR_Q:.0%}). "
+             f"stepm_keep: survives the data-snooping test across all inputs at once. "
+             f"Family SPA p = {spa:.2f}: the chance the best input's last 12 months are pure luck"
+             + (" (below 0.10: something here is probably real)." if spa == spa and spa < 0.10 else "."), ""]
+    lines += [_table(t, ["feature", "status", "oos_t_12m", "p", "q_bh", "bh_pass", "stepm_keep"], 10)]
+    return lines
+
+
 def build_report(steps: Optional[Dict[str, str]] = None, day: Optional[str] = None) -> str:
     paths.ensure_dirs()
     day = day or datetime.now().date().isoformat()
@@ -215,6 +245,7 @@ def build_report(steps: Optional[Dict[str, str]] = None, day: Optional[str] = No
         c = card["status"].value_counts().to_dict()
         lines.append("- Signal ledger: " + ", ".join(f"{v} {k.lower().replace('_', ' ')}" for k, v in sorted(c.items())) + ".")
     lines.append("")
+    lines += _checks_section()
 
     # --- steps
     if steps:
@@ -230,6 +261,8 @@ def build_report(steps: Optional[Dict[str, str]] = None, day: Optional[str] = No
         lines += ["Ledger (live record) status changes:", "", _table(ev, ["signal_id", "version", "from", "to", "reason"], 40)]
     if not ch.empty:
         lines += ["Backtest verdict changes (monthly re-check):", "", _table(ch, max_rows=40)]
+
+    lines += _luck_section()
 
     # --- what happened (resolved today)
     lines += ["## What happened: predictions that finished their 5 days", ""]

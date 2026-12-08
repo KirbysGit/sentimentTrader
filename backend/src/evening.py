@@ -4,7 +4,10 @@
     1b. nlp        NLP bake-off: every judge (vader, hype rules, FinBERT, zero-shot, small LLM) reads new Reddit
                    posts + headlines within a time budget (src/l_nlp); each judge becomes its own input
     1c. altdata    insider Form 4, congress trades, Wikipedia views, FINRA short interest (each on its own)
-    2. model       free data refresh, feature store, monthly input re-check, tonight's ranked signals
+    2. model       free data refresh, feature store, monthly input re-check (+ luck tests: false discovery rate
+                   and data-snooping test, src/i_pipeline/luck.py), tonight's ranked signals
+    2b. checks     pandera data checks: feature store shape, raw feeds fresh, inputs that went quiet
+                   (src/i_pipeline/checks.py); WARN/FAIL go to the top of the report, the run carries on
     3. segments    monthly: each input's weight by size / sector / market regime, shrunk when data is thin
     4. ledger      every signal's picks recorded, old picks scored vs SPY, weights updated
     4b. smallcap   point-in-time Russell 2000 list (monthly, free iShares files) + small-cap prices (Yahoo)
@@ -121,6 +124,13 @@ def run_evening(run_id: Optional[str] = None, snapshots: bool = True, model: boo
             dictionary.save(d)
             return f"{len(d)} inputs, {int((d['backtest_status'] == 'PASS').sum())} passing"
         _step(results, "dictionary", _dictionary)
+
+    if model and os.getenv("RTSA_CHECKS", "1").strip().lower() not in ("0", "false", "no", "off"):
+        def _checks():
+            # pandera checks on tonight's feature store + raw feed freshness; problems go to the report, never stop the run
+            from src.i_pipeline import checks
+            return checks.summary(checks.run(state.get("feats")))
+        _step(results, "checks", _checks)
 
     if segments:
         def _segments():

@@ -189,7 +189,11 @@ def daily(fetch: bool = True, top_n: int = 10, options: bool = True, return_feat
             needs_recheck = False
     if needs_recheck:
         print("  monthly re-check of every input")
-        save_status(walk_forward_eval(feats, verbose=False, live=True))
+        res = walk_forward_eval(feats, verbose=False, live=True)
+        save_status(res)
+        # second opinion on the pass bar (false discovery rate + data-snooping test); never stops the picks.
+        from .luck import save_inputs_luck
+        save_inputs_luck(res)
     try:
         holdout.check_lock("evening")
     except Exception as ex:  # bookkeeping must never stop tonight's picks; a moved window is shouted, not fatal
