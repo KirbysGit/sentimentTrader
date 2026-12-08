@@ -2,6 +2,7 @@
 
     python scripts/ci/build_dashboard.py --site ../_site            # encrypted data (needs DASHBOARD_PASSPHRASE)
     python scripts/ci/build_dashboard.py --site ../_site --plain    # local preview only: data.json unencrypted
+    --email   also mails new heads-ups on your holdings (HOLDINGS_CSV + ALERT_SMTP_USER/PASS + ALERT_EMAIL_TO)
 
 The site is public (GitHub Pages of a public repo), so in CI the data only ships encrypted: data.enc.json is
 AES-256-GCM with a key from DASHBOARD_PASSPHRASE; the browser asks for that passphrase once and remembers it on
@@ -23,10 +24,21 @@ sys.path.insert(0, str(backend_dir))
 site_src = backend_dir.parent / "dashboard"
 
 
+def site_url() -> str:
+    if os.getenv("DASHBOARD_URL"):
+        return os.environ["DASHBOARD_URL"]
+    repo = os.getenv("GITHUB_REPOSITORY", "")
+    if "/" in repo:
+        owner, name = repo.split("/", 1)
+        return f"https://{owner.lower()}.github.io/{name}/"
+    return ""
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--site", required=True, help="output folder (created; old contents replaced)")
     ap.add_argument("--plain", action="store_true", help="write unencrypted data.json (local preview only)")
+    ap.add_argument("--email", action="store_true", help="email new heads-ups on your holdings (needs the ALERT_* secrets)")
     a = ap.parse_args(argv)
     if a.plain and os.getenv("GITHUB_ACTIONS"):
         sys.exit("--plain is for local previews: the Pages site is public, so CI only publishes encrypted data")
@@ -43,6 +55,12 @@ def main(argv=None) -> int:
     print("dashboard sections (bytes): " + ", ".join(f"{k} {v:,}" for k, v in sizes.items()))
     if d["meta"]["errors"]:
         print("sections that failed (left empty): " + "; ".join(f"{k}: {v}" for k, v in d["meta"]["errors"].items()))
+    if a.email:
+        try:
+            from src.n_dashboard import holdings
+            print("holdings email: " + holdings.send_email((d.get("holdings") or {}).get("alerts", []), site_url()))
+        except Exception as ex:
+            print(f"::warning::holdings email failed: {type(ex).__name__}: {str(ex)[:200]}")
     if a.plain:
         (out / "data.json").write_text(export.to_json(d), encoding="utf-8")
         print(f"wrote {out / 'data.json'} (unencrypted, do not publish)")

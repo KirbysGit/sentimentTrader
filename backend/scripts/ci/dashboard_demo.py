@@ -166,6 +166,33 @@ def main() -> None:
     edges = [e for e in edges if e["a"] != e["b"]]
     layers = [{"layer": l, "links": sum(e["layer"] == l for e in edges)} for l in ("supply", "competitor", "mention", "people", "corr")]
 
+    # synthetic holdings (made-up positions, not anyone's real account)
+    hold = [("NVDA", 9000), ("AAPL", 5200), ("MSFT", 4100), ("AMD", 2500), ("JPM", 2100), ("XOM", 1500), ("LLY", 1800),
+            ("CEG", 1300), ("TSLA", 1200), ("COIN", 900), ("VOO", 7000), ("SCHD", 3000)]
+    sec = {c[0]: (c[2], c[3]) for c in COMPANIES}
+    tot = sum(v for _, v in hold)
+    pos = []
+    for t, v in hold:
+        fund = t in ("VOO", "SCHD")
+        s_, u_ = ("Funds", "ETF / index fund") if fund else sec[t]
+        node = next((n for n in nodes if n["ticker"] == t), None)
+        pos.append({"ticker": t, "description": t + " (demo)", "sector": s_, "sub_industry": u_, "value": v, "weight_%": round(100 * v / tot, 2),
+                    "gain_%": round(rnd.uniform(-30, 120), 1), "ret_5d_vs_spy_%": node["ret_5d_vs_spy_%"] if node else round(rnd.gauss(0, 1), 2),
+                    "is_fund": fund, "alerts": 0})
+        if node:
+            node["held_%"] = round(100 * v / tot, 2)
+    halerts = [{"ticker": "TSLA", "kind": "reddit_spike", "level": "WARN", "detail": "212 Reddit mentions today vs 48.3/day over the last month"},
+               {"ticker": "COIN", "kind": "big_move", "level": "WARN", "detail": "+11.4% vs SPY over 5 days"},
+               {"ticker": "NVDA", "kind": "earnings_soon", "level": "INFO", "detail": "reports Wed Dec 10"}]
+    for a in halerts:
+        next(p for p in pos if p["ticker"] == a["ticker"])["alerts"] += 1
+    by_sec = {}
+    for p in pos:
+        b = by_sec.setdefault(p["sector"], {"sector": p["sector"], "value": 0, "names": 0})
+        b["value"] += p["value"]; b["names"] += 1
+    by_sector = sorted(({**b, "weight_%": round(100 * b["value"] / tot, 2), "move_5d_vs_spy_%": round(rnd.gauss(0, 2), 2)} for b in by_sec.values()), key=lambda b: -b["value"])
+    by_sub = sorted(({"sector": p["sector"], "sub_industry": p["sub_industry"], "value": p["value"], "weight_%": p["weight_%"]} for p in pos if not p["is_fund"]), key=lambda b: -b["value"])[:8]
+
     d = {
         "meta": {"schema": 1, "generated_at": datetime(2026, 12, 8, 23, 58, tzinfo=timezone.utc).isoformat()[:19] + "Z", "runner": "demo",
                  "errors": {}, "prices_through": today.isoformat(), "synthetic": True},
@@ -191,6 +218,7 @@ def main() -> None:
                   "viral_peaks": [{"date": today.isoformat(), "ticker": t, "value": round(rnd.uniform(2, 9), 2)} for t in ("SOUN", "BBAI", "GME")],
                   "weights": lead_w, "adjustments": []},
         "graph": {"as_of": today.isoformat(), "nodes": nodes, "edges": edges, "layers": layers},
+        "holdings": {"total_value": tot, "n_positions": len(pos), "positions": pos, "by_sector": by_sector, "by_sub_industry": by_sub, "alerts": halerts},
     }
     out_path.write_text(json.dumps(d, separators=(",", ":")), encoding="utf-8")
     print(f"wrote {out_path} ({out_path.stat().st_size:,} bytes, synthetic)")

@@ -135,3 +135,77 @@ def test_site_without_passphrase_has_no_data(tmp_path, monkeypatch):
     assert build_dashboard.main(["--site", str(site)]) == 0
     blob = json.loads((site / "data.enc.json").read_text())
     assert X.decrypt(blob, "a long enough passphrase")["paper"]["equity"]
+
+
+FIDELITY = """﻿Account number,Account name,Symbol,Description,Quantity,Last price,Last price change,Current value,Today's gain/loss dollar,Today's gain/loss percent,Total gain/loss dollar,Total gain/loss percent,Percent of account,Cost basis total,Average cost basis,Type
+X123,Individual,SPAXX**,HELD IN MONEY MARKET,,,,$237.62,,,,,0.31%,,,Cash,
+X123,Individual,AAA,A CO INC,10,$10.00,+$0.1,$100.00,,,,,1%,$50.00,$5.00,Cash,
+X123,Individual,VOO,VANGUARD INDEX FUNDS S&P 500 ETF USD,1,$500,,$500.00,,,,,1%,$400.00,,Cash,
+Y999,ROTH IRA,AAA,A CO INC,5,$10.00,,$50.00,,,,,1%,$50.00,,Cash,
+Y999,ROTH IRA,ZZZ,SMALL THING INC,5,$4.00,,$20.00,,,,,1%,$40.00,,Cash,
+C777,Crypto,ETH/USD,ETHEREUM,0.03,,,$52.94,,,,,,,,Cash,
+
+"The data and information in this spreadsheet is provided to you solely for your use"
+"""
+
+
+def test_parse_fidelity_drops_accounts_cash_crypto():
+    from src.n_dashboard import holdings as H
+    h = H.parse_fidelity(FIDELITY)
+    assert list(h["ticker"]) == ["VOO", "AAA", "ZZZ"]
+    a = h.set_index("ticker").loc["AAA"]
+    assert a["value"] == 150 and a["quantity"] == 15 and a["cost"] == 100
+    assert bool(h.set_index("ticker").loc["VOO", "is_fund"])
+    assert "X123" not in h.to_csv() and "Individual" not in h.to_csv()
+
+
+def test_holdings_section_alerts_and_graph_nodes(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch)
+    from src.n_dashboard import holdings as H
+    monkeypatch.setenv("HOLDINGS_CSV", FIDELITY)
+    monkeypatch.setenv("RTSA_HOLDINGS_LOOKUP", "0")
+    # a Reddit spike on AAA today
+    rd = pd.read_csv(paths.reddit_daily_path)
+    rd.loc[(rd["ticker"] == "AAA") & (rd["date"] == "2026-12-08"), "mention_count"] = 500
+    rd.to_csv(paths.reddit_daily_path, index=False)
+    d = X.build()
+    h = d["holdings"]
+    assert h["n_positions"] == 3 and h["total_value"] == 670
+    kinds = {(a["ticker"], a["kind"]) for a in h["alerts"]}
+    assert ("AAA", "reddit_spike") in kinds
+    secs = {r["sector"]: r for r in h["by_sector"]}
+    assert secs["Funds"]["value"] == 500 and secs["Tech"]["value"] == 150
+    nodes = {n["ticker"]: n for n in d["graph"]["nodes"]}
+    assert nodes["AAA"]["held_%"] > 20 and "ZZZ" in nodes and "VOO" not in nodes   # funds stay off the graph
+    assert "X123" not in X.to_json(d)
+
+    sent = []
+
+    class FakeSMTP:
+        def __init__(self, *a, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def login(self, u, p): pass
+        def send_message(self, m): sent.append(m)
+    assert H.send_email(h["alerts"], smtp_cls=FakeSMTP).startswith("email off")
+    for k, v in {"ALERT_SMTP_USER": "me@example.com", "ALERT_SMTP_PASS": "x", "ALERT_EMAIL_TO": "me@example.com"}.items():
+        monkeypatch.setenv(k, v)
+    today = pd.Timestamp("2026-12-08")
+    assert H.send_email(h["alerts"], "https://x/", today=today, smtp_cls=FakeSMTP).startswith("emailed")
+    assert "AAA" in sent[0]["Subject"] and "Watch only" in sent[0].get_content()
+    assert H.send_email(h["alerts"], today=today + pd.Timedelta(days=1), smtp_cls=FakeSMTP) == "no new heads-ups to email"
+    assert H.send_email(h["alerts"], today=today + pd.Timedelta(days=6), smtp_cls=FakeSMTP).startswith("emailed")
+
+
+def test_viral_flag_only_tonight_and_lookup_funds(tmp_path, monkeypatch):
+    from src.n_dashboard import holdings as H
+    _setup(tmp_path, monkeypatch)
+    today = pd.Timestamp.now().normalize()
+    pd.DataFrame({"date": [(today - pd.Timedelta(days=60)).date().isoformat(), today.date().isoformat()],
+                  "ticker": ["AAA", "QQQX"], "lead": ["viral_top", "viral_top"], "value": [9, 9], "origin": ["live", "live"]}
+                 ).to_csv(paths.discovery_dir / "leads_flags.csv", index=False)
+    h = pd.DataFrame({"ticker": ["AAA"], "sector": ["Tech"], "is_fund": [False], "ret_5d_vs_spy_%": [0.0]})
+    assert H.heads_ups(h, None, pd.Series(dtype=float)).query("kind == 'viral_peak'").empty   # old AAA flag not resurrected
+    monkeypatch.setattr(H, "_yahoo_sector", lambda t: ("Funds", "ETF / index fund"))
+    out = H.sectors(pd.DataFrame({"ticker": ["FXAIX"], "is_fund": [False]}), pd.DataFrame())
+    assert bool(out["is_fund"].iloc[0]) and out["sector"].iloc[0] == "Funds"

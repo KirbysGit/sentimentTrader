@@ -1,0 +1,293 @@
+"""Your own long-term holdings (watch only: nothing here ever trades): exposure by sector and nightly heads-ups.
+
+Where the holdings come from (the repo is public, so never a committed file):
+    HOLDINGS_CSV         environment variable holding the whole Fidelity "Portfolio Positions" CSV export
+                         (the HOLDINGS_CSV Actions secret: paste the file's contents; re-paste after a re-export)
+    data/private/holdings.csv   the same file inside the encrypted data snapshot (local runs)
+
+Only symbol, description, quantity, value and cost basis are kept. Account numbers and names are dropped when
+the file is read; cash (SPAXX, USD) and crypto (ETH/USD) are skipped. Positions in several accounts are summed.
+
+Heads-ups (one row per holding per reason, computed from data the evening already has):
+    reddit_spike     today's Reddit mentions >= 3x its own 30-day average (and >= 10 mentions)
+    viral_peak       its most popular post is in the day's top 10% (leads flag viral_top: a short-term-top warning)
+    news_burst       >= 8 headlines in the last 3 days
+    big_move         last 5 days >= 10% above or below SPY
+    sector_swing     its sector moved >= 4% vs SPY over the last 5 days (average of the sector's names)
+    earnings_soon    reports within the next 5 days (earnings calendar snapshot)
+Email: send_email() mails only heads-ups not already sent in the last 5 days (data/private/alerts_sent.csv),
+through any SMTP account (e.g. Gmail + an app password) set in ALERT_SMTP_USER / ALERT_SMTP_PASS / ALERT_EMAIL_TO.
+"""
+from __future__ import annotations
+
+import csv
+import io
+import os
+import smtplib
+from email.message import EmailMessage
+from pathlib import Path
+from typing import Dict, List, Optional
+
+import numpy as np
+import pandas as pd
+
+from src.i_pipeline import paths
+
+
+
+def _private() -> Path:
+    return paths.data_dir / "private"
+
+
+SKIP_PREFIX = ("SPAXX", "FDRXX", "CORE", "USD", "ETH", "BTC/")
+FUND_HINTS = ("ETF", " TR UNIT", "INDEX FUNDS", "EXCHANGE TRADED", "SPDR", "ISHARES", "TRUST ETF", "PROSHARES")
+YAHOO_TO_GICS = {
+    "Technology": "Information Technology", "Financial Services": "Financials", "Healthcare": "Health Care",
+    "Consumer Cyclical": "Consumer Discretionary", "Consumer Defensive": "Consumer Staples",
+    "Basic Materials": "Materials", "Communication Services": "Communication Services", "Energy": "Energy",
+    "Industrials": "Industrials", "Utilities": "Utilities", "Real Estate": "Real Estate",
+}
+SPIKE_X, SPIKE_MIN, NEWS_MIN, MOVE_PCT, SECTOR_PCT, EARN_DAYS = 3.0, 10, 8, 10.0, 4.0, 5
+RESEND_DAYS = 5
+
+
+def _money(s) -> float:
+    s = str(s or "").replace("$", "").replace(",", "").replace("+", "").strip()
+    try:
+        return float(s)
+    except ValueError:
+        return float("nan")
+
+
+def parse_fidelity(text: str) -> pd.DataFrame:
+    """Fidelity positions CSV -> one row per symbol: ticker, description, quantity, value, cost, is_fund."""
+    rows = list(csv.reader(io.StringIO(text.lstrip("﻿"))))
+    if not rows:
+        return pd.DataFrame(columns=["ticker", "description", "quantity", "value", "cost", "is_fund"])
+    head = [h.strip().lower() for h in rows[0]]
+    col = lambda *names: next((head.index(n) for n in names if n in head), None)
+    i_sym, i_desc, i_qty = col("symbol"), col("description"), col("quantity")
+    i_val, i_cost = col("current value"), col("cost basis total")
+    if i_sym is None or i_val is None:
+        raise ValueError("not a Fidelity positions export (no Symbol / Current value columns)")
+    out = []
+    for r in rows[1:]:
+        if len(r) <= max(i_sym, i_val):
+            continue
+        sym = r[i_sym].strip().upper()
+        if not sym or sym.startswith(SKIP_PREFIX) or "/" in sym or "*" in sym:
+            continue
+        desc = r[i_desc].strip() if i_desc is not None else ""
+        out.append({"ticker": sym.replace(".", "-"), "description": desc,
+                    "quantity": _money(r[i_qty]) if i_qty is not None else np.nan,
+                    "value": _money(r[i_val]), "cost": _money(r[i_cost]) if i_cost is not None else np.nan,
+                    "is_fund": any(h in desc.upper() for h in FUND_HINTS)})
+    d = pd.DataFrame(out)
+    if d.empty:
+        return pd.DataFrame(columns=["ticker", "description", "quantity", "value", "cost", "is_fund"])
+    g = d.groupby("ticker").agg(description=("description", "first"), quantity=("quantity", "sum"),
+                                value=("value", "sum"), cost=("cost", lambda s: s.sum(min_count=1)), is_fund=("is_fund", "max"))
+    return g.reset_index().sort_values("value", ascending=False).reset_index(drop=True)
+
+
+def load() -> pd.DataFrame:
+    text = os.getenv("HOLDINGS_CSV", "")
+    if not text.strip():
+        p = _private() / "holdings.csv"
+        text = p.read_text(encoding="utf-8-sig") if p.exists() else ""
+    return parse_fidelity(text) if text.strip() else pd.DataFrame()
+
+
+def sectors(h: pd.DataFrame, known: pd.DataFrame, lookup: bool = True) -> pd.DataFrame:
+    """Sector + sub-industry per holding: GICS list first, then Yahoo (cached in data/private), funds as 'Funds'."""
+    k = known.drop_duplicates("ticker").set_index("ticker") if known is not None and not known.empty else pd.DataFrame()
+    cache_p = _private() / "holding_sectors.csv"
+    cache = pd.read_csv(cache_p).set_index("ticker") if cache_p.exists() else pd.DataFrame(columns=["sector", "sub_industry"])
+    sec, sub, new = [], [], []
+    for t, fund in zip(h["ticker"], h["is_fund"]):
+        if fund:
+            s, u = "Funds", "ETF / index fund"
+        elif t in k.index:
+            s, u = k.at[t, "sector"], k.at[t, "sub_industry"]
+        elif t in cache.index:
+            s, u = cache.at[t, "sector"], cache.at[t, "sub_industry"]
+        else:
+            s, u = _yahoo_sector(t) if lookup else (None, None)
+            if s:
+                new.append({"ticker": t, "sector": s, "sub_industry": u})
+        sec.append(s or "Other")
+        sub.append(u or "Other")
+    if new:
+        try:
+            _private().mkdir(parents=True, exist_ok=True)
+            pd.concat([cache.reset_index(), pd.DataFrame(new)], ignore_index=True).drop_duplicates("ticker", keep="last").to_csv(cache_p, index=False)
+        except Exception:
+            pass
+    # a fund the description didn't give away (e.g. "FIDELITY 500 INDEX FUND") is caught by the lookup: mark it too
+    return h.assign(sector=sec, sub_industry=sub, is_fund=h["is_fund"].astype(bool) | (pd.Series(sec, index=h.index) == "Funds"))
+
+
+def _yahoo_sector(t: str):
+    try:
+        import yfinance as yf
+        info = yf.Ticker(t).info or {}
+        if str(info.get("quoteType", "")).upper() in ("ETF", "MUTUALFUND"):
+            return "Funds", "ETF / index fund"
+        s = info.get("sector")
+        return (YAHOO_TO_GICS.get(s, s), info.get("industry")) if s else (None, None)
+    except Exception:
+        return None, None
+
+
+def _yahoo_returns(tickers: List[str]) -> pd.Series:
+    """5-day return vs SPY for holdings the price file doesn't cover (free Yahoo daily closes)."""
+    if not tickers:
+        return pd.Series(dtype=float)
+    try:
+        import yfinance as yf
+        px = yf.download(tickers + ["SPY"], period="1mo", auto_adjust=True, progress=False)["Close"]
+        r5 = px.iloc[-1] / px.iloc[-6] - 1
+        return 100 * (r5 - r5["SPY"]).drop("SPY")
+    except Exception:
+        return pd.Series(dtype=float)
+
+
+def build_section(graph: dict, reddit: Optional[pd.DataFrame] = None, lookup: bool = True) -> dict:
+    """The dashboard's 'holdings' section: positions, exposure by sector, and tonight's heads-ups."""
+    h = load()
+    if h.empty:
+        return {}
+    nodes = pd.DataFrame((graph or {}).get("nodes", []))
+    known = nodes[["ticker", "sector", "sub_industry"]] if not nodes.empty else pd.DataFrame()
+    h = sectors(h, known, lookup=lookup)
+    total = float(h["value"].sum())
+    h["weight_%"] = 100 * h["value"] / total if total else np.nan
+    h["gain_%"] = np.where(h["cost"] > 0, 100 * (h["value"] / h["cost"] - 1), np.nan)
+    ret = nodes.set_index("ticker")["ret_5d_vs_spy_%"] if not nodes.empty and "ret_5d_vs_spy_%" in nodes.columns else pd.Series(dtype=float)
+    h["ret_5d_vs_spy_%"] = h["ticker"].map(ret)
+    if lookup:
+        missing = [t for t, v in zip(h["ticker"], h["ret_5d_vs_spy_%"]) if not (v == v)]
+        h["ret_5d_vs_spy_%"] = h["ret_5d_vs_spy_%"].fillna(h["ticker"].map(_yahoo_returns(missing)))
+    sector_move = nodes.groupby("sector")["ret_5d_vs_spy_%"].mean() if not nodes.empty and "ret_5d_vs_spy_%" in nodes.columns else pd.Series(dtype=float)
+
+    alerts = heads_ups(h, reddit, sector_move)
+    by_sec = (h.groupby("sector").agg(value=("value", "sum"), names=("ticker", "count"))
+              .assign(**{"weight_%": lambda d: 100 * d["value"] / total if total else np.nan})
+              .sort_values("value", ascending=False).reset_index())
+    by_sec["move_5d_vs_spy_%"] = by_sec["sector"].map(sector_move)
+    by_sub = (h[~h["is_fund"]].groupby(["sector", "sub_industry"])["value"].sum().sort_values(ascending=False).head(12)
+              .reset_index().assign(**{"weight_%": lambda d: 100 * d["value"] / total if total else np.nan}))
+    n_alert = alerts.groupby("ticker").size() if not alerts.empty else pd.Series(dtype=int)
+    h["alerts"] = h["ticker"].map(n_alert).fillna(0).astype(int)
+    from .export import _rows
+    return {"total_value": round(total, 2), "n_positions": int(len(h)),
+            "positions": _rows(h, ["ticker", "description", "sector", "sub_industry", "value", "weight_%", "gain_%",
+                                   "ret_5d_vs_spy_%", "is_fund", "alerts"]),
+            "by_sector": _rows(by_sec), "by_sub_industry": _rows(by_sub), "alerts": _rows(alerts)}
+
+
+def heads_ups(h: pd.DataFrame, reddit: Optional[pd.DataFrame], sector_move: pd.Series) -> pd.DataFrame:
+    held = set(h["ticker"])
+    out: List[Dict] = []
+    if reddit is not None and not reddit.empty:
+        last = reddit["date"].max()
+        r = reddit[reddit["ticker"].isin(held) & (reddit["date"] > last - pd.Timedelta(days=31))]
+        for t, g in r.groupby("ticker"):
+            today = g.loc[g["date"] == last, "mention_count"].sum()
+            base = g.loc[g["date"] < last].groupby("date")["mention_count"].sum().reindex(
+                pd.date_range(last - pd.Timedelta(days=30), last - pd.Timedelta(days=1)), fill_value=0).mean()
+            if today >= SPIKE_MIN and today >= SPIKE_X * max(base, 1.0):
+                out.append({"ticker": t, "kind": "reddit_spike", "level": "WARN",
+                            "detail": f"{int(today)} Reddit mentions today vs {base:.1f}/day over the last month"})
+    try:
+        from src.k_discovery import leads as LD
+        f = LD.files()["flags"]
+        if f.exists():
+            fl = pd.read_csv(f)
+            fl = fl[fl["lead"] == "viral_top"]
+            if not fl.empty:   # tonight's flags only: the file keeps history, so pick the newest date over all names first
+                last = fl["date"].max()
+                fresh = pd.Timestamp(last) >= pd.Timestamp.now().normalize() - pd.Timedelta(days=4)
+                fl = fl[(fl["date"] == last) & fl["ticker"].isin(held)] if fresh else fl.iloc[0:0]
+            out += [{"ticker": t, "kind": "viral_peak", "level": "WARN",
+                     "detail": "most popular Reddit post is in the top 10% today: in research this marked short-term tops"} for t in fl["ticker"].unique()]
+    except Exception:
+        pass
+    try:
+        from src.i_pipeline.news import load_news
+        n = load_news(start=(pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=4)).isoformat())
+        if not n.empty:
+            n = n[n["created_at"] > n["created_at"].max() - pd.Timedelta(days=3)]
+            ex = n.assign(sym=n["symbols"].str.upper().str.split("|")).explode("sym")
+            cnt = ex[ex["sym"].isin(held)].groupby("sym")["id"].nunique()
+            out += [{"ticker": t, "kind": "news_burst", "level": "INFO", "detail": f"{int(c)} headlines in 3 days"}
+                    for t, c in cnt.items() if c >= NEWS_MIN]
+    except Exception:
+        pass
+    for t, v in zip(h["ticker"], h["ret_5d_vs_spy_%"]):
+        if v == v and abs(v) >= MOVE_PCT:
+            out.append({"ticker": t, "kind": "big_move", "level": "WARN", "detail": f"{v:+.1f}% vs SPY over 5 days"})
+    for t, s, fund in zip(h["ticker"], h["sector"], h["is_fund"]):
+        m = sector_move.get(s, np.nan) if not fund else np.nan
+        if m == m and abs(m) >= SECTOR_PCT:
+            out.append({"ticker": t, "kind": "sector_swing", "level": "INFO", "detail": f"{s} {m:+.1f}% vs SPY over 5 days"})
+    try:
+        files = sorted(paths.earnings_calendar_dir.glob("earnings_cal_*.csv"))
+        if files:
+            e = pd.read_csv(files[-1])
+            today = pd.Timestamp.now().normalize()
+            e["report_date"] = pd.to_datetime(e["report_date"], errors="coerce")
+            e = e[e["ticker"].isin(held) & (e["report_date"] >= today) & (e["report_date"] <= today + pd.Timedelta(days=EARN_DAYS + 2))]
+            out += [{"ticker": t, "kind": "earnings_soon", "level": "INFO", "detail": f"reports {d:%a %b %d}"}
+                    for t, d in zip(e["ticker"], e["report_date"])]
+    except Exception:
+        pass
+    d = pd.DataFrame(out, columns=["ticker", "kind", "level", "detail"])
+    return d.drop_duplicates(["ticker", "kind"]).sort_values(["level", "ticker"], ascending=[False, True]).reset_index(drop=True)
+
+
+# ---- email ----------------------------------------------------------------------------------------
+
+def email_config() -> Optional[dict]:
+    c = {k: (os.getenv(k) or "").strip() for k in ("ALERT_SMTP_USER", "ALERT_SMTP_PASS", "ALERT_EMAIL_TO")}
+    if not all(c.values()):
+        return None
+    c["host"] = (os.getenv("ALERT_SMTP_HOST") or "smtp.gmail.com").strip()
+    c["port"] = int(os.getenv("ALERT_SMTP_PORT") or 465)
+    return c
+
+
+def new_alerts(alerts: List[dict], today: Optional[pd.Timestamp] = None) -> pd.DataFrame:
+    """Heads-ups not already sent for the same ticker + reason in the last RESEND_DAYS days."""
+    today = (today or pd.Timestamp.now()).normalize()
+    a = pd.DataFrame(alerts, columns=["ticker", "kind", "level", "detail"])
+    p = _private() / "alerts_sent.csv"
+    sent = pd.read_csv(p) if p.exists() else pd.DataFrame(columns=["date", "ticker", "kind"])
+    if not sent.empty:
+        recent = sent[pd.to_datetime(sent["date"]) > today - pd.Timedelta(days=RESEND_DAYS)]
+        a = a[~a.set_index(["ticker", "kind"]).index.isin(recent.set_index(["ticker", "kind"]).index)]
+    return a.reset_index(drop=True)
+
+
+def send_email(alerts: List[dict], site_url: str = "", today: Optional[pd.Timestamp] = None, smtp_cls=None) -> str:
+    cfg = email_config()
+    if not cfg:
+        return "email off (ALERT_SMTP_USER / ALERT_SMTP_PASS / ALERT_EMAIL_TO not set)"
+    a = new_alerts(alerts, today)
+    if a.empty:
+        return "no new heads-ups to email"
+    today = (today or pd.Timestamp.now()).normalize()
+    lines = [f"{r.ticker}: {r.detail} [{r.kind.replace('_', ' ')}]" for r in a.itertuples()]
+    msg = EmailMessage()
+    msg["Subject"] = f"SentimentTrader: {len(a)} heads-up{'s' if len(a) > 1 else ''} on your holdings ({', '.join(a['ticker'].unique()[:5])})"
+    msg["From"], msg["To"] = cfg["ALERT_SMTP_USER"], cfg["ALERT_EMAIL_TO"]
+    msg.set_content("Watch only, nothing was traded.\n\n" + "\n".join(lines) + (f"\n\nDashboard: {site_url}#holdings" if site_url else ""))
+    smtp_cls = smtp_cls or smtplib.SMTP_SSL
+    with smtp_cls(cfg["host"], cfg["port"], timeout=30) as s:
+        s.login(cfg["ALERT_SMTP_USER"], cfg["ALERT_SMTP_PASS"])
+        s.send_message(msg)
+    _private().mkdir(parents=True, exist_ok=True)
+    p = _private() / "alerts_sent.csv"
+    row = a[["ticker", "kind"]].assign(date=today.date().isoformat())[["date", "ticker", "kind"]]
+    (pd.concat([pd.read_csv(p), row]) if p.exists() else row).to_csv(p, index=False)
+    return f"emailed {len(a)} heads-ups"
