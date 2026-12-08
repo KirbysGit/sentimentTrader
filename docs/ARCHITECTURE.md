@@ -223,6 +223,20 @@ better, closest neighbors or whole domains) and a "domains now" board.
 minutes (`RTSA_GRAPH_10K_MIN`); `RTSA_GRAPH=0` turns it off. The big 10-K backfill runs from Actions >
 nlp-bakeoff > `graph_eval` (budget in minutes, resumable via `tenk_done.csv`).
 
+First results (2026-12-08, pre-holdout, Jan 2019 to Nov 2026, point-in-time S&P 500; 36 inputs x 1/2/5 days = 108
+tests, bar t >= 3.11; ~5,000 10-Ks mined, 1,120 supply links and 4,500 shared-director links valid on 2026-12-01):
+- **Nothing passes.** Whole domains did a little better than closest neighbors. Best walk-forward t by family:
+  sector 3.05, sub-industry 2.75, industry neighbors 2.32, co-movers 2.10, shared directors 1.81, supply chain 1.20.
+- **Hot sector attention** (`domain.sector_hype`): stocks in a sector getting unusual Reddit/news attention beat SPY
+  the next day (walk-forward t 3.06 vs the 3.11 bar). Only ~10 months of data: a lead to watch, not an edge.
+- **Short-term domain reversal**: a sector or sub-industry that ran up over 5 days tends to give some back over the
+  next 1-2 days (whole-sample t -2.8). The same pattern shows in neighbors' returns; it is the known short-term
+  reversal effect seen at the group level.
+- **Laggard catch-up** (neighbors moved, the stock didn't): positive on every layer (t ~2.0-2.4 at 5 days) but weak
+  out of sample. **Supply-chain and director links add nothing** once the stock's own move is removed (|t| < 1.4),
+  in line with research showing customer-supplier momentum faded after it was published.
+- Domains are kept as inputs (they keep their own record nightly) and as a "domains now" board in the report.
+
 Weaknesses and bottlenecks:
 - **Industry isn't point in time** and former members that left before our first download have no industry.
 - **Name matching is crude.** Company names are matched as capitalized words; everyday-word names (Target, Ball,
@@ -623,6 +637,9 @@ and data snapshot health.
   Of 84 feature-horizon tests, only `reddit.mentions_z20` at 2 days cleared the bar (OOS t 3.1 vs 3.04), barely.
   Insider clusters had no small-cap events in the cloud data. With these priors the leads watchlist starts with
   `crowd_spread` benched and `news_shrug` too weak to pick on its own; the avoid flag is the useful part for now.
+- Stock graph + domains (2026-12-08): 22 neighbor inputs (industry, co-movers, 10-K supply chain, shared directors)
+  and 14 domain inputs (sector, sub-industry). None passes; domains edge out neighbors, and hot sector attention
+  (next-day t 3.06 vs bar 3.11, ~10 months) is the closest call. See stage 2a.
 - On the live ledger replay, one signal (earnings hold window) rates HIGH confidence (+0.7% per 5 days,
   80% range +0.3% to +1.1%) while its 12-month backtest does not pass: worth watching, not trading.
 
