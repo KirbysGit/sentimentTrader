@@ -226,6 +226,12 @@ def test_lookthrough_adds_fund_stocks_and_concentration():
     al = H.concentration_alerts(ex)
     assert [a["kind"] for a in al] == ["concentration"] and "Information Technology" in al[0]["detail"]
     assert H.concentration_alerts(ex, limit=70) == []
+    # a balanced fund: 60% stocks, so only 60% of it lands in stock sectors
+    lt["QQQ"]["equity"] = 0.6
+    ex = H.exposures(h, lt, {})
+    bs = ex["by_sector"].set_index("sector")
+    assert abs(bs.loc["Information Technology", "via_funds"] - 180) < 1e-9 and abs(bs.loc[H.FUND_NON_EQUITY, "value"] - 240) < 1e-9
+    assert abs(bs["value"].sum() - 1000) < 1e-9
 
 
 def _ec_key():

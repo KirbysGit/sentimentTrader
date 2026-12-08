@@ -64,6 +64,7 @@ YAHOO_FUND_SECTORS = {
     "utilities": "Utilities", "realestate": "Real Estate",
 }
 OTHER_FUNDS = "Other funds (gold, bitcoin, ...)"
+FUND_NON_EQUITY = "Bonds and cash (inside funds)"
 
 
 def _money(s) -> float:
@@ -182,7 +183,14 @@ def _yahoo_fund(t: str) -> Optional[dict]:
             hold = {str(i).upper().replace(".", "-"): float(w) for i, w in top[col].items() if w == w}
             if sum(hold.values()) > 1.5:      # given in percent, not fractions
                 hold = {k: v / 100 for k, v in hold.items()}
-        return {"sectors": sw, "top": hold} if (sw or hold) else None
+        eq = None
+        try:   # share of the fund in stocks; sector weights only describe that part
+            ac = fd.asset_classes or {}
+            if ac.get("stockPosition") is not None:
+                eq = float(ac["stockPosition"])
+        except Exception:
+            eq = None
+        return {"sectors": sw, "top": hold, "equity": eq} if (sw or hold) else None
     except Exception:
         return None
 
@@ -234,8 +242,12 @@ def exposures(h: pd.DataFrame, lt: Dict[str, dict], sub_of: Dict[str, str]) -> D
         sw = f.get("sectors") or {}
         tot_w = sum(sw.values())
         if tot_w > 0:
+            eq = f.get("equity")
+            eq = 1.0 if eq is None else min(max(float(eq), 0.0), 1.0)
             for s_, w in sw.items():
-                sec.setdefault(s_, [0.0, 0.0])[1] += r.value * w / tot_w
+                sec.setdefault(s_, [0.0, 0.0])[1] += r.value * eq * w / tot_w
+            if eq < 0.999:   # bond/cash part of balanced or income funds stays out of the stock sectors
+                sec.setdefault(FUND_NON_EQUITY, [0.0, 0.0])[1] += r.value * (1 - eq)
         else:
             sec.setdefault(OTHER_FUNDS, [0.0, 0.0])[1] += r.value
         for t, w in (f.get("top") or {}).items():
@@ -265,7 +277,7 @@ def concentration_alerts(ex: Dict[str, pd.DataFrame], limit: float = CONCENTRATI
             continue
         for r in d[d["weight_%"] >= limit].to_dict("records"):
             name = r[col]
-            if name in ("Funds", OTHER_FUNDS):
+            if name in ("Funds", OTHER_FUNDS, FUND_NON_EQUITY):
                 continue
             out.append({"ticker": "ACCOUNT", "kind": "concentration", "level": "WARN",
                         "detail": f"{what} {name} is {r['weight_%']:.0f}% of the account (funds looked through), above {limit:.0f}%"})
