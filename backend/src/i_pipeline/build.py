@@ -1,5 +1,5 @@
 """Assemble the feature store: one row per (decision date, ticker) with every registered input and the
-5-day excess-return label. Writes data/pipeline/features.csv.gz and feature_catalog.csv."""
+5-day excess-return label (+ 1- and 2-day research labels). Writes data/pipeline/features.csv.gz and feature_catalog.csv."""
 from __future__ import annotations
 
 from typing import List, Optional
@@ -7,7 +7,7 @@ from typing import List, Optional
 import pandas as pd
 
 from . import paths
-from .labels import HORIZON, excess_labels, forward_returns
+from .labels import EXTRA_HORIZONS, HORIZON, excess_labels, forward_returns
 from .registry import SOURCES, BuildContext, catalog
 from .universe import BENCHMARK, TRADABLE, UNIVERSE_MODE
 from . import sources  # noqa: F401  (registers sources)
@@ -56,10 +56,26 @@ def make_context(prices: pd.DataFrame, tickers: Optional[List[str]] = None, star
 
 
 def build_features(prices: Optional[pd.DataFrame] = None, only: Optional[List[str]] = None, save: bool = True,
-                   start="2019-01-01", verbose: bool = True) -> pd.DataFrame:
+                   start="2019-01-01", verbose: bool = True, universe: Optional[str] = None,
+                   tickers: Optional[List[str]] = None) -> pd.DataFrame:
+    """universe=None: the core universe (point-in-time S&P 500, or legacy). universe="smallcap": point-in-time
+    Russell 2000 members (src/i_pipeline/smallcap.py), never saved over the core feature store; rows get a
+    `tradable` column (price and dollar-volume floors of the discovery sleeve on that day)."""
     paths.ensure_dirs()
+    if universe == "smallcap":
+        save = False
+        if prices is None:
+            from . import smallcap
+            core = load_prices()
+            # benchmarks, plus members whose history is in the core file (e.g. former S&P 500 names: the
+            # small-cap downloader skips those on purpose)
+            core = core[core["ticker"].isin({BENCHMARK, "IWM"} | set(smallcap.symbols_since(str(start))))]
+            sc = smallcap.load_prices(start=str((pd.Timestamp(start) - pd.Timedelta(days=200)).date()))
+            prices = pd.concat([core, sc], ignore_index=True)
+        if tickers is None:
+            tickers = sorted(set(prices["ticker"]) - {BENCHMARK, "IWM"})
     prices = load_prices() if prices is None else prices
-    ctx = make_context(prices)
+    ctx = make_context(prices, tickers=tickers)
 
     # price first: other sources reuse its beta / vol.
     order = ["price"] + [n for n in SOURCES if n != "price"]
@@ -87,10 +103,14 @@ def build_features(prices: Optional[pd.DataFrame] = None, only: Optional[List[st
 
     lab = excess_labels(ctx.open, ctx.extras["benchmark_open"], HORIZON)
     fwd = forward_returns(ctx.open, HORIZON)
-    labels = pd.DataFrame({
+    lab_cols = {
         "y_excess_5d": lab.reindex(index=ctx.dates, columns=ctx.tickers).to_numpy().ravel(),
         "y_fwd_5d": fwd.reindex(index=ctx.dates, columns=ctx.tickers).to_numpy().ravel(),
-    }, index=pd.MultiIndex.from_product([ctx.dates, ctx.tickers], names=["date", "ticker"]))
+    }
+    for h in EXTRA_HORIZONS:
+        lh = excess_labels(ctx.open, ctx.extras["benchmark_open"], h)
+        lab_cols[f"y_excess_{h}d"] = lh.reindex(index=ctx.dates, columns=ctx.tickers).to_numpy().ravel()
+    labels = pd.DataFrame(lab_cols, index=pd.MultiIndex.from_product([ctx.dates, ctx.tickers], names=["date", "ticker"]))
     out = feats.join(labels, how="left").reset_index()
     out = out[out["date"] >= pd.Timestamp(start)]
     # drop rows where the ticker didn't trade yet (no close).
@@ -99,8 +119,19 @@ def build_features(prices: Optional[pd.DataFrame] = None, only: Optional[List[st
         pd.MultiIndex.from_frame(out[["date", "ticker"]])).to_numpy()
     out = out[keep].reset_index(drop=True)
 
-    mode = universe_mode()
-    if mode == "sp500":
+    mode = "smallcap" if universe == "smallcap" else universe_mode()
+    if mode == "smallcap":
+        from . import smallcap
+        mask = smallcap.membership_mask(ctx.dates, set(ctx.tickers))
+        m = mask.stack()
+        m = m[m]
+        member_idx = pd.MultiIndex.from_tuples(list(m.index), names=["date", "ticker"])
+        out = out[pd.MultiIndex.from_frame(out[["date", "ticker"]]).isin(member_idx)].reset_index(drop=True)
+        trad = smallcap.tradable_mask(prices[prices["ticker"].isin(set(ctx.tickers))]).stack()
+        trad = trad[trad]
+        out["tradable"] = pd.MultiIndex.from_frame(out[["date", "ticker"]]).isin(
+            pd.MultiIndex.from_tuples(list(trad.index), names=["date", "ticker"]))
+    elif mode == "sp500":
         # point-in-time universe: keep (D, ticker) only if the stock was an S&P 500 member on D.
         # features were computed on full price histories first (rolling windows need the past anyway).
         from .membership import membership_mask

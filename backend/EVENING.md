@@ -12,10 +12,13 @@ none of them can break collection. Turn them all off with `RTSA_EVENING=0` in `.
 |---|---|---|---|
 | 1 | snapshots | option chains per stock (nearest expiry + ~30-day IV, put/call volume and OI, 90/110 skew) and the earnings calendar for the next 2 weeks as known tonight. No free history exists for either, so these run first. | `data/market/options/options_YYYYMMDD.csv`, `data/market/earnings_calendar/earnings_cal_YYYYMMDD.csv` |
 | 1b | nlp | NLP bake-off: every judge (VADER, hype rules, FinBERT, zero-shot, small LLM) scores new Reddit posts and headlines, newest first, within 20 minutes (`RTSA_NLP_BUDGET_MIN`; `RTSA_NLP=0` off). Each judge is its own input in step 2. See docs/ARCHITECTURE.md stage 2b. | `data/nlp/scores_<judge>.csv.gz` |
+| 1d | graph | stock relationship graph: GICS industries (weekly), directors/officers from new SEC Form 3/4/5 quarters, 10-K supply-chain links for 6 minutes (`RTSA_GRAPH_10K_MIN`; `RTSA_GRAPH=0` off). The model step turns it into `graph.*` inputs. See docs/ARCHITECTURE.md stage 2a. | `data/market/graph/` |
 | 2 | model | free data refresh, feature store, monthly input re-check, tonight's ranked list (see INPUT_PIPELINE.md) | `data/pipeline/signals/signals_YYYYMMDD.csv` |
 | 3 | segments | monthly: each input's strength by size / sector / market regime, shrunk when data is thin, used only past the multiple-testing bar | `data/pipeline/segment_weights.csv` |
 | 4 | ledger | every signal's picks recorded with an ID and version, picks from 6+ trading days ago scored vs SPY, weights updated, evidence tier vs the rising bar | `data/ledger/` |
 | 5 | discovery | names outside the S&P 500 whose Reddit/news attention accelerates from a quiet base, liquidity-filtered, in a simulated sleeve | `data/discovery/` |
+| 5b | smallcap | point-in-time Russell 2000 list (free iShares IWM month-end files, checked monthly) + small-cap Yahoo prices | `data/market/smallcap_membership.csv`, `prices_smallcap.csv.gz` |
+| 5c | leads | small-cap leads watchlist: insider clusters, spread to new subreddits, news shrugs, viral-peak avoid flag; confidence per pick, max 3 a night into the discovery sleeve; each lead re-weighted by its own record (`RTSA_LEADS=0` off, `RTSA_LEADS_PAPER=0` no trades) | `data/discovery/leads_*.csv` |
 | 6 | confidence | confidence + 80% range for every signal and pick, confidence log (why + outcome), calibration | `data/ledger/confidence_*.csv`, `pick_confidence.csv` |
 | 7 | paper | Alpaca PAPER account: model picks, or the SPY-hold baseline when nothing passes | `data/trading/` |
 | 8 | report | what each signal predicted, what happened, what changed, confidence, discovery, segment tilts | `data/reports/latest.md` |

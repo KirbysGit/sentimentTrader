@@ -6,7 +6,13 @@ explain the flow to someone else in a few minutes, and so the weak spots are eas
 **Keep this file current.** Any change to a stage (new input, new rule, new threshold, new step) updates
 the matching section here in the same pull request.
 
-Last updated: 2026-12-07 (alternative inputs: reaction, Wikipedia page views, FINRA short interest, SEC insider
+Last updated: 2026-12-08 (two WSB-trained NLP judges, `wsb` and `conviction` (stage 2b); reused free tools: **luck tests** next to the pass bar (false discovery rate with
+statsmodels, data-snooping test with arch) plus a research re-rank of every near-miss; nightly **data checks** with
+pandera; **Alpaca daily bars** fill prices Yahoo fails to return; earlier the same day: stock relationship **graph**: industry, co-movement, 10-K supply-chain and shared-director
+layers, turned into 22 neighbor inputs, plus 14 **domain** inputs (sector and sub-industry as their own series); earlier: small-cap test universe: point-in-time Russell 2000 from free iShares files; nightly
+small-cap **leads watchlist** with per-pick confidence and self-weighting leads, feeding the discovery sleeve;
+earlier: WSB slang reader + `meme` judge, `crowd` spread input, 1- and 2-day research labels;
+earlier: alternative inputs: reaction, Wikipedia page views, FINRA short interest, SEC insider
 buying and congressional trades by filing date, plus event studies and a feature dictionary; earlier: NLP bake-off
 (zero-shot and the small LLM benched after the first cloud run), discovery watchlist, segment weights, confidence and the multiple-testing bar,
 exit and risk rules option B, discovery sleeve in the paper book).
@@ -35,6 +41,7 @@ flowchart TD
         M[Macro<br/>VIX, rates, oil]
         O[Options<br/>snapshots]
         A[Alt data<br/>Wikipedia views, short interest,<br/>insider + Congress filings]
+        G[Stock graph<br/>industry, co-movers,<br/>10-K supply chain, shared directors]
     end
     R & N --> NL["2b. NLP judges<br/>VADER, hype rules, FinBERT,<br/>zero-shot, small LLM<br/>tone + hype per text"]
     NL --> F
@@ -51,6 +58,9 @@ flowchart TD
     D --> DS["Discovery record<br/>scored vs SPY<br/>kept apart from core ledger"]
     DS --> CF
     D -- "max 20% of book, $40 a name" --> PT
+    SC["Small-cap universe<br/>point-in-time Russell 2000<br/>iShares IWM month-ends"] --> LD["Leads watchlist<br/>insider clusters, new-subreddit spread,<br/>news shrug, viral-peak AVOID"]
+    LD -- "own record per lead:<br/>losing lead benched" --> LD
+    LD -- "max 3 a night, ranked first<br/>in the discovery sleeve" --> PT
     CF --> RP["10. Evening report<br/>data/reports/latest.md"]
     PT --> RP
     LG --> RP
@@ -77,7 +87,9 @@ If the diagram doesn't render where you're reading this, the same flow in words:
 
 Off to the side, the **discovery watchlist** looks for lesser-known names outside the S&P 500 whose
 mentions are accelerating from a quiet base. It keeps its own research record, and its picks also trade in
-a small, separately capped discovery sleeve of the paper book.
+a small, separately capped discovery sleeve of the paper book. Next to it, the **leads watchlist** combines the
+four "near-miss" inputs on a point-in-time small-cap universe (Russell 2000) into a nightly shortlist with a
+confidence per pick; its picks trade first in the same sleeve, and each lead is turned down if it keeps losing.
 
 ## When it runs
 
@@ -88,7 +100,7 @@ snapshots on the `data-store` release (`backend/scripts/ci/data_store.py`, 10 ni
 | step | what | can it break collection? |
 |---|---|---|
 | collection (stages 1-4) | Reddit posts, processing, prices | it *is* collection |
-| evening steps (`src/evening.py`) | snapshots, nlp, altdata, model, dictionary, segments, ledger, discovery, confidence, paper, shadow, report | **no**: each step is wrapped on its own, runs after collection, and a failure only marks that step FAILED in the report |
+| evening steps (`src/evening.py`) | snapshots, nlp, altdata, graph, model, dictionary, checks, segments, ledger, discovery, smallcap, leads, confidence, paper, shadow, report | **no**: each step is wrapped on its own, runs after collection, and a failure only marks that step FAILED in the report |
 
 Turn every evening step off with `RTSA_EVENING=0`. Run them by hand: `python scripts/pipeline/run_evening.py`
 (flags: `--no-fetch`, `--dry-run`, `--discovery-only`, `--segments-now`, `--report-only`).
@@ -106,7 +118,7 @@ worth poking at when you look for flaws.
 |---|---|---|---|
 | Reddit | posts + comments from 7 finance subreddits, ticker mentions, sentiment, engagement | free (PRAW, Arctic Shift archive for gaps) | `src/a_social`, `src/b_analysis` |
 | News | Alpaca/Benzinga headlines with tagged symbols, since 2026-04-29 | free (Alpaca paper keys) | `src/i_pipeline/news.py` |
-| Prices | daily OHLCV for every S&P 500 member since 2017 + SPY | free (yfinance) | `src/i_pipeline/fetch.py` |
+| Prices | daily OHLCV for every S&P 500 member since 2017 + SPY | free (yfinance; names Yahoo doesn't return are filled from Alpaca's free daily bars) | `src/i_pipeline/fetch.py` |
 | Membership | which stocks were in the S&P 500 on each date | free (GitHub CSV) | `src/i_pipeline/membership.py` |
 | Earnings | past dates + EPS surprise, and a nightly 2-week calendar | free (yfinance, Nasdaq) | `fetch.py` |
 | Macro | VIX, yield curve, credit spreads, dollar, oil, 10-year | free (FRED, Yahoo fallback) | `sources/macro.py` |
@@ -116,6 +128,7 @@ worth poking at when you look for flaws.
 | Congress trades | House periodic transaction reports (PDFs) since 2016, by **filing date**; Senate off by default | free (House Clerk; Senate eFD only after you accept its terms yourself, `RTSA_SENATE_EFD=1`) | `alt/congress.py`, `sources/congress.py` |
 | Wikipedia | daily page views per company article since 2015-07 | free (Wikimedia API) | `alt/wiki.py`, `sources/wiki.py` |
 | Short interest | FINRA short shares + days to cover, twice a month since 2017-12 | free (FINRA API) | `alt/short_interest.py`, `sources/shorts.py` |
+| Stock graph | GICS sub-industries; directors and officers per company (SEC Forms 3/4/5 data sets, since 2017); customers, suppliers, partners and competitors named in 10-Ks (since 2018) | free (GitHub CSV, SEC; needs `RTSA_SEC_USER_AGENT`) | `src/m_graph/` |
 
 Weaknesses and bottlenecks:
 - **Cloud sources.** The nightly run is on GitHub's runners now (a PC that is off no longer loses a day).
@@ -136,6 +149,11 @@ Weaknesses and bottlenecks:
   today's S&P 500 names only (former members unmapped; renamed companies can map to the wrong article).
   Free short interest has no share float, so "crowded" is days-to-cover, not % of float.
 - **Rate limits.** The full options snapshot takes 15-20 minutes for ~550 names; Yahoo throttles bursts.
+- **Yahoo blocks.** yfinance has been refused from cloud machines on and off since 2025. Prices Yahoo doesn't
+  return are now filled from Alpaca's free daily bars (`download_prices_alpaca`, same paper keys as the news;
+  consolidated feed, IEX-only if refused; `RTSA_ALPACA_PRICES=0` turns it off). Every fill is logged
+  (`data/market/price_fallback_log.csv`) and shows as a WARN in the report, because Alpaca's numbers can differ
+  slightly from Yahoo's (volume, dividend adjustment). Options and earnings dates still come from Yahoo only.
 
 ### 2. Feature store (organizing the inputs)
 
@@ -162,6 +180,90 @@ coverage, walk-forward status and its ledger record.
 Weaknesses: inputs are heavily correlated (several reversal variants are nearly the same signal); the
 combiner drops near-duplicates but the scoring still tests them all, which raises the multiple-testing bar.
 
+**Nightly data checks** (`src/i_pipeline/checks.py`, evening step `checks` right after `model`, pandera):
+the feature store has one row per stock per day, dates and tickers present, labels in a believable range
+(-95% to +300%) and no infinite values; Reddit, prices and news are fresh, and tonight's Reddit day has a
+normal number of rows; and no source "went quiet" (share of stocks with a value tonight under 25% of its
+20-day normal, e.g. a night when Reddit returned zero posts). Results: `data/pipeline/checks/latest.csv`;
+FAIL / WARN rows go to the top of the evening report. A check never stops the run (`RTSA_CHECKS=0` turns
+the step off). Weakness: it warns, it doesn't repair; a night flagged FAIL is still scored as usual.
+
+### 2a. Stock relationship graph (stocks don't move alone)
+
+`src/m_graph/` (graph + downloads), `src/i_pipeline/sources/graph.py` (input `graph`), evening step `graph`,
+re-test `src/m_graph/graph_eval.py` / `scripts/eval/graph_eval.py` -> `data/pipeline/graph/latest.md`
+
+Why: when NVDA jumps, other chip stocks often follow, sometimes a day later; a big customer's news spills over to
+its suppliers; a stock that lagged its group may catch up. And later: people. If a CEO sits on another
+company's board, the two companies are linked through a person.
+
+**The graph.** Nodes are stocks (`T:NVDA`) and the things that link them: industries (`IND:Semiconductors`),
+sectors, and people (`P:<SEC CIK>`, the SEC's own id for a person, the same across companies). Every edge has a
+layer, a relation, a weight, the date it became public and the date we stop trusting it, a source, and a line of
+evidence (a 10-K sentence, a title). Stored per layer in `data/market/graph/edges_<layer>.csv.gz`.
+`store.links_as_of(edges, D, layer)` gives "which stocks were linked on day D" and is the only query the
+inputs use.
+
+| layer | link | where from | point in time? |
+|---|---|---|---|
+| `industry` / `sector` | same GICS sub-industry / sector | free S&P 500 constituents CSV, weekly; companies that leave the list keep their last row | no: today's codes (rarely change) |
+| `corr` | top 10 co-movers (market-adjusted daily returns, last 126 days, correlation >= 0.3) | computed from prices at each month start | yes: only days before the month |
+| `supply` | customer / supplier / partner named in either company's 10-K | SEC 10-K text: company names matched in sentences, relation = nearest relation word ("customers", "supplier", "manufacture", "partner"...) | yes: filing date + 1 day, valid 400 days |
+| `competitor`, `mention` | named as a competitor / named with no relation word | same 10-K pass (stored, not yet inputs) | yes |
+| `people` | share a director or officer | SEC Forms 3/4/5 quarterly data sets (every filing's reporting owner + role) | yes: first filing + 1 day to last filing + 15 months |
+
+People with more than 8 companies are dropped (those are funds and holding companies, not people), and so are
+10% owners. A person -> person layer ("served on the same board") fits the same schema: it adds one hop.
+
+**Inputs (22).** For each layer (industry, corr, supply, people) and each stock on day D:
+`<layer>_nbr_ret_1d / 5d / 20d` (neighbors' weighted average market-adjusted return), `<layer>_catchup_5d`
+(neighbors' 5-day move minus the stock's own: the laggard of a moving group), `<layer>_nbr_hype` (neighbors'
+abnormal Reddit mentions and news counts), and for industry and corr `<layer>_leader_ret_1d` (the day's move of
+the biggest neighbor, for stocks that aren't the biggest: does NVDA's move reach the smaller chip names the next
+day?). The graph used in month M is the one known before M started; neighbors' returns are D's close. A stock
+with no neighbors on a layer is missing, not zero. They go through the same feature store, walk-forward scoring,
+ledger and confidence as every other input.
+
+**Domains** (`src/i_pipeline/sources/domain.py`, input `domain`, 14 inputs): the more "surface level" view. Each
+GICS sector (11, e.g. Information Technology, Financials) and sub-industry (~130, e.g. Semiconductors, Diversified
+Banks) is its own equal-weight index of the S&P 500 members in it that day. Per stock and level: the domain's
+return minus SPY over 5 / 20 / 60 days (momentum; ranking domains by it is sector rotation), `accel_20d` (is the
+run speeding up or turning), `rel_20d` (the stock vs its domain: leader or laggard), `breadth_20d` (share of members
+beating SPY: a broad move or one name) and `hype` (the domain's average abnormal Reddit/news attention). The free
+GICS list has only two of the four GICS levels (sector, sub-industry); industry group and industry need the
+paid GICS codes, so the middle levels are missing for now. The re-test prints a family table (which works
+better, closest neighbors or whole domains) and a "domains now" board.
+
+**Nightly** (`graph` step, after `altdata`): refresh GICS (weekly), new Form 3/4/5 quarters, and mine 10-Ks for 6
+minutes (`RTSA_GRAPH_10K_MIN`); `RTSA_GRAPH=0` turns it off. The big 10-K backfill runs from Actions >
+nlp-bakeoff > `graph_eval` (budget in minutes, resumable via `tenk_done.csv`).
+
+First results (2026-12-08, pre-holdout, Jan 2019 to Nov 2026, point-in-time S&P 500; 36 inputs x 1/2/5 days = 108
+tests, bar t >= 3.11; ~5,000 10-Ks mined, 1,120 supply links and 4,500 shared-director links valid on 2026-12-01):
+- **Nothing passes.** Whole domains did a little better than closest neighbors. Best walk-forward t by family:
+  sector 3.05, sub-industry 2.75, industry neighbors 2.32, co-movers 2.10, shared directors 1.81, supply chain 1.20.
+- **Hot sector attention** (`domain.sector_hype`): stocks in a sector getting unusual Reddit/news attention beat SPY
+  the next day (walk-forward t 3.06 vs the 3.11 bar). Only ~10 months of data: a lead to watch, not an edge.
+- **Short-term domain reversal**: a sector or sub-industry that ran up over 5 days tends to give some back over the
+  next 1-2 days (whole-sample t -2.8). The same pattern shows in neighbors' returns; it is the known short-term
+  reversal effect seen at the group level.
+- **Laggard catch-up** (neighbors moved, the stock didn't): positive on every layer (t ~2.0-2.4 at 5 days) but weak
+  out of sample. **Supply-chain and director links add nothing** once the stock's own move is removed (|t| < 1.4),
+  in line with research showing customer-supplier momentum faded after it was published.
+- Domains are kept as inputs (they keep their own record nightly) and as a "domains now" board in the report.
+
+Weaknesses and bottlenecks:
+- **Industry isn't point in time** and former members that left before our first download have no industry.
+- **Name matching is crude.** Company names are matched as capitalized words; everyday-word names (Target, Ball,
+  Gap, Southern, Fox, News Corp...) are blocked, so those companies are never found. Relation words are
+  "nearest in the sentence", so "we compete with X for customers" can be read as a customer link. Former members
+  that SEC no longer maps to a ticker are missed.
+- **Form 3/4/5 isn't a full board list**: a director who never files in a 15-month stretch drops out; a person
+  who files under two CIKs counts as two people.
+- **Known effects may be gone.** Industry momentum, customer-supplier momentum and big-to-small lead-lag are
+  well-known academic findings from older data; on S&P 500 names in 2019-2026 they may be arbitraged away.
+- **Hype inputs** only have 2026 data (Reddit and news history), so they can't be judged for months.
+
 ### 2b. NLP judges (the bake-off)
 
 `src/l_nlp/` (judges, score cache, bake-off report), `src/i_pipeline/sources/nlp.py` (one input source per
@@ -176,7 +278,10 @@ headline + summary) and gives each a **tone** (-1 bearish .. +1 bullish) and/or 
 |---|---|---|
 | `vader` | word-list sentiment, no model: the baseline every model must beat | tone |
 | `hype_rules` | hand-written counter: rockets, YOLO, squeeze, SHOUTING vs revenue, EPS, %, $ figures, filings | hype |
+| `meme` | WSB slang reader (`slang.py`, see 2c): emoji/spelling normalizer + meme lexicon. Not a BS detector: hype = how much meme language, tone = which way the memes lean | tone + hype |
 | `finbert` | ProsusAI/finbert, finance-tuned BERT (~440 MB) | tone |
+| `wsb` | StephanAkkerman/FinTwitBERT-wsb-sentiment (MIT, FinBERT-sized): tuned on financial tweets, then on WallStreetBets posts, so it reads crowd slang FinBERT (news-trained) misses. P(bullish) - P(bearish). `RTSA_NLP_WSB_MODEL` swaps in the larger FinTwitRoBERTa-wsb (best published WSB score, ~4x slower) | tone |
+| `conviction` | learned from 5,000 human-labelled WSB comments ("Turning Stocks into Memes", Zenodo, CC BY 4.0): does the writer intend to buy or hold, and do they buy into the crowd's story? Small sentence embeddings (all-MiniLM-L6-v2) + two logistic heads (`conviction.py`), trained once on the first run (~2-4 min), heads saved in `data/nlp/models/`. tone = for vs against the story; hype = cheering without a position | tone + hype |
 | `zeroshot` | small NLI model (deberta-v3-xsmall) asked the five-way question below. **Benched** (see result) | tone + hype |
 | `llm` | Qwen2.5-0.5B-Instruct (~1 GB) asked the same question; answer read from the five letters' probabilities. **Benched** | tone + hype |
 | `llm_api` | optional: any OpenAI-compatible free tier (e.g. Groq). Off unless `RTSA_NLP_API_KEY` secret + `RTSA_NLP_API_URL` / `RTSA_NLP_API_MODEL` variables are set | tone + hype |
@@ -232,14 +337,75 @@ Weaknesses and bottlenecks:
   as hype; it is a baseline, not a detector.
 - **Runtime.** The model judges need ~1.6 GB of downloads (cached) and share the 20-minute nightly budget;
   until the backfill finishes, their features only cover recent months.
+- **WSB judges (added 2026-12-08).** `wsb` and `conviction` add up to 13 features and raise the bar a little.
+  `conviction` learned from GME comments of early 2021 only; whether that carries over to today's posts is what
+  its score as an input tests. Neither has a result yet: they fill in nightly, or in one go via Actions > nlp-bakeoff.
+
+### 2c. Crowd language and spread (memes are information about the crowd)
+
+`src/l_nlp/slang.py` (normalizer + lexicon), the `meme` judge (input `nlp_meme`), `src/i_pipeline/sources/crowd.py`
+(input `crowd`), report `src/l_nlp/meme_eval.py` / `scripts/eval/meme_eval.py` -> `data/pipeline/meme_eval/latest.md`
+
+Why: `hype_rules` asks "is this BS?" and treats meme words as noise. But a popular meme says something about
+the crowd even when it says nothing about the business, so meme language gets its own score instead of being
+thrown away.
+
+1. **Normalize the broken English first.** Emoji become words (🚀 rocket, 💎🙌 diamond hands, 🦍 ape, 🤡 clown),
+   stretched letters are squashed ("MOOOOON" -> moon, "guhhh"), crowd spellings are mapped (tendiez, stonks, hodl,
+   regarded, ur, r), `/s` becomes a sarcasm tag, and `$TICKER` is masked so `$APE` or `$MOON` don't read as memes.
+2. **Lexicon by category:** bull memes (calls, moon, tendies, squeeze, LFG), bear memes (puts, drill, rug pull),
+   loss memes (guh, bagholder, rope, loss porn), crowd identity (apes, casino, wife's boyfriend, YOLO, 0DTE),
+   sarcasm (/s, clown, "can't go tits up", copium), DD/research words, and plain investor words (bullish,
+   overvalued, crash) that count for direction but never as meme language.
+3. **Per post:** `meme_intensity` 0..1 (meme words per ~40 words, saturating; shouting and !!! add a little),
+   `meme_direction` -1..+1 (bull vs bear/loss memes; halved when sarcastic), `sarcasm` and `dd` flags. Plain
+   regex, ~4,000 texts/s; posts are cached in `data/nlp/slang_posts.csv.gz` by lexicon version.
+4. **Inputs.** The `meme` judge feeds the usual per-judge features (`nlp_meme.reddit_hype_5d` = meme intensity,
+   `reddit_tone_5d` = meme direction, x attention, news versions). The `crowd` input adds spread and virality:
+   `posts_accel` (last 2 days vs the 10 before), `sub_breadth_3d`, `new_subs_3d` (subreddits that hadn't
+   mentioned the stock in the 20 days before: a WSB story reaching r/stocks), `viral_meme_5d` (meme intensity x
+   engagement), `meme_x_accel`, `top_post_5d`, `sarcasm_share_5d`, `dd_share_5d`.
+5. **Iterate the lexicon.** `meme_eval` prints the most frequent lexicon hits and meme intensity per subreddit.
+   v1 counted "money", "hold", "bullish", "overvalued" as memes, which made r/valueinvesting look meme-y; v2
+   moved them out. When new slang shows up, add it and bump `LEXICON_VERSION` (everything is re-scored).
+
+First results (2026-12-07, 104k texts, pre-holdout sample Oct 2025 to Nov 2026, Reddit-era months for the
+walk-forward; 22 features x 3 horizons = 66 tests, bar t >= 2.96):
+- **Sanity check passes.** Meme intensity: r/wallstreetbets 0.19 vs r/stocks 0.04, r/valueinvesting 0.03,
+  r/SecurityAnalysis 0.01. It overlaps with `hype_rules` (Spearman 0.60) but isn't the same thing: DD posts
+  written in crowd language score on both meme and DD.
+- **Nothing passes at 1, 2 or 5 days.** Best in the S&P 500: `crowd.dd_share_5d` t -1.9 (5 days),
+  `nlp_meme.news_tone_5d` t 1.5 (2 days). Some walk-forward t-stats near -2.3 (viral memes, sarcasm share) mean
+  the direction learned from earlier months flipped later: unstable, not an edge.
+- **The lexicon lesson.** v1 showed `nlp_meme.news_tone_5d` at t 2.7 (2 days); it was plain words like
+  "bullish" / "crash" in headlines, not memes. After v2 moved them out it fell to 1.5. One more reason the
+  multiple-testing bar exists.
+- **Outside the S&P 500** (376 discovery names, pooled, biased sample): leads only. A story reaching *new*
+  subreddits was followed by +0.75% over 5 days (top vs bottom third, t 1.7); the stock's single most popular
+  post marked a short-term top (-0.10% over 2 days, t -2.3; -0.24% over 5 days, t -1.7). Both fit "spread
+  is early, peak virality is late", but neither clears a bar that counts ~30 tests.
+
+Weaknesses and bottlenecks:
+- **Meme stocks are mostly outside the S&P 500 universe**, so the core test barely sees them. The report also
+  checks the discovery names (small caps), but those were picked *because* attention rose: a biased sample.
+- **Engagement isn't point-in-time.** `posts_all.csv` keeps the highest score/comments ever seen, so true
+  upvote/comment *velocity* can't be measured yet and `viral_meme_5d` / `top_post_5d` lean slightly on the
+  future. Fix: store a timestamped engagement snapshot per post at each collection.
+- **Comments aren't stored for old posts**, and most meme language lives in comments; only ~half of WSB posts
+  (title + body) contain any meme words.
+- **Hand-written lexicon:** misses new slang until someone adds it; sarcasm detection is only marker-based.
 
 ### 3. Label (what "good" means)
 
 `src/i_pipeline/labels.py`. For each stock and day: return from the **next open** to the open 5 trading
 days later, **minus SPY** over the same window. Beating SPY is the whole goal; if we can't, we hold SPY.
 
+The store also keeps `y_excess_1d` and `y_excess_2d` (same entry, shorter exit) for research on fast crowd moves
+(`walk_forward_eval(label=..., horizon=...)`; embargo and t-stat blocks follow the horizon). The live status,
+ledger and holdout still use 5 days only.
+
 Weaknesses: 5 days is one choice of horizon; some crowd effects play out in 1 day, others over months.
-Labels overlap day to day, so every t-stat uses non-overlapping weekly blocks to avoid overcounting.
+Testing three horizons triples the number of tests, so the meme report raises its pass bar to match. Labels overlap day to day, so every t-stat uses non-overlapping weekly blocks to avoid overcounting.
 
 ### 4. Input scoring (is an input real?)
 
@@ -254,6 +420,24 @@ whole unseen record is positive too. Inputs that don't pass are PARKED (kept and
 number of things tested: t >= 2.0 for one input, ~2.8 for 37, ~2.9 for the ~50 tested after the NLP
 judges, ~3.0 for the ~70 with the alternative inputs, ~3.1 for 100.
 `RTSA_PASS_BAR=fixed` restores the old flat 2.0.
+
+**Luck tests** (`src/i_pipeline/luck.py`, run with the monthly re-check -> `data/pipeline/input_luck.csv` and an
+evening report section). Two second opinions next to the bar, from free standard libraries; neither changes
+PASS / PARKED:
+- *False discovery rate* (statsmodels, Benjamini-Hochberg): each input's t becomes a p-value and a q-value,
+  "the share of flukes if we accept everything down to this one". q <= 10% counts as real. Kinder than the
+  bar when several inputs look good together, never kinder than chance when nothing works.
+- *Data-snooping test* (arch: Hansen's SPA and Romano-Wolf StepM): resamples whole blocks of weeks of every
+  input's out-of-sample results at once and asks whether the best one really beats zero edge (SPY). The
+  family SPA p-value is "chance the best is luck"; StepM names the inputs that survive on their own at 10%.
+- **Research re-rank** (`src/i_pipeline/luck_eval.py`, `scripts/eval/luck_eval.py`, Actions > nlp-bakeoff >
+  `luck_eval`): every test tried so far in three families, S&P 500 inputs (whole OOS record), small-cap
+  inputs at 1/2/5 days (two-sided, both signs are candidates) and the four leads as event studies at
+  2/5/20/60 days, with BH over *all* tests together and SPA/StepM per family. Report `data/pipeline/luck/latest.md`.
+  Pre-holdout only.
+
+Weakness: both views assume the tests we count are all the tests we ran; ideas dropped before they were
+coded aren't counted, so the real bar is a bit higher than any of these numbers.
 
 Weaknesses: the bar is strict on purpose, so a genuinely weak-but-real input can stay parked for a long
 time. 12 months is a short window for slow effects. Currently **no input passes**.
@@ -382,13 +566,84 @@ Weaknesses: thresholds are first guesses, not tuned; the research record ignores
 of small stocks (the paper book pays them); Reddit's ticker matcher still misreads some words; the first run downloads prices for a few hundred
 candidate symbols (one-time, a few minutes).
 
+### Small-cap universe (test universe for crowd effects)
+
+`src/i_pipeline/smallcap.py` -> `data/market/smallcap_membership.csv`, `data/market/prices_smallcap.csv.gz`
+
+Meme and spread effects happen in small companies, but the core universe is the S&P 500. This is a second,
+research universe: the **Russell 2000, point in time**.
+1. **Members:** iShares publishes the full IWM holdings file for past dates for free. We store one file per
+   month-end since 2020 (US equities only). On day D a stock is a member if it was in IWM at the latest
+   month-end on or before D, so names that later grew, shrank, were bought or went bust are in the universe
+   exactly while they were members. A file whose own date is more than a week from the date asked for is
+   rejected (the site answers some bad dates with *today's* list, which would leak the future into the past).
+2. **Fallback:** if past files can't be had, today's holdings are stored once (`source = current_only`) and
+   every report built on it opens with a survivorship-bias warning.
+3. **Prices:** Yahoo, from 2021, in their own file (names already in the core price file are skipped), so the
+   core feature store and S&P 500 tests are untouched. Refreshed nightly (evening step `smallcap`, membership
+   re-checked monthly).
+4. **Tradable filter:** on day D, price >= $5 and 20-day average dollar volume >= $2M (the discovery sleeve's
+   floors). Tests run on tradable member-days only.
+5. `build_features(universe="smallcap")` builds any input on this universe (never saved over the core store);
+   `scripts/eval/smallcap_eval.py` re-tests the crowd / meme / reaction inputs at 1, 2 and 5 days and the four
+   leads as event studies vs **SPY and IWM** (IWM removes the plain size effect), pre-holdout only.
+   Run it on GitHub: Actions > nlp-bakeoff > task `smallcap_eval` (report: `data/pipeline/smallcap/latest.md`).
+
+Weaknesses: monthly resolution (a mid-month IPO joins at the next month-end); acquired/delisted names have no
+Yahoo prices, so their last weeks drop out (the report states the coverage); iShares can change its site
+without notice (the fallback keeps it running, biased); class-share tickers (e.g. `MOG A`) may not match
+Yahoo's spelling.
+
+### Leads watchlist (small caps, side lane)
+
+`src/k_discovery/leads.py` -> `data/discovery/leads_*.csv`
+
+Four inputs came close to the bar without clearing it. Instead of waiting years, they are traded **small** so
+we learn from real picks, and each one is turned down automatically if it keeps losing.
+
+| lead | fires when (known by the 6 PM run) | direction | home horizon | why we watch it |
+|---|---|---|---|---|
+| `insider_cluster` | 2+ different insiders bought on the open market within ~2 months; the 2nd filing in the last 5 trading days | buy | 20 days | +1.23% vs SPY at 60 days, t 1.7 |
+| `crowd_spread` | Reddit talk reached a subreddit that hadn't mentioned the stock in 20 days (`crowd.new_subs_3d` >= 1) | buy | 5 days | +0.75% per 5 days, t 1.7 (non-S&P names) |
+| `news_shrug` | unusual news attention with a small price move, top 10% that day (`reaction.news_shrug_5d`) | buy | 5 days | t ~2.1 on 12 months |
+| `viral_top` | its most popular post in 5 days is in the top 10% that day (`crowd.top_post_5d`) | **avoid** | 2 days | a short-term top, t -2.3 |
+
+Every night, on tradable small caps outside the core universe:
+1. **Flags.** Every lead that fires is recorded for every name (up to 60 per lead a night), not just the picks,
+   and resolved at the lead's home horizon vs SPY and vs IWM. That is each lead's own live record.
+2. **Weights.** A lead's expected edge = its research prior (halved, because near-misses overstate) blended with
+   its live record: `(n_live x live_mean + 30 x prior) / (n_live + 30)`. After ~30 live flags the record counts
+   as much as the research and then takes over. A lead is **benched** (weight 0) when, after 40+ flags, its
+   live t is <= -1 against its direction, or when the blend points the wrong way. When `smallcap_eval` has run,
+   its small-cap results replace the S&P 500 numbers as priors. Every weight or status change goes to
+   `leads_adjustments.csv` with the numbers behind it.
+3. **Confidence.** For a name: expected 5-day excess = sum of its active leads' edges (scaled to 5 days);
+   uncertainty = their standard errors combined; confidence = chance the excess is above zero. Bands:
+   high >= 70%, medium >= 60%, low below.
+4. **Picks.** Confidence >= 55%, not at a viral peak, not bought in the last 5 trading days: at most 3 a night.
+   They go to tonight's signals as `sleeve = discovery`, ranked **ahead** of the attention-acceleration picks,
+   so the paper book's discovery rules size them (20% of the book in total, $40 a name, $5 / $300M floors,
+   25% stop, out before earnings, 4-week max hold). `RTSA_LEADS=0` turns the step off,
+   `RTSA_LEADS_PAPER=0` keeps the record but trades nothing.
+5. The evening report shows each lead's prior, live record and status, tonight's shortlist and the latest
+   weight changes.
+
+Weaknesses: the priors come from small, partly biased samples (the spread and viral leads were found on
+discovery names); `top_post_5d` uses the highest engagement ever seen for a post, so it leans slightly on the
+future; insider clusters need the SEC feed to keep running for small caps (the nightly Form 4 fetch now includes
+the current Russell 2000); live records from 2026-12-07 on are inside the locked holdout, which is fine for
+self-weighting but must not be used to *redesign* the leads before the final test; a $40 position in a small
+cap pays a much wider bid/ask spread than the record assumes.
+
 ### 10. Evening report
 
 `src/j_ledger/report.py` -> `data/reports/latest.md` (and `evening_YYYYMMDD.md`)
 
 Summary, each step's result, what changed (status changes, verdict changes), what finished its 5 days,
 what each signal picked tonight, the scorecard, **confidence** (bar, top signals, tonight's picks with
-ranges, log changes, calibration), **discovery** (picks, sleeve record), **segment tilts**, paper trading,
+ranges, log changes, calibration), **data checks** (only problems, near the top), **luck tests** (q-values,
+StepM, family SPA p after the monthly re-check), **discovery** (picks, sleeve record), **leads watchlist** (each lead's
+prior, live record and status, tonight's shortlist, weight changes), **segment tilts**, paper trading,
 and data snapshot health.
 
 ---
@@ -401,6 +656,9 @@ and data snapshot health.
 - NLP bake-off (2026-12-07): no text judge predicts 5-day returns yet (best |t| ~1.7). Hand-written hype rules
   are the only judge that tells WSB from SecurityAnalysis; the small zero-shot model and 0.5B LLM failed that
   check and are too slow on a free runner, so they are benched. See stage 2b.
+- Meme language + crowd spread (2026-12-07): the slang reader tells WSB from the serious subs (0.19 vs <= 0.04),
+  but no meme or spread feature passes at 1, 2 or 5 days. Leads on small caps outside the S&P 500: spread to
+  new subreddits (+0.75%/5 days, t 1.7) and "most popular post = short-term top" (t -2.3 at 2 days). See 2c.
 - Alternative inputs (2026-12-07, research run before the holdout): **none passes** (54 inputs in that run, bar
   t >= 2.9). Congress trades are lagged noise: by filing date, member purchases beat SPY by -0.05% (5 days),
   +0.17% (20), +0.45% (60), all with |t| < 1.4, and by *trade* date (hindsight) there is nothing either.
@@ -414,6 +672,18 @@ and data snapshot health.
   insiders within ~2 months, 751 events): +0.39% over 5 days (t 1.7) and +1.23% over 60 days (t 1.7, positive
   in 6 of 9 years), short of the bar. CEO/CFO buys show a small 5-day bump (t 1.3) and run the wrong way over
   the full walk-forward record. Discretionary insider sales predict nothing.
+- Small-cap re-test (2026-12-07, pre-holdout, Oct 2025 to Nov 2026, ~1,850 tradable names a day): iShares'
+  files couldn't be parsed from GitHub's runners, so the run used the dollar-volume Russell-2000-like list
+  (survivorship bias: leans optimistic). **Viral peak is a real warning sign on small caps**: after a name's
+  most popular post hits the top 10%, it lagged SPY by 0.8% over 2 days (t -2.6), 1.8% over 5 (t -3.8) and
+  5.2% over 20 (t -5.5), and IWM by about the same, n = 529 events, one year. Spread to new subreddits did
+  **not** hold up (0.0% at 5 days, -1.4% at 20 days, t -2.7) and news shrugs were flat (+0.06% at 5 days).
+  Of 84 feature-horizon tests, only `reddit.mentions_z20` at 2 days cleared the bar (OOS t 3.1 vs 3.04), barely.
+  Insider clusters had no small-cap events in the cloud data. With these priors the leads watchlist starts with
+  `crowd_spread` benched and `news_shrug` too weak to pick on its own; the avoid flag is the useful part for now.
+- Stock graph + domains (2026-12-08): 22 neighbor inputs (industry, co-movers, 10-K supply chain, shared directors)
+  and 14 domain inputs (sector, sub-industry). None passes; domains edge out neighbors, and hot sector attention
+  (next-day t 3.06 vs bar 3.11, ~10 months) is the closest call. See stage 2a.
 - On the live ledger replay, one signal (earnings hold window) rates HIGH confidence (+0.7% per 5 days,
   80% range +0.3% to +1.1%) while its 12-month backtest does not pass: worth watching, not trading.
 
@@ -426,12 +696,18 @@ and data snapshot health.
    ledger shows in that window.
 3. **Strict bar vs weak signals.** The multiple-testing bar protects against luck but can hide small real
    effects. Fewer, better-motivated inputs lower the bar.
-4. **Horizon.** Only 5-day returns are tested. Crowd effects may live at 1 day or 1-3 months.
+4. **Horizon.** The live system tests 5-day returns; 1- and 2-day labels now exist for research (stage 3).
+   Nothing has passed at 1 or 2 days either. 1-3 month horizons are untested.
 5. **Costs.** Backtests assume 5 bps per side; real small-cap and discovery trades cost more.
 6. **Confidence isn't used for sizing yet.** Picks are equal weight regardless of confidence.
 7. **Reading text vs reading the crowd.** The NLP judges score what a text *says*; the thesis is about how
    the crowd *reacts*. `news_reaction_vs_tone_5d` is the first bridge; reaction features (price and volume
    right after a headline or Reddit spike) now exist as the `reaction` inputs; none passes yet.
+8. **Meme stocks vs the universe.** The crowd's favourite names are mostly small caps outside the S&P 500, and
+   Reddit engagement isn't stored point-in-time, so upvote velocity is measured with a blurred clock (stage 2c).
+   The small-cap universe now lets the crowd inputs be tested on the right stocks; the clock problem remains.
+9. **Small-cap leads trade before they pass.** That is deliberate (learn from real picks), capped by the
+   discovery sleeve ($200 in total) and self-correcting, but its live record is a small sample for months.
 
 ## Where the files are
 
@@ -440,10 +716,14 @@ and data snapshot health.
 | 6 PM job | `src/orchestrator.py`, `src/evening.py` |
 | inputs and features | `src/i_pipeline/` (`sources/` = one file per data source) |
 | ledger, confidence, segments, report | `src/j_ledger/` |
-| discovery | `src/k_discovery/` |
+| discovery, leads watchlist | `src/k_discovery/` (`discovery.py`, `leads.py`) |
+| small-cap universe + re-test | `src/i_pipeline/smallcap.py`, `src/i_pipeline/smallcap_eval.py`, `scripts/eval/smallcap_eval.py` |
+| stock relationship graph | `src/m_graph/` (`store.py` schema + queries, `industry.py`, `people.py`, `tenk.py`, `correlation.py`), `src/i_pipeline/sources/graph.py`, `scripts/eval/graph_eval.py` |
 | alternative data (download) | `src/i_pipeline/alt/` (insider, congress, wiki, short_interest) |
+| luck tests, data checks | `src/i_pipeline/luck.py`, `luck_eval.py`, `checks.py`, `scripts/eval/luck_eval.py` |
 | event studies, feature dictionary | `src/i_pipeline/event_study.py`, `dictionary.py`, `scripts/eval/run_alt_inputs.py`, `docs/FEATURES.md` |
 | NLP judges + bake-off | `src/l_nlp/`, `src/i_pipeline/sources/nlp.py`, `scripts/eval/nlp_bakeoff.py` |
+| WSB slang, meme + crowd spread | `src/l_nlp/slang.py`, `src/l_nlp/meme_eval.py`, `src/i_pipeline/sources/crowd.py`, `scripts/eval/meme_eval.py` |
 | paper trading | `src/h_trade/` |
 | detailed notes | `INPUT_PIPELINE.md`, `EVENING.md` |
 | outputs | `data/pipeline/`, `data/nlp/`, `data/ledger/`, `data/discovery/`, `data/trading/`, `data/reports/` |

@@ -113,6 +113,28 @@ def _confidence_section(day: str) -> List[str]:
     return lines
 
 
+def _leads_section(day: str) -> List[str]:
+    from src.k_discovery import leads as L
+    fs = L.files()
+    w = _read(fs["weights"])
+    if w.empty:
+        return []
+    lines = ["## Small-cap leads watchlist", "",
+             "Four near-miss inputs on point-in-time Russell 2000 names: insider cluster buys, Reddit spread to new "
+             "subreddits, big news that got a shrug, and a viral-peak AVOID flag. Picks (confidence >= "
+             f"{L.MIN_CONFIDENCE:.0%}, max {L.MAX_PICKS} a night) go to the paper book's discovery sleeve. Each lead's "
+             "weight blends its research prior with its own live record; every change is logged.", "",
+             _table(w, ["lead", "horizon", "status", "prior_mean_%", "n_live", "live_mean_%", "live_t", "est_mean_%"], 10)]
+    wl = _read(fs["watchlist"])
+    if not wl.empty:
+        lines += [f"Tonight's shortlist ({wl['date'].iloc[0]}):", "",
+                  _table(wl, ["ticker", "leads", "expected_excess_5d_%", "confidence", "band", "status"], 15)]
+    adj = _read(fs["adjustments"])
+    if not adj.empty:
+        lines += ["Latest weight changes:", "", _table(adj.tail(6), ["date", "lead", "old_status", "new_status", "reason"], 6)]
+    return lines
+
+
 def _discovery_section(day: str) -> List[str]:
     from src.k_discovery import discovery as D
     fs = D.files()
@@ -158,6 +180,36 @@ def _segments_section(day: str) -> List[str]:
     return lines
 
 
+def _checks_section() -> List[str]:
+    """Data checks (src/i_pipeline/checks.py): only the problems, near the top so they're seen first."""
+    from src.i_pipeline import checks
+    t = _read(checks.latest_path)
+    if t.empty:
+        return []
+    bad = t[t["level"] != "OK"]
+    if bad.empty:
+        return ["Data checks: all OK (" + ", ".join(t["check"].head(6)) + ").", ""]
+    return ["## Data checks (look at these first)", "",
+            "FAIL: tonight's numbers are probably wrong for this input. WARN: unusual, worth a look. The run carried on.", "",
+            _table(bad.sort_values("level"), ["level", "check", "detail"], 30)]
+
+
+def _luck_section() -> List[str]:
+    """Luck tests next to the pass bar (src/i_pipeline/luck.py), re-computed with the monthly re-check."""
+    from src.i_pipeline.luck import FDR_Q, load_inputs_luck
+    t = load_inputs_luck()
+    if t.empty:
+        return []
+    spa = t["family_spa_p"].iloc[0]
+    lines = ["## Luck tests (second opinion on the pass bar, as of " + str(t["as_of"].iloc[0]) + ")", "",
+             f"q_bh: share of flukes expected if we accept every input down to this one (real if <= {FDR_Q:.0%}). "
+             f"stepm_keep: survives the data-snooping test across all inputs at once. "
+             f"Family SPA p = {spa:.2f}: the chance the best input's last 12 months are pure luck"
+             + (" (below 0.10: something here is probably real)." if spa == spa and spa < 0.10 else "."), ""]
+    lines += [_table(t, ["feature", "status", "oos_t_12m", "p", "q_bh", "bh_pass", "stepm_keep"], 10)]
+    return lines
+
+
 def build_report(steps: Optional[Dict[str, str]] = None, day: Optional[str] = None) -> str:
     paths.ensure_dirs()
     day = day or datetime.now().date().isoformat()
@@ -193,6 +245,7 @@ def build_report(steps: Optional[Dict[str, str]] = None, day: Optional[str] = No
         c = card["status"].value_counts().to_dict()
         lines.append("- Signal ledger: " + ", ".join(f"{v} {k.lower().replace('_', ' ')}" for k, v in sorted(c.items())) + ".")
     lines.append("")
+    lines += _checks_section()
 
     # --- steps
     if steps:
@@ -208,6 +261,8 @@ def build_report(steps: Optional[Dict[str, str]] = None, day: Optional[str] = No
         lines += ["Ledger (live record) status changes:", "", _table(ev, ["signal_id", "version", "from", "to", "reason"], 40)]
     if not ch.empty:
         lines += ["Backtest verdict changes (monthly re-check):", "", _table(ch, max_rows=40)]
+
+    lines += _luck_section()
 
     # --- what happened (resolved today)
     lines += ["## What happened: predictions that finished their 5 days", ""]
@@ -263,7 +318,7 @@ def build_report(steps: Optional[Dict[str, str]] = None, day: Optional[str] = No
             lines += [f"{n_old} older version(s) (before a sign flip or recipe change) keep their record in data/ledger/scorecard.csv.", ""]
 
     # --- confidence, discovery, segments (each section is optional: a failure only drops that section)
-    for section in (_confidence_section, _discovery_section, _segments_section):
+    for section in (_confidence_section, _discovery_section, _leads_section, _segments_section):
         try:
             lines += section(day)
         except Exception as ex:
