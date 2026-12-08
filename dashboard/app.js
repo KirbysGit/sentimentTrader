@@ -111,14 +111,20 @@ function noData() {
     <p>The site fills in after the next nightly run, once the DASHBOARD_PASSPHRASE secret is set and Pages is turned on (see dashboard/README.md).</p>
     <a class="btn" style="display:block;text-decoration:none" href="?demo">View with demo data</a></div>`;
 }
+/* failed evening steps, plus Reddit/price collection (it runs before the evening steps, so it's in the log, not the step list) */
+function runFailures(r) {
+  if (!r) return 0;
+  const coll = DATA.runs?.collection;
+  return r.failed + (coll && coll.status === "FAILED" && r === DATA.runs.recent[0] ? 1 : 0);
+}
 function fatal(msg) { app.innerHTML = `<div class="loading">${esc(msg)}</div>`; }
 
 function start() {
   const m = DATA.meta || {};
   const lastRun = DATA.runs?.recent?.[0];
-  const bad = lastRun ? lastRun.failed > 0 : false;
+  const nBad = runFailures(lastRun);
   $("#fresh").innerHTML = (MODE === "demo" ? `<span class="pill warn">demo data</span>` : MODE === "preview" ? `<span class="pill info">local preview</span>` : "")
-    + (lastRun ? ` <span class="pill ${bad ? "bad" : "good"}">${bad ? lastRun.failed + " step" + (lastRun.failed > 1 ? "s" : "") + " failed" : "last run ok"}</span>` : "")
+    + (lastRun ? ` <span class="pill ${nBad ? "bad" : "good"}">${nBad ? nBad + " step" + (nBad > 1 ? "s" : "") + " failed" : "last run ok"}</span>` : "")
     + ` <span title="${esc(m.generated_at)}">updated ${esc(when(m.generated_at))}</span>`;
   window.addEventListener("hashchange", route);
   route();
@@ -274,7 +280,7 @@ function equitySeries() {
 }
 function statTile(label, value, foot = "", cls = "") { return `<div class="card stat"><div class="label">${label}</div><div class="value ${cls}">${value}</div><div class="foot">${foot}</div></div>`; }
 function runsStrip(runs) {
-  return `<div class="runs-strip">${[...runs].reverse().map((r) => `<a href="#runs/${esc(r.run_id)}" class="${r.failed ? "bad" : ""}" data-tip="${esc(`<div class='t'>${when(r.when)}</div>${r.failed ? r.failed + " step(s) failed" : "all steps ok"} · ${Math.round(r.secs / 60)} min`)}"></a>`).join("")}</div>`;
+  return `<div class="runs-strip">${[...runs].reverse().map((r) => `<a href="#runs/${esc(r.run_id)}" class="${runFailures(r) ? "bad" : ""}" data-tip="${esc(`<div class='t'>${when(r.when)}</div>${runFailures(r) ? runFailures(r) + " step(s) failed" : "all steps ok"} · ${Math.round(r.secs / 60)} min`)}"></a>`).join("")}</div>`;
 }
 function head(title, sub, right = "") { return `<div class="page-head"><div><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ""}</div>${right}</div>`; }
 const tkCell = (v) => `<span class="tk">${esc(v)}</span>`;
@@ -297,7 +303,7 @@ function pageOverview(root) {
     <div class="grid g4">
       ${statTile("Paper book", money(last.book_value), `<span class="${tone(last["book_return_%"])}">${sgn(last["book_return_%"])}</span> since ${esc(shortDate(e.dates[0]))}`)}
       ${statTile("Versus SPY", sgn(last["book_vs_spy_%"], 2, " pts"), `SPY ${sgn(last["spy_return_%"])} over the same time`, tone(last["book_vs_spy_%"]))}
-      ${statTile("Last nightly run", r0 ? (r0.failed ? `${r0.failed} failed` : "All ok") : "–", r0 ? `${esc(when(r0.when))} · ${Object.keys(r0.steps).length} steps · ${Math.round(r0.secs / 60)} min` : "", r0?.failed ? "down" : "")}
+      ${statTile("Last nightly run", r0 ? (runFailures(r0) ? `${runFailures(r0)} failed` : "All ok") : "–", r0 ? `${esc(when(r0.when))} · ${Object.keys(r0.steps).length} steps · ${Math.round(r0.secs / 60)} min` + (DATA.runs?.collection?.status === "FAILED" ? ` · <span class="down">collection failed</span>` : "") : "", runFailures(r0) ? "down" : "")}
       ${statTile("Inputs passing", `${int(counts.PASS || 0)}<span class="muted" style="font-size:16px"> / ${int(totalInputs)}</span>`, isNum(inp.pass_bar) ? `pass bar t ≥ ${fx(inp.pass_bar)} out of sample` : "out-of-sample test, re-checked monthly")}
     </div>
     <div class="grid g21" style="margin-top:16px">

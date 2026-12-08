@@ -17,3 +17,5 @@ data/
 # ticker lists the Reddit processor needs (the nightly cloud run has no other copy)
 !backend/tickers/*.csv
 _site/
+# synthetic demo data for the dashboard (?demo)
+!dashboard/demo.json
