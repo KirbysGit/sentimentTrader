@@ -209,4 +209,6 @@ def run(fetch: bool = False, save: bool = True, verbose: bool = True, feature_st
             ev.to_csv(out_dir / f"events_{now}.csv", index=False)
         if len(pri):
             pri.to_csv(out_dir / "lead_priors.csv", index=False)
-    return {"report": report, "tests": tests, "events": ev, "priors": pri, "universe": uni}
+    # the raw pieces too, so the luck re-rank (luck_eval.py) can rebuild per-week series without redoing the work.
+    return {"report": report, "tests": tests, "events": ev, "priors": pri, "universe": uni,
+            "feats": feats, "lead_events": events, "open": op, "spy": spy, "iwm": iwm}

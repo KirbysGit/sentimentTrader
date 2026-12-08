@@ -6,7 +6,9 @@ explain the flow to someone else in a few minutes, and so the weak spots are eas
 **Keep this file current.** Any change to a stage (new input, new rule, new threshold, new step) updates
 the matching section here in the same pull request.
 
-Last updated: 2026-12-08 (stock relationship **graph**: industry, co-movement, 10-K supply-chain and shared-director
+Last updated: 2026-12-08 (reused free tools: **luck tests** next to the pass bar (false discovery rate with
+statsmodels, data-snooping test with arch) plus a research re-rank of every near-miss; nightly **data checks** with
+pandera; **Alpaca daily bars** fill prices Yahoo fails to return; earlier the same day: stock relationship **graph**: industry, co-movement, 10-K supply-chain and shared-director
 layers, turned into 22 neighbor inputs, plus 14 **domain** inputs (sector and sub-industry as their own series); earlier: small-cap test universe: point-in-time Russell 2000 from free iShares files; nightly
 small-cap **leads watchlist** with per-pick confidence and self-weighting leads, feeding the discovery sleeve;
 earlier: WSB slang reader + `meme` judge, `crowd` spread input, 1- and 2-day research labels;
@@ -98,7 +100,7 @@ snapshots on the `data-store` release (`backend/scripts/ci/data_store.py`, 10 ni
 | step | what | can it break collection? |
 |---|---|---|
 | collection (stages 1-4) | Reddit posts, processing, prices | it *is* collection |
-| evening steps (`src/evening.py`) | snapshots, nlp, altdata, graph, model, dictionary, segments, ledger, discovery, smallcap, leads, confidence, paper, shadow, report | **no**: each step is wrapped on its own, runs after collection, and a failure only marks that step FAILED in the report |
+| evening steps (`src/evening.py`) | snapshots, nlp, altdata, graph, model, dictionary, checks, segments, ledger, discovery, smallcap, leads, confidence, paper, shadow, report | **no**: each step is wrapped on its own, runs after collection, and a failure only marks that step FAILED in the report |
 
 Turn every evening step off with `RTSA_EVENING=0`. Run them by hand: `python scripts/pipeline/run_evening.py`
 (flags: `--no-fetch`, `--dry-run`, `--discovery-only`, `--segments-now`, `--report-only`).
@@ -116,7 +118,7 @@ worth poking at when you look for flaws.
 |---|---|---|---|
 | Reddit | posts + comments from 7 finance subreddits, ticker mentions, sentiment, engagement | free (PRAW, Arctic Shift archive for gaps) | `src/a_social`, `src/b_analysis` |
 | News | Alpaca/Benzinga headlines with tagged symbols, since 2026-04-29 | free (Alpaca paper keys) | `src/i_pipeline/news.py` |
-| Prices | daily OHLCV for every S&P 500 member since 2017 + SPY | free (yfinance) | `src/i_pipeline/fetch.py` |
+| Prices | daily OHLCV for every S&P 500 member since 2017 + SPY | free (yfinance; names Yahoo doesn't return are filled from Alpaca's free daily bars) | `src/i_pipeline/fetch.py` |
 | Membership | which stocks were in the S&P 500 on each date | free (GitHub CSV) | `src/i_pipeline/membership.py` |
 | Earnings | past dates + EPS surprise, and a nightly 2-week calendar | free (yfinance, Nasdaq) | `fetch.py` |
 | Macro | VIX, yield curve, credit spreads, dollar, oil, 10-year | free (FRED, Yahoo fallback) | `sources/macro.py` |
@@ -147,6 +149,11 @@ Weaknesses and bottlenecks:
   today's S&P 500 names only (former members unmapped; renamed companies can map to the wrong article).
   Free short interest has no share float, so "crowded" is days-to-cover, not % of float.
 - **Rate limits.** The full options snapshot takes 15-20 minutes for ~550 names; Yahoo throttles bursts.
+- **Yahoo blocks.** yfinance has been refused from cloud machines on and off since 2025. Prices Yahoo doesn't
+  return are now filled from Alpaca's free daily bars (`download_prices_alpaca`, same paper keys as the news;
+  consolidated feed, IEX-only if refused; `RTSA_ALPACA_PRICES=0` turns it off). Every fill is logged
+  (`data/market/price_fallback_log.csv`) and shows as a WARN in the report, because Alpaca's numbers can differ
+  slightly from Yahoo's (volume, dividend adjustment). Options and earnings dates still come from Yahoo only.
 
 ### 2. Feature store (organizing the inputs)
 
@@ -172,6 +179,14 @@ coverage, walk-forward status and its ledger record.
 
 Weaknesses: inputs are heavily correlated (several reversal variants are nearly the same signal); the
 combiner drops near-duplicates but the scoring still tests them all, which raises the multiple-testing bar.
+
+**Nightly data checks** (`src/i_pipeline/checks.py`, evening step `checks` right after `model`, pandera):
+the feature store has one row per stock per day, dates and tickers present, labels in a believable range
+(-95% to +300%) and no infinite values; Reddit, prices and news are fresh, and tonight's Reddit day has a
+normal number of rows; and no source "went quiet" (share of stocks with a value tonight under 25% of its
+20-day normal, e.g. a night when Reddit returned zero posts). Results: `data/pipeline/checks/latest.csv`;
+FAIL / WARN rows go to the top of the evening report. A check never stops the run (`RTSA_CHECKS=0` turns
+the step off). Weakness: it warns, it doesn't repair; a night flagged FAIL is still scored as usual.
 
 ### 2a. Stock relationship graph (stocks don't move alone)
 
@@ -401,6 +416,24 @@ number of things tested: t >= 2.0 for one input, ~2.8 for 37, ~2.9 for the ~50 t
 judges, ~3.0 for the ~70 with the alternative inputs, ~3.1 for 100.
 `RTSA_PASS_BAR=fixed` restores the old flat 2.0.
 
+**Luck tests** (`src/i_pipeline/luck.py`, run with the monthly re-check -> `data/pipeline/input_luck.csv` and an
+evening report section). Two second opinions next to the bar, from free standard libraries; neither changes
+PASS / PARKED:
+- *False discovery rate* (statsmodels, Benjamini-Hochberg): each input's t becomes a p-value and a q-value,
+  "the share of flukes if we accept everything down to this one". q <= 10% counts as real. Kinder than the
+  bar when several inputs look good together, never kinder than chance when nothing works.
+- *Data-snooping test* (arch: Hansen's SPA and Romano-Wolf StepM): resamples whole blocks of weeks of every
+  input's out-of-sample results at once and asks whether the best one really beats zero edge (SPY). The
+  family SPA p-value is "chance the best is luck"; StepM names the inputs that survive on their own at 10%.
+- **Research re-rank** (`src/i_pipeline/luck_eval.py`, `scripts/eval/luck_eval.py`, Actions > nlp-bakeoff >
+  `luck_eval`): every test tried so far in three families, S&P 500 inputs (whole OOS record), small-cap
+  inputs at 1/2/5 days (two-sided, both signs are candidates) and the four leads as event studies at
+  2/5/20/60 days, with BH over *all* tests together and SPA/StepM per family. Report `data/pipeline/luck/latest.md`.
+  Pre-holdout only.
+
+Weakness: both views assume the tests we count are all the tests we ran; ideas dropped before they were
+coded aren't counted, so the real bar is a bit higher than any of these numbers.
+
 Weaknesses: the bar is strict on purpose, so a genuinely weak-but-real input can stay parked for a long
 time. 12 months is a short window for slow effects. Currently **no input passes**.
 
@@ -603,7 +636,8 @@ cap pays a much wider bid/ask spread than the record assumes.
 
 Summary, each step's result, what changed (status changes, verdict changes), what finished its 5 days,
 what each signal picked tonight, the scorecard, **confidence** (bar, top signals, tonight's picks with
-ranges, log changes, calibration), **discovery** (picks, sleeve record), **leads watchlist** (each lead's
+ranges, log changes, calibration), **data checks** (only problems, near the top), **luck tests** (q-values,
+StepM, family SPA p after the monthly re-check), **discovery** (picks, sleeve record), **leads watchlist** (each lead's
 prior, live record and status, tonight's shortlist, weight changes), **segment tilts**, paper trading,
 and data snapshot health.
 
@@ -676,6 +710,7 @@ and data snapshot health.
 | small-cap universe + re-test | `src/i_pipeline/smallcap.py`, `src/i_pipeline/smallcap_eval.py`, `scripts/eval/smallcap_eval.py` |
 | stock relationship graph | `src/m_graph/` (`store.py` schema + queries, `industry.py`, `people.py`, `tenk.py`, `correlation.py`), `src/i_pipeline/sources/graph.py`, `scripts/eval/graph_eval.py` |
 | alternative data (download) | `src/i_pipeline/alt/` (insider, congress, wiki, short_interest) |
+| luck tests, data checks | `src/i_pipeline/luck.py`, `luck_eval.py`, `checks.py`, `scripts/eval/luck_eval.py` |
 | event studies, feature dictionary | `src/i_pipeline/event_study.py`, `dictionary.py`, `scripts/eval/run_alt_inputs.py`, `docs/FEATURES.md` |
 | NLP judges + bake-off | `src/l_nlp/`, `src/i_pipeline/sources/nlp.py`, `scripts/eval/nlp_bakeoff.py` |
 | WSB slang, meme + crowd spread | `src/l_nlp/slang.py`, `src/l_nlp/meme_eval.py`, `src/i_pipeline/sources/crowd.py`, `scripts/eval/meme_eval.py` |
