@@ -144,7 +144,7 @@ function initTheme() {
 }
 
 // ---------------------------------------------------------------- router
-const PAGES = { overview: pageOverview, runs: pageRuns, performance: pagePerformance, signals: pageSignals, hype: pageHype, graph: pageGraph };
+const PAGES = { overview: pageOverview, runs: pageRuns, performance: pagePerformance, signals: pageSignals, hype: pageHype, graph: pageGraph, holdings: pageHoldings };
 let teardown = null;
 function route() {
   const id = (location.hash.slice(1).split("/")[0] || "overview");
@@ -299,7 +299,9 @@ function pageOverview(root) {
   const series = DATA.hype?.reddit_series?.series || {};
   const watch = (DATA.leads?.watchlist || []).slice(0, 5);
 
-  root.innerHTML = head("Overview", "Where the paper book stands, what ran tonight, and what the crowd is talking about.") + `
+  const hAlerts = DATA.holdings?.alerts || [];
+  const hBanner = hAlerts.length ? `<a class="banner" href="#holdings" style="text-decoration:none;color:inherit"><span class="pill ${hAlerts.some((a) => a.level === "WARN") ? "warn" : "info"}">your holdings</span> ${hAlerts.length} heads-up${hAlerts.length > 1 ? "s" : ""} tonight: ${esc([...new Set(hAlerts.map((a) => a.ticker))].slice(0, 6).join(", "))} →</a>` : "";
+  root.innerHTML = hBanner + head("Overview", "Where the paper book stands, what ran tonight, and what the crowd is talking about.") + `
     <div class="grid g4">
       ${statTile("Paper book", money(last.book_value), `<span class="${tone(last["book_return_%"])}">${sgn(last["book_return_%"])}</span> since ${esc(shortDate(e.dates[0]))}`)}
       ${statTile("Versus SPY", sgn(last["book_vs_spy_%"], 2, " pts"), `SPY ${sgn(last["spy_return_%"])} over the same time`, tone(last["book_vs_spy_%"]))}
@@ -515,6 +517,8 @@ function pageGraph(root) {
   const present = new Set(edges.map((e) => e.layer));
   const layers = LAYERS.filter((l) => present.has(l.id));
   const on = new Set(layers.map((l) => l.id).filter((id) => id !== "mention"));
+  const hasHold = nodes.some((n) => isNum(n["held_%"]));
+  let holdMode = hasHold && location.hash.split("/")[1] === "holdings";
   const sectors = [...new Set(nodes.map((n) => n.sector || "Other"))].sort();
   nodes.forEach((n) => { n.nb = []; });
   edges.forEach((e) => { e.A.nb.push(e); e.B.nb.push(e); });
@@ -525,6 +529,7 @@ function pageGraph(root) {
         <div class="graph-tools">
           <input class="search" id="gq" placeholder="Find ticker" list="gtk" aria-label="Find ticker"><datalist id="gtk">${nodes.map((n) => `<option value="${esc(n.ticker)}">${esc(n.name || "")}</option>`).join("")}</datalist>
           <select class="select" id="gs" aria-label="Sector"><option value="">All sectors</option>${sectors.map((s) => `<option>${esc(s)}</option>`).join("")}</select>
+          ${hasHold ? `<button class="chip ${holdMode ? "on" : ""}" id="ghold" aria-pressed="${holdMode}" title="Highlight what you own, sized by weight"><i style="background:${cssVar("--ink")};height:8px;width:8px;border-radius:50%"></i>My holdings</button>` : ""}
           ${layers.map((l) => `<button class="chip ${on.has(l.id) ? "on" : ""}" data-layer="${l.id}" title="${esc(l.info)}" aria-pressed="${on.has(l.id)}"><i style="background:${cssVar(l.color)}"></i>${esc(l.name)}</button>`).join("")}
         </div>
         <canvas id="graph-canvas" aria-label="Stock relationship graph"></canvas>
@@ -549,7 +554,9 @@ function pageGraph(root) {
   nodes.forEach((n) => {
     const a = subAnchor[(n.sector || "Other") + "|" + (n.sub_industry || "Other")];
     n.ax = a.x; n.ay = a.y; n.x = a.x + (rnd() - 0.5) * 30; n.y = a.y + (rnd() - 0.5) * 30; n.vx = 0; n.vy = 0;
-    n.r = 3 + Math.min(11, Math.sqrt(n.mentions_7d || 0) * 0.55);
+    n.r0 = 3 + Math.min(11, Math.sqrt(n.mentions_7d || 0) * 0.55);
+    n.rh = isNum(n["held_%"]) ? 4 + Math.min(14, Math.sqrt(n["held_%"]) * 3.2) : 3;
+    n.r = holdMode ? n.rh : n.r0;
   });
   let alpha = 1;
   function tick() {
@@ -588,13 +595,14 @@ function pageGraph(root) {
     ctx.save(); ctx.translate(view.x, view.y); ctx.scale(view.k, view.k);
     const focus = selected || hover;
     const focusSet = focus ? new Set([focus, ...focus.nb.filter((e) => on.has(e.layer)).map((e) => (e.A === focus ? e.B : e.A))]) : null;
-    const dimNode = (n) => (sectorSel && (n.sector || "Other") !== sectorSel) || (focusSet && !focusSet.has(n));
+    const dimNode = (n) => (sectorSel && (n.sector || "Other") !== sectorSel) || (focusSet && !focusSet.has(n)) || (holdMode && !focusSet && !isNum(n["held_%"]));
     ctx.lineWidth = 1 / view.k;
     for (const e of edges) {
       if (!on.has(e.layer)) continue;
       const lit = focus && (e.A === focus || e.B === focus);
       if (focus && !lit) continue;
       if (!focus && sectorSel && (e.A.sector !== sectorSel && e.B.sector !== sectorSel)) continue;
+      if (!focus && holdMode && !isNum(e.A["held_%"]) && !isNum(e.B["held_%"])) continue;
       ctx.globalAlpha = lit ? 0.9 : 0.22;
       ctx.strokeStyle = layerColor[e.layer]; ctx.lineWidth = (lit ? 1.8 : 1) / view.k;
       ctx.beginPath(); ctx.moveTo(e.A.x, e.A.y); ctx.lineTo(e.B.x, e.B.y); ctx.stroke();
@@ -604,13 +612,14 @@ function pageGraph(root) {
       ctx.globalAlpha = dimNode(n) ? 0.16 : 1;
       ctx.beginPath(); ctx.arc(n.x, n.y, n.r * grow, 0, Math.PI * 2);
       ctx.fillStyle = colorOf(n["ret_5d_vs_spy_%"]); ctx.fill();
-      ctx.lineWidth = (n.pick || n === focus ? 2.5 : 1) / view.k; ctx.strokeStyle = n.pick || n === focus ? ink : surface; ctx.stroke();
+      const ring = n.pick || n === focus || (holdMode && isNum(n["held_%"]));
+      ctx.lineWidth = (ring ? 2.5 : 1) / view.k; ctx.strokeStyle = ring ? ink : surface; ctx.stroke();
     }
     ctx.globalAlpha = 1;
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     const fs = 11 / view.k;
     for (const n of nodes) {
-      const show = (focusSet && focusSet.has(n)) || (view.k > 1.6 && !dimNode(n)) || (n.r > 8 && view.k > 0.7 && !dimNode(n));
+      const show = (focusSet && focusSet.has(n)) || (view.k > 1.6 && !dimNode(n)) || (n.r > 8 && view.k > 0.7 && !dimNode(n)) || (holdMode && !focusSet && isNum(n["held_%"]) && n["held_%"] >= 1.5);
       if (!show) continue;
       ctx.font = `${n === focus ? 700 : 600} ${fs}px ${getComputedStyle(document.body).fontFamily}`;
       ctx.lineWidth = 3 / view.k; ctx.strokeStyle = surface; ctx.strokeText(n.ticker, n.x, n.y - n.r * grow - fs * 0.8);
@@ -653,6 +662,12 @@ function pageGraph(root) {
   cv.addEventListener("pointerleave", () => { hover = null; hideTip(); draw(); });
   cv.addEventListener("wheel", (e) => { e.preventDefault(); const r = cv.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
   function zoomAt(cx, cy, f) { const k = Math.max(0.15, Math.min(8, view.k * f)); view.x = cx - (cx - view.x) * (k / view.k); view.y = cy - (cy - view.y) * (k / view.k); view.k = k; draw(); }
+  if (hasHold) $("#ghold").addEventListener("click", (e) => {
+    holdMode = !holdMode; e.currentTarget.classList.toggle("on", holdMode); e.currentTarget.setAttribute("aria-pressed", holdMode);
+    nodes.forEach((n) => { n.r = holdMode ? n.rh : n.r0; });
+    history.replaceState(null, "", holdMode ? "#graph/holdings" : "#graph");
+    draw(); panel();
+  });
   $("#zi").onclick = () => zoomAt(W / 2, H / 2, 1.4);
   $("#zo").onclick = () => zoomAt(W / 2, H / 2, 1 / 1.4);
   $("#zr").onclick = () => { select(null); sectorSel = ""; $("#gs").value = ""; fit(); draw(); };
@@ -671,7 +686,13 @@ function pageGraph(root) {
   }
   function panel() {
     const p = $("#gpanel");
-    if (!selected) {
+    if (!selected && holdMode) {
+      const H = DATA.holdings || {};
+      const max = Math.max(...(H.by_sector || []).map((r) => r["weight_%"] || 0), 1);
+      p.innerHTML = `<h2>My holdings</h2><p class="sub">${money(H.total_value)} across ${int(H.n_positions)} positions. Ringed = you own it, size = its weight. Funds aren't on the graph.</p>
+        <h2 style="margin-top:8px">Exposure by sector</h2>${(H.by_sector || []).map((r) => `<div style="margin:8px 0" data-tip="${esc(`${r.sector}: ${money(r.value)}, ${int(r.names)} positions${isNum(r["move_5d_vs_spy_%"]) ? `, sector ${sgn(r["move_5d_vs_spy_%"])} vs SPY over 5 days` : ""}`)}"><div style="display:flex;justify-content:space-between;font-size:12.5px"><span>${esc(r.sector)}</span><span class="num">${fx(r["weight_%"], 1)}%</span></div><div class="bar" style="margin-top:4px"><i style="left:0;width:${(100 * (r["weight_%"] || 0)) / max}%"></i></div></div>`).join("")}
+        <h2 style="margin-top:14px">Biggest positions</h2><ul class="nbr-list">${(H.positions || []).filter((x) => !x.is_fund).slice(0, 8).map((x) => `<li data-t="${esc(x.ticker)}"><span><span class="tk">${esc(x.ticker)}</span> ${x.alerts ? pill("WARN", x.alerts + " heads-up") : ""}</span><span class="num">${fx(x["weight_%"], 1)}%</span></li>`).join("")}</ul>`;
+    } else if (!selected) {
       const inSec = sectorSel ? nodes.filter((n) => (n.sector || "Other") === sectorSel) : nodes;
       const movers = [...inSec].filter((n) => isNum(n["ret_5d_vs_spy_%"])).sort((a, b) => b["ret_5d_vs_spy_%"] - a["ret_5d_vs_spy_%"]);
       const loud = [...inSec].filter((n) => n.mentions_7d).sort((a, b) => b.mentions_7d - a.mentions_7d).slice(0, 6);
@@ -684,7 +705,7 @@ function pageGraph(root) {
       const n = selected;
       const groups = layers.filter((l) => on.has(l.id)).map((l) => ({ l, list: n.nb.filter((e) => e.layer === l.id).map((e) => ({ o: e.A === n ? e.B : e.A, w: e.w })).sort((a, b) => (b.w || 0) - (a.w || 0)) })).filter((g) => g.list.length);
       p.innerHTML = `<div class="card-head"><div><h2 style="font-size:18px">${esc(n.ticker)}</h2><p class="sub">${esc(n.name || "")}</p></div><button class="icon-btn" id="gx" aria-label="Close">✕</button></div>
-        <dl class="kv"><dt>Sector</dt><dd>${esc(n.sector || "–")}</dd><dt>Sub-industry</dt><dd>${esc(n.sub_industry || "–")}</dd><dt>5 days vs SPY</dt><dd class="${tone(n["ret_5d_vs_spy_%"])}">${sgn(n["ret_5d_vs_spy_%"])}</dd><dt>Reddit mentions (7d)</dt><dd>${int(n.mentions_7d || 0)}</dd><dt>Model pick tonight</dt><dd>${n.pick ? pill("pick", "yes") : "no"}</dd></dl>
+        <dl class="kv">${isNum(n["held_%"]) ? `<dt>You own</dt><dd>${fx(n["held_%"], 1)}% of your holdings</dd>` : ""}<dt>Sector</dt><dd>${esc(n.sector || "–")}</dd><dt>Sub-industry</dt><dd>${esc(n.sub_industry || "–")}</dd><dt>5 days vs SPY</dt><dd class="${tone(n["ret_5d_vs_spy_%"])}">${sgn(n["ret_5d_vs_spy_%"])}</dd><dt>Reddit mentions (7d)</dt><dd>${int(n.mentions_7d || 0)}</dd><dt>Model pick tonight</dt><dd>${n.pick ? pill("pick", "yes") : "no"}</dd></dl>
         ${groups.map((g) => `<h2 style="margin-top:16px;display:flex;align-items:center;gap:8px"><i style="width:14px;height:2px;background:${cssVar(g.l.color)};display:inline-block"></i>${esc(g.l.name)}</h2><ul class="nbr-list">${g.list.slice(0, 8).map((x) => `<li data-t="${esc(x.o.ticker)}"><span><span class="tk">${esc(x.o.ticker)}</span> <span class="muted small">${esc((x.o.name || "").slice(0, 26))}</span></span><span class="num small ${tone(x.o["ret_5d_vs_spy_%"])}">${sgn(x.o["ret_5d_vs_spy_%"], 1)}</span></li>`).join("")}</ul>`).join("") || `<p class="note">No links on the layers shown.</p>`}`;
       $("#gx").onclick = () => select(null);
     }
@@ -695,6 +716,39 @@ function pageGraph(root) {
   addEventListener("resize", onResize);
   return () => { cancelAnimationFrame(raf); removeEventListener("resize", onResize); };
 }
+// ---------------------------------------------------------------- Holdings
+const ALERT_NAME = { reddit_spike: "Reddit spike", viral_peak: "viral peak", news_burst: "news burst", big_move: "big move", sector_swing: "sector swing", earnings_soon: "earnings soon" };
+function pageHoldings(root) {
+  const H = DATA.holdings || {};
+  if (!H.positions) {
+    root.innerHTML = head("My holdings", "Your own long-term positions: watch only, nothing here trades.") + `<div class="card"><div class="empty">No holdings loaded. Paste your Fidelity "Portfolio Positions" CSV into the HOLDINGS_CSV Actions secret (see dashboard/README.md), then run the dashboard workflow.</div></div>`;
+    return;
+  }
+  const pos = H.positions, alerts = H.alerts || [], secs = H.by_sector || [];
+  const top = secs[0] || {};
+  const max = Math.max(...secs.map((r) => r["weight_%"] || 0), 1);
+  const stocksOnly = pos.filter((p) => !p.is_fund);
+  root.innerHTML = head("My holdings", "Your long-term positions, watch only. What you're exposed to, and heads-ups when one of your names gets loud or moves hard.", `<a class="chip on" href="#graph/holdings" style="text-decoration:none">See them on the graph →</a>`) + `
+    <div class="grid g4">
+      ${statTile("Total value", money(H.total_value), `${int(H.n_positions)} positions · ${int(stocksOnly.length)} stocks`)}
+      ${statTile("Biggest sector", esc(top.sector || "–"), isNum(top["weight_%"]) ? `${fx(top["weight_%"], 1)}% of the total` : "")}
+      ${statTile("Top 2 names", esc(stocksOnly.slice(0, 2).map((p) => p.ticker).join(" + ")), `${fx(stocksOnly.slice(0, 2).reduce((a, p) => a + (p["weight_%"] || 0), 0), 1)}% of the total`)}
+      ${statTile("Heads-ups tonight", int(alerts.length), alerts.length ? esc([...new Set(alerts.map((a) => a.ticker))].slice(0, 5).join(", ")) : "nothing unusual")}
+    </div>
+    <div class="grid g21" style="margin-top:16px">
+      <div class="card flush"><h2>Heads-ups</h2><p class="sub">Loud crowd, viral peaks, big moves vs SPY, sector swings, earnings this week. Info only.</p>
+        ${table([{ k: "ticker", label: "Ticker", fmt: tkCell }, { k: "kind", label: "What", fmt: (v, r) => pill(r.level, ALERT_NAME[v] || v) }, { k: "detail", label: "Detail", cls: "small muted" }], alerts, { empty: "Nothing unusual on your names tonight." })}
+      </div>
+      <div class="card"><h2>Exposure by sector</h2><p class="sub">Share of your total. Funds are their own bucket.</p>
+        ${secs.map((r) => `<div style="margin:10px 0" data-tip="${esc(`${r.sector}: ${money(r.value)}, ${int(r.names)} positions${isNum(r["move_5d_vs_spy_%"]) ? `<br>sector ${sgn(r["move_5d_vs_spy_%"])} vs SPY, 5 days` : ""}`)}"><div style="display:flex;justify-content:space-between;font-size:13px"><span>${esc(r.sector)}</span><span class="num">${fx(r["weight_%"], 1)}% <span class="muted small">${money(r.value)}</span></span></div><div class="bar" style="margin-top:5px"><i style="left:0;width:${(100 * (r["weight_%"] || 0)) / max}%"></i></div></div>`).join("")}
+        ${(H.by_sub_industry || []).length ? `<h2 style="margin-top:18px">Biggest themes</h2><p class="sub">Sub-industries, stocks only</p><div class="list-rows">${H.by_sub_industry.slice(0, 6).map((r) => `<div class="row"><span class="small">${esc(r.sub_industry)}</span><span class="num">${fx(r["weight_%"], 1)}%</span></div>`).join("")}</div>` : ""}
+      </div>
+    </div>
+    <div class="card flush" style="margin-top:16px"><h2>Positions</h2><p class="sub">All accounts combined. Click a column to sort.</p>
+      ${table([{ k: "ticker", label: "Ticker", fmt: (v, r) => `<a href="#graph/holdings" class="tk" style="text-decoration:none">${esc(v)}</a>` }, { k: "description", label: "Name", fmt: (v) => `<span class="small muted clip" style="display:inline-block;max-width:240px">${esc(v)}</span>` }, { k: "sector", label: "Sector", cls: "small" }, { k: "value", label: "Value", n: true, fmt: (v) => money(v) }, { k: "weight_%", label: "Weight", n: true, fmt: (v) => fx(v, 1) + "%" }, { k: "gain_%", label: "Gain", n: true, fmt: (v) => `<span class="${tone(v)}">${sgn(v, 0)}</span>` }, { k: "ret_5d_vs_spy_%", label: "5d vs SPY", n: true, fmt: (v) => `<span class="${tone(v)}">${sgn(v, 1)}</span>` }, { k: "alerts", label: "", fmt: (v) => (v ? pill("WARN", String(v)) : "") }], pos)}
+    </div>`;
+}
+
 function hexRgb(h) { h = h.replace("#", ""); if (h.length === 3) h = h.split("").map((c) => c + c).join(""); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) || 0); }
 
 boot();

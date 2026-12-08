@@ -22,6 +22,24 @@ No keys, account numbers, raw posts or logs are in the summary.
 3. Run **Actions > dashboard > Run workflow** once (or wait for the nightly run).
    The site is at `https://<owner>.github.io/<repo>/`.
 
+## My holdings (watch only) + heads-ups
+
+Your own long-term positions get their own tab (exposure by sector and sub-industry, gains, 5 days vs SPY) and a
+"My holdings" switch on the graph. Nothing here ever trades.
+
+- **Load / update them:** export Fidelity's *Portfolio Positions* CSV (Positions > Download), open it in Notepad,
+  copy everything, and paste it into the Actions secret **`HOLDINGS_CSV`** (Settings > Secrets and variables >
+  Actions; "Update" when you re-export). Then Actions > dashboard > Run workflow, or wait for the nightly run.
+  Account numbers and names are dropped when it's read; cash and crypto are skipped. Fidelity has no public API
+  for personal accounts, so re-exporting is the way to keep it current.
+- **Heads-ups** (Holdings tab + a banner on Overview): Reddit spike (3x its usual mentions), viral peak (a known
+  short-term-top warning), news burst, big move (10%+ vs SPY in 5 days), sector swing (sector 4%+ vs SPY in
+  5 days), earnings within 5 days.
+- **Email them to yourself (free, optional):** with Gmail, turn on 2-step verification, create an *app password*
+  (Google Account > Security > App passwords), then add three secrets: `ALERT_SMTP_USER` (your Gmail address),
+  `ALERT_SMTP_PASS` (the app password), `ALERT_EMAIL_TO` (where to send). The nightly run mails only new heads-ups
+  (the same name + reason is not repeated for 5 days). Any other SMTP works with `ALERT_SMTP_HOST` / `ALERT_SMTP_PORT`.
+
 ## Local preview
 
 ```

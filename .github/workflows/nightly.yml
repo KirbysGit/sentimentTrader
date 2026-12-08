@@ -114,19 +114,24 @@ jobs:
           grep -o -E "=== (OK|FAIL)[^=]*===" "$log" || true
           find data/logs -name 'nightly_*.log' -mtime +90 -delete || true
 
-      - name: Push data
-        if: always() && steps.pull.outcome == 'success'
-        run: python scripts/ci/data_store.py push ${{ inputs.force_push && '--force' || '' }}
-
-      # Dashboard (dashboard/ + an encrypted summary of tonight's run, backend/src/n_dashboard). It never fails the
-      # night: without the DASHBOARD_PASSPHRASE secret the site is published with no data.
+      # Dashboard (dashboard/ + an encrypted summary of tonight's run, backend/src/n_dashboard), built before the data
+      # push so the "already emailed" list for holdings heads-ups is saved. It never fails the night: without
+      # DASHBOARD_PASSPHRASE the site ships with no data; without HOLDINGS_CSV / ALERT_* there is no holdings view / email.
       - name: Build dashboard
         id: dash
         if: always() && steps.pull.outcome == 'success'
         continue-on-error: true
         env:
           DASHBOARD_PASSPHRASE: ${{ secrets.DASHBOARD_PASSPHRASE }}
-        run: python scripts/ci/build_dashboard.py --site ../_site
+          HOLDINGS_CSV: ${{ secrets.HOLDINGS_CSV }}
+          ALERT_SMTP_USER: ${{ secrets.ALERT_SMTP_USER }}
+          ALERT_SMTP_PASS: ${{ secrets.ALERT_SMTP_PASS }}
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+        run: python scripts/ci/build_dashboard.py --site ../_site --email
+
+      - name: Push data
+        if: always() && steps.pull.outcome == 'success'
+        run: python scripts/ci/data_store.py push ${{ inputs.force_push && '--force' || '' }}
 
       - name: Upload dashboard
         if: always() && steps.dash.outcome == 'success'

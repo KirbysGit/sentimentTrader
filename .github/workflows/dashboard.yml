@@ -37,6 +37,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       DATA_PASSPHRASE: ${{ secrets.DATA_PASSPHRASE }}
       DASHBOARD_PASSPHRASE: ${{ secrets.DASHBOARD_PASSPHRASE }}
+      HOLDINGS_CSV: ${{ secrets.HOLDINGS_CSV }}   # your positions (watch only); no email from this workflow
       RTSA_RUNNER: github-actions
     steps:
       - uses: actions/checkout@v4

@@ -6,7 +6,7 @@ explain the flow to someone else in a few minutes, and so the weak spots are eas
 **Keep this file current.** Any change to a stage (new input, new rule, new threshold, new step) updates
 the matching section here in the same pull request.
 
-Last updated: 2026-12-08 (**SentimentTrader dashboard** (stage 11): a static site on GitHub Pages fed by an encrypted nightly summary; earlier the same day: two WSB-trained NLP judges, `wsb` and `conviction` (stage 2b); reused free tools: **luck tests** next to the pass bar (false discovery rate with
+Last updated: 2026-12-08 (dashboard **My holdings** tab: your own long-term positions (watch only) with sector exposure on the graph and nightly heads-ups, optional email; earlier: **SentimentTrader dashboard** (stage 11): a static site on GitHub Pages fed by an encrypted nightly summary; earlier the same day: two WSB-trained NLP judges, `wsb` and `conviction` (stage 2b); reused free tools: **luck tests** next to the pass bar (false discovery rate with
 statsmodels, data-snooping test with arch) plus a research re-rank of every near-miss; nightly **data checks** with
 pandera; **Alpaca daily bars** fill prices Yahoo fails to return; earlier the same day: stock relationship **graph**: industry, co-movement, 10-K supply-chain and shared-director
 layers, turned into 22 neighbor inputs, plus 14 **domain** inputs (sector and sub-industry as their own series); earlier: small-cap test universe: point-in-time Russell 2000 from free iShares files; nightly
@@ -670,6 +670,14 @@ when the site changes (or by hand).
   PBKDF2) and the browser decrypts it after you type the passphrase once. Without the secret the site ships with
   no data. `--plain` (unencrypted, for local previews) refuses to run on Actions.
 - **Each section on its own.** A broken section is left empty and named in a banner; the rest still shows.
+- **My holdings (watch only).** `src/n_dashboard/holdings.py` reads your Fidelity positions export from the
+  `HOLDINGS_CSV` secret (account numbers and names dropped, cash and crypto skipped, accounts summed), maps each
+  name to a sector (GICS list, else Yahoo, cached in `data/private/`; funds are their own bucket), and adds the
+  names the S&P graph lacks as extra nodes. Heads-ups per name: Reddit spike (3x its 30-day average, 10+
+  mentions), viral peak (leads `viral_top` flag), news burst (8+ headlines in 3 days), big move (10%+ vs SPY in
+  5 days), sector swing (sector average 4%+ vs SPY in 5 days), earnings within 5 days. The nightly build can
+  email new ones through any SMTP account (`ALERT_SMTP_*` secrets); `data/private/alerts_sent.csv` (inside the
+  encrypted snapshot) stops the same name + reason repeating for 5 days. Nothing here trades.
 - `dashboard/index.html?demo` shows synthetic numbers (`demo.json`, `scripts/ci/dashboard_demo.py`).
 
 Weaknesses and bottlenecks:
@@ -680,6 +688,9 @@ Weaknesses and bottlenecks:
   layer, 3 for co-movement at rho >= 0.5) to keep the page fast, so it is a view, not the full graph.
 - **Passphrase on the device.** "Remember on this device" keeps it in the browser's local storage; use the lock
   button on shared computers. Anyone with the passphrase can read the summary, nothing more.
+- **Holdings go stale.** Fidelity has no public API for personal accounts, so positions are only as fresh as the
+  last CSV pasted into the secret. Funds aren't looked through (VOO's NVDA isn't counted as NVDA). Heads-up
+  thresholds are first guesses, not tested signals.
 - **Export reads prices_daily.csv in chunks** for 5-day returns and co-movement; it adds a little time after
   the data push, never to collection.
 

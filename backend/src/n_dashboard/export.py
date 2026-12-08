@@ -384,6 +384,29 @@ def _cap_per_node(p: pd.DataFrame, k: int) -> pd.DataFrame:
     return p.loc[keep]
 
 
+def holdings_section(out: dict, lookup: bool = True) -> dict:
+    """Your own holdings (watch only), from the HOLDINGS_CSV secret: exposure + heads-ups. Held names the graph
+    doesn't have (ADRs, small caps) are added to it as nodes so they show on the ticker graph."""
+    from . import holdings
+    reddit = _reddit_daily()
+    h = holdings.build_section(out.get("graph") or {}, reddit, lookup=lookup and os.getenv("RTSA_HOLDINGS_LOOKUP", "1") != "0")
+    g = out.get("graph") or {}
+    if h and g.get("nodes") is not None:
+        have = {n["ticker"]: n for n in g["nodes"]}
+        mentions = {r["ticker"]: r["mentions_7d"] for r in (out.get("hype") or {}).get("reddit", [])}
+        for p in h["positions"]:
+            if p.get("is_fund"):
+                continue
+            n = have.get(p["ticker"])
+            if n is None:
+                n = {"ticker": p["ticker"], "name": (p.get("description") or "")[:40].title(), "sector": p.get("sector"),
+                     "sub_industry": p.get("sub_industry"), "ret_5d_vs_spy_%": p.get("ret_5d_vs_spy_%"),
+                     "mentions_7d": mentions.get(p["ticker"]), "pick": False, "extra": True}
+                g["nodes"].append(n)
+            n["held_%"] = p.get("weight_%")
+    return h
+
+
 # ---- assemble -------------------------------------------------------------------------------------
 
 def build() -> dict:
@@ -409,6 +432,7 @@ def build() -> dict:
     sec("discovery", discovery_section, {"picks": [], "candidates": [], "sleeve": {}})
     sec("leads", leads_section, {"watchlist": [], "viral_peaks": [], "weights": [], "adjustments": []})
     sec("graph", lambda: graph_section(out.get("hype"), out.get("picks"), out.get("leads")), {"nodes": [], "edges": [], "layers": []})
+    sec("holdings", lambda: holdings_section(out), {})
     try:
         if paths.prices_path.exists():
             out["meta"]["prices_through"] = pd.read_csv(paths.prices_path, usecols=["date"])["date"].astype(str).str[:10].max()
