@@ -70,6 +70,7 @@ def _find(df: pd.DataFrame, *keys: str) -> Optional[str]:
 
 def prepare(df: pd.DataFrame) -> pd.DataFrame:
     """-> text, intent (1 = yes/maybe, 0 = no/unknown/informative), support (yes / no / other).
+    The Zenodo CSV uses single letters (y / m / i / u / n); spelled-out labels work too.
     Column names are matched loosely (body / text / comment; intent; support) so a renamed header still works."""
     tcol = _find(df, "body", "text", "comment", "content")
     icol, scol = _find(df, "intent"), _find(df, "support")
@@ -78,7 +79,7 @@ def prepare(df: pd.DataFrame) -> pd.DataFrame:
     lab = lambda s: s.astype(str).str.strip().str.lower()  # noqa: E731
     out = pd.DataFrame({"text": df[tcol].astype(str), "intent_raw": lab(df[icol]), "support_raw": lab(df[scol])})
     out = out[out["text"].str.strip().str.len() > 0]
-    out["intent"] = out["intent_raw"].isin(["yes", "maybe", "y", "1"]).astype(int)
+    out["intent"] = out["intent_raw"].isin(["yes", "maybe", "y", "m", "1"]).astype(int)
     out["support"] = np.where(out["support_raw"].isin(["yes", "y", "1"]), "yes",
                               np.where(out["support_raw"].isin(["no", "n", "0"]), "no", "other"))
     return out.reset_index(drop=True)

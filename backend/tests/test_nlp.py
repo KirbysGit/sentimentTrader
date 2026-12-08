@@ -310,6 +310,14 @@ def test_conviction_prepare_and_heads_learn_planted_directions():
     assert hype_yes_no_intent > hype_no
 
 
+def test_conviction_prepare_reads_single_letter_labels():
+    from src.l_nlp import conviction as C
+    df = C.prepare(pd.DataFrame({"body": list("abcdef"), "intent": ["y", "m", "i", "u", "n", "Y"],
+                                 "support": ["y", "n", "i", "u", "n", "y"]}))
+    assert df["intent"].tolist() == [1, 1, 0, 0, 0, 1]
+    assert df["support"].tolist() == ["yes", "no", "other", "other", "no", "yes"]
+
+
 def test_conviction_prepare_rejects_unknown_columns():
     from src.l_nlp import conviction as C
     with pytest.raises(ValueError):
