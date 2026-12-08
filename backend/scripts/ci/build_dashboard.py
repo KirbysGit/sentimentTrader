@@ -53,6 +53,10 @@ def main(argv=None) -> int:
     d = export.build()
     sizes = {k: len(json.dumps(v, default=str)) for k, v in d.items()}
     print("dashboard sections (bytes): " + ", ".join(f"{k} {v:,}" for k, v in sizes.items()))
+    c = (d.get("holdings") or {}).get("crypto")   # public log: status only, never amounts
+    if c is not None:
+        print("coinbase: " + (f"not read ({str(c['error'])[:120]})" if c.get("error")
+                              else f"ok, {len(c.get('positions', []))} assets in {c.get('portfolios', 0)} portfolio(s)"))
     if d["meta"]["errors"]:
         print("sections that failed (left empty): " + "; ".join(f"{k}: {v}" for k, v in d["meta"]["errors"].items()))
     if a.email:
