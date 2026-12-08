@@ -390,8 +390,15 @@ def holdings_section(out: dict, lookup: bool = True) -> dict:
     from . import holdings
     reddit = _reddit_daily()
     h = holdings.build_section(out.get("graph") or {}, reddit, lookup=lookup and os.getenv("RTSA_HOLDINGS_LOOKUP", "1") != "0")
+    try:   # Coinbase balances, watch only (src/n_dashboard/coinbase.py); never part of signals or trading
+        from . import coinbase
+        c = coinbase.fetch()
+    except Exception as ex:
+        c = {"error": f"{type(ex).__name__}: {str(ex)[:160]}"}
+    if c:
+        h = {**(h or {}), "crypto": c}
     g = out.get("graph") or {}
-    if h and g.get("nodes") is not None:
+    if h and h.get("positions") and g.get("nodes") is not None:
         have = {n["ticker"]: n for n in g["nodes"]}
         mentions = {r["ticker"]: r["mentions_7d"] for r in (out.get("hype") or {}).get("reddit", [])}
         for p in h["positions"]:

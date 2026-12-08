@@ -15,6 +15,11 @@ Heads-ups (one row per holding per reason, computed from data the evening alread
     big_move         last 5 days >= 10% above or below SPY
     sector_swing     its sector moved >= 4% vs SPY over the last 5 days (average of the sector's names)
     earnings_soon    reports within the next 5 days (earnings calendar snapshot)
+    concentration    one sector or one theme (sub-industry) is >= 40% of the account, funds looked through (ticker ACCOUNT)
+
+Fund look-through (free, Yahoo funds data, cached a week in data/private/fund_lookthrough.json): a fund's value is
+spread over its sector weights (whole fund) and its top ~10 holdings, so the NVDA inside QQQ and VOO counts toward
+your NVDA exposure. Funds Yahoo has no breakdown for (gold, bitcoin ETFs) stay in their own bucket.
 Email: send_email() mails only heads-ups not already sent in the last 5 days (data/private/alerts_sent.csv),
 through any SMTP account (e.g. Gmail + an app password) set in ALERT_SMTP_USER / ALERT_SMTP_PASS / ALERT_EMAIL_TO.
 """
@@ -48,7 +53,17 @@ YAHOO_TO_GICS = {
     "Industrials": "Industrials", "Utilities": "Utilities", "Real Estate": "Real Estate",
 }
 SPIKE_X, SPIKE_MIN, NEWS_MIN, MOVE_PCT, SECTOR_PCT, EARN_DAYS = 3.0, 10, 8, 10.0, 4.0, 5
+CONCENTRATION_PCT = 40.0          # one sector or one theme (sub-industry) above this share of the account, funds looked through
 RESEND_DAYS = 5
+RESEND_DAYS_BY_KIND = {"concentration": 30}
+LOOKTHROUGH_MAX_AGE_DAYS = 7
+YAHOO_FUND_SECTORS = {
+    "technology": "Information Technology", "financial_services": "Financials", "healthcare": "Health Care",
+    "consumer_cyclical": "Consumer Discretionary", "consumer_defensive": "Consumer Staples", "basic_materials": "Materials",
+    "communication_services": "Communication Services", "energy": "Energy", "industrials": "Industrials",
+    "utilities": "Utilities", "realestate": "Real Estate",
+}
+OTHER_FUNDS = "Other funds (gold, bitcoin, ...)"
 
 
 def _money(s) -> float:
@@ -152,6 +167,111 @@ def _yahoo_returns(tickers: List[str]) -> pd.Series:
         return pd.Series(dtype=float)
 
 
+# ---- fund look-through ----------------------------------------------------------------------------
+
+def _yahoo_fund(t: str) -> Optional[dict]:
+    """A fund's sector weights (whole fund) and top holdings (usually 10) from Yahoo, free."""
+    try:
+        import yfinance as yf
+        fd = yf.Ticker(t).funds_data
+        sw = {YAHOO_FUND_SECTORS.get(k, k): float(v) for k, v in (fd.sector_weightings or {}).items() if v}
+        top = fd.top_holdings
+        hold = {}
+        if top is not None and len(top):
+            col = next((c for c in top.columns if "percent" in c.lower() or "weight" in c.lower()), top.columns[-1])
+            hold = {str(i).upper().replace(".", "-"): float(w) for i, w in top[col].items() if w == w}
+            if sum(hold.values()) > 1.5:      # given in percent, not fractions
+                hold = {k: v / 100 for k, v in hold.items()}
+        return {"sectors": sw, "top": hold} if (sw or hold) else None
+    except Exception:
+        return None
+
+
+def fund_lookthrough(funds: List[str], lookup: bool = True) -> Dict[str, dict]:
+    """{fund: {"sectors": {sector: weight}, "top": {ticker: weight}}}, cached a week in data/private."""
+    import json
+    p = _private() / "fund_lookthrough.json"
+    cache = {}
+    try:
+        cache = json.loads(p.read_text()) if p.exists() else {}
+    except Exception:
+        cache = {}
+    now = pd.Timestamp.now()
+    changed = False
+    for f in funds:
+        c = cache.get(f)
+        stale = c is None or now - pd.Timestamp(c.get("as_of", "2000-01-01")) > pd.Timedelta(days=LOOKTHROUGH_MAX_AGE_DAYS)
+        if stale and lookup:
+            got = _yahoo_fund(f)
+            if got:
+                cache[f] = {**got, "as_of": now.date().isoformat()}
+                changed = True
+    if changed:
+        try:
+            _private().mkdir(parents=True, exist_ok=True)
+            p.write_text(json.dumps(cache))
+        except Exception:
+            pass
+    return {f: cache[f] for f in funds if f in cache}
+
+
+def exposures(h: pd.DataFrame, lt: Dict[str, dict], sub_of: Dict[str, str]) -> Dict[str, pd.DataFrame]:
+    """Look through funds: each fund's value is spread over its sectors (whole fund) and its top holdings
+    (named stocks). Returns by_sector (direct + via funds), by_name (stocks you hold directly or through funds)
+    and by_theme (sub-industry, direct + top fund holdings)."""
+    total = float(h["value"].sum()) or 1.0
+    sec = {}
+    names: Dict[str, List[float]] = {}
+    theme: Dict[str, float] = {}
+    for r in h.itertuples():
+        if not r.is_fund:
+            sec[r.sector] = sec.get(r.sector, [0.0, 0.0])
+            sec[r.sector][0] += r.value
+            names.setdefault(r.ticker, [0.0, 0.0])[0] += r.value
+            theme[r.sub_industry] = theme.get(r.sub_industry, 0.0) + r.value
+            continue
+        f = lt.get(r.ticker) or {}
+        sw = f.get("sectors") or {}
+        tot_w = sum(sw.values())
+        if tot_w > 0:
+            for s_, w in sw.items():
+                sec.setdefault(s_, [0.0, 0.0])[1] += r.value * w / tot_w
+        else:
+            sec.setdefault(OTHER_FUNDS, [0.0, 0.0])[1] += r.value
+        for t, w in (f.get("top") or {}).items():
+            names.setdefault(t, [0.0, 0.0])[1] += r.value * w
+            u = sub_of.get(t)
+            if u:
+                theme[u] = theme.get(u, 0.0) + r.value * w
+    by_sector = pd.DataFrame([{"sector": k, "direct": v[0], "via_funds": v[1]} for k, v in sec.items()])
+    by_name = pd.DataFrame([{"ticker": k, "direct": v[0], "via_funds": v[1]} for k, v in names.items()])
+    by_theme = pd.DataFrame([{"sub_industry": k, "value": v} for k, v in theme.items() if k and k != "Other"])
+    for d in (by_sector, by_name):
+        if not d.empty:
+            d["value"] = d["direct"] + d["via_funds"]
+    for d in (by_sector, by_name, by_theme):
+        if not d.empty:
+            d["weight_%"] = 100 * d["value"] / total
+            d.sort_values("value", ascending=False, inplace=True)
+            d.reset_index(drop=True, inplace=True)
+    return {"by_sector": by_sector, "by_name": by_name, "by_theme": by_theme}
+
+
+def concentration_alerts(ex: Dict[str, pd.DataFrame], limit: float = CONCENTRATION_PCT) -> List[dict]:
+    out = []
+    for key, col, what in (("by_sector", "sector", "sector"), ("by_theme", "sub_industry", "theme")):
+        d = ex.get(key)
+        if d is None or d.empty:
+            continue
+        for r in d[d["weight_%"] >= limit].to_dict("records"):
+            name = r[col]
+            if name in ("Funds", OTHER_FUNDS):
+                continue
+            out.append({"ticker": "ACCOUNT", "kind": "concentration", "level": "WARN",
+                        "detail": f"{what} {name} is {r['weight_%']:.0f}% of the account (funds looked through), above {limit:.0f}%"})
+    return out
+
+
 def build_section(graph: dict, reddit: Optional[pd.DataFrame] = None, lookup: bool = True) -> dict:
     """The dashboard's 'holdings' section: positions, exposure by sector, and tonight's heads-ups."""
     h = load()
@@ -170,20 +290,35 @@ def build_section(graph: dict, reddit: Optional[pd.DataFrame] = None, lookup: bo
         h["ret_5d_vs_spy_%"] = h["ret_5d_vs_spy_%"].fillna(h["ticker"].map(_yahoo_returns(missing)))
     sector_move = nodes.groupby("sector")["ret_5d_vs_spy_%"].mean() if not nodes.empty and "ret_5d_vs_spy_%" in nodes.columns else pd.Series(dtype=float)
 
+    funds = list(h.loc[h["is_fund"].astype(bool), "ticker"])
+    lt = fund_lookthrough(funds, lookup=lookup)
+    sub_of = dict(zip(known["ticker"], known["sub_industry"])) if not known.empty else {}
+    sub_of.update({t: u for t, u, f in zip(h["ticker"], h["sub_industry"], h["is_fund"]) if not f})
+    ex = exposures(h, lt, sub_of)
+
     alerts = heads_ups(h, reddit, sector_move)
-    by_sec = (h.groupby("sector").agg(value=("value", "sum"), names=("ticker", "count"))
-              .assign(**{"weight_%": lambda d: 100 * d["value"] / total if total else np.nan})
-              .sort_values("value", ascending=False).reset_index())
-    by_sec["move_5d_vs_spy_%"] = by_sec["sector"].map(sector_move)
-    by_sub = (h[~h["is_fund"]].groupby(["sector", "sub_industry"])["value"].sum().sort_values(ascending=False).head(12)
-              .reset_index().assign(**{"weight_%": lambda d: 100 * d["value"] / total if total else np.nan}))
+    conc = concentration_alerts(ex)
+    if conc:
+        alerts = pd.concat([pd.DataFrame(conc), alerts], ignore_index=True)
+    by_sec = ex["by_sector"].copy()
+    if not by_sec.empty:
+        n_names = h[~h["is_fund"].astype(bool)].groupby("sector")["ticker"].count()
+        by_sec["names"] = by_sec["sector"].map(n_names).fillna(0).astype(int)
+        by_sec["move_5d_vs_spy_%"] = by_sec["sector"].map(sector_move)
     n_alert = alerts.groupby("ticker").size() if not alerts.empty else pd.Series(dtype=int)
     h["alerts"] = h["ticker"].map(n_alert).fillna(0).astype(int)
+    by_name = ex["by_name"]
+    if not by_name.empty:
+        name_of = dict(zip(nodes["ticker"], nodes.get("name", nodes["ticker"]))) if not nodes.empty else {}
+        name_of.update(dict(zip(h["ticker"], h["description"])))
+        by_name["name"] = by_name["ticker"].map(name_of)
     from .export import _rows
     return {"total_value": round(total, 2), "n_positions": int(len(h)),
             "positions": _rows(h, ["ticker", "description", "sector", "sub_industry", "value", "weight_%", "gain_%",
                                    "ret_5d_vs_spy_%", "is_fund", "alerts"]),
-            "by_sector": _rows(by_sec), "by_sub_industry": _rows(by_sub), "alerts": _rows(alerts)}
+            "by_sector": _rows(by_sec), "by_sub_industry": _rows(ex["by_theme"].head(12)),
+            "by_name": _rows(by_name.head(25)), "funds_looked_through": sorted(lt), "funds_not_looked_through": sorted(set(funds) - set(lt)),
+            "concentration_limit_%": CONCENTRATION_PCT, "alerts": _rows(alerts)}
 
 
 def heads_ups(h: pd.DataFrame, reddit: Optional[pd.DataFrame], sector_move: pd.Series) -> pd.DataFrame:
@@ -264,7 +399,9 @@ def new_alerts(alerts: List[dict], today: Optional[pd.Timestamp] = None) -> pd.D
     p = _private() / "alerts_sent.csv"
     sent = pd.read_csv(p) if p.exists() else pd.DataFrame(columns=["date", "ticker", "kind"])
     if not sent.empty:
-        recent = sent[pd.to_datetime(sent["date"]) > today - pd.Timedelta(days=RESEND_DAYS)]
+        age = (today - pd.to_datetime(sent["date"])).dt.days
+        window = sent["kind"].map(RESEND_DAYS_BY_KIND).fillna(RESEND_DAYS)
+        recent = sent[age < window]
         a = a[~a.set_index(["ticker", "kind"]).index.isin(recent.set_index(["ticker", "kind"]).index)]
     return a.reset_index(drop=True)
 
@@ -277,7 +414,7 @@ def send_email(alerts: List[dict], site_url: str = "", today: Optional[pd.Timest
     if a.empty:
         return "no new heads-ups to email"
     today = (today or pd.Timestamp.now()).normalize()
-    lines = [f"{r.ticker}: {r.detail} [{r.kind.replace('_', ' ')}]" for r in a.itertuples()]
+    lines = [f"{'Your account' if r.ticker == 'ACCOUNT' else r.ticker}: {r.detail} [{r.kind.replace('_', ' ')}]" for r in a.itertuples()]
     msg = EmailMessage()
     msg["Subject"] = f"SentimentTrader: {len(a)} heads-up{'s' if len(a) > 1 else ''} on your holdings ({', '.join(a['ticker'].unique()[:5])})"
     msg["From"], msg["To"] = cfg["ALERT_SMTP_USER"], cfg["ALERT_EMAIL_TO"]

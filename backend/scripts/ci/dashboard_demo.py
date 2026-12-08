@@ -186,12 +186,43 @@ def main() -> None:
                {"ticker": "NVDA", "kind": "earnings_soon", "level": "INFO", "detail": "reports Wed Dec 10"}]
     for a in halerts:
         next(p for p in pos if p["ticker"] == a["ticker"])["alerts"] += 1
-    by_sec = {}
+    # look-through: the two demo funds spread over sectors, with a few named top holdings
+    fund_sec = {"VOO": {"Information Technology": .33, "Financials": .13, "Health Care": .10, "Consumer Discretionary": .10,
+                        "Communication Services": .09, "Industrials": .08, "Consumer Staples": .06, "Energy": .04, "Other": .07},
+                "SCHD": {"Financials": .2, "Health Care": .16, "Consumer Staples": .15, "Industrials": .13, "Energy": .12,
+                         "Information Technology": .1, "Other": .14}}
+    fund_top = {"VOO": {"NVDA": .075, "AAPL": .065, "MSFT": .06, "AMZN": .04, "JPM": .015, "LLY": .014}, "SCHD": {"XOM": .04, "JPM": .0}}
+    by_sec, names = {}, {}
     for p in pos:
-        b = by_sec.setdefault(p["sector"], {"sector": p["sector"], "value": 0, "names": 0})
-        b["value"] += p["value"]; b["names"] += 1
-    by_sector = sorted(({**b, "weight_%": round(100 * b["value"] / tot, 2), "move_5d_vs_spy_%": round(rnd.gauss(0, 2), 2)} for b in by_sec.values()), key=lambda b: -b["value"])
-    by_sub = sorted(({"sector": p["sector"], "sub_industry": p["sub_industry"], "value": p["value"], "weight_%": p["weight_%"]} for p in pos if not p["is_fund"]), key=lambda b: -b["value"])[:8]
+        if p["is_fund"]:
+            for s_, w in fund_sec[p["ticker"]].items():
+                by_sec.setdefault(s_, {"sector": s_, "direct": 0, "via_funds": 0, "names": 0})["via_funds"] += p["value"] * w
+            for t, w in fund_top[p["ticker"]].items():
+                if w:
+                    names.setdefault(t, {"ticker": t, "name": t + " (demo)", "direct": 0, "via_funds": 0})["via_funds"] += p["value"] * w
+            continue
+        b = by_sec.setdefault(p["sector"], {"sector": p["sector"], "direct": 0, "via_funds": 0, "names": 0})
+        b["direct"] += p["value"]; b["names"] += 1
+        names.setdefault(p["ticker"], {"ticker": p["ticker"], "name": p["description"], "direct": 0, "via_funds": 0})["direct"] += p["value"]
+    by_sector = sorted(({**b, "value": round(b["direct"] + b["via_funds"], 2), "via_funds": round(b["via_funds"], 2),
+                         "weight_%": round(100 * (b["direct"] + b["via_funds"]) / tot, 2), "move_5d_vs_spy_%": round(rnd.gauss(0, 2), 2)}
+                        for b in by_sec.values()), key=lambda b: -b["value"])
+    by_name = sorted(({**n, "value": round(n["direct"] + n["via_funds"], 2), "via_funds": round(n["via_funds"], 2),
+                       "weight_%": round(100 * (n["direct"] + n["via_funds"]) / tot, 2)} for n in names.values()), key=lambda n: -n["value"])
+    th = {}
+    for p in pos:
+        if not p["is_fund"]:
+            th[p["sub_industry"]] = th.get(p["sub_industry"], 0) + p["value"]
+    by_sub = sorted(({"sub_industry": k, "value": v, "weight_%": round(100 * v / tot, 2)} for k, v in th.items()), key=lambda b: -b["value"])[:8]
+    it = next(b for b in by_sector if b["sector"] == "Information Technology")
+    if it["weight_%"] >= 40:
+        halerts.insert(0, {"ticker": "ACCOUNT", "kind": "concentration", "level": "WARN",
+                           "detail": f"sector Information Technology is {it['weight_%']:.0f}% of the account (funds looked through), above 40%"})
+    crypto = {"total_value": 1843.2, "cost_basis": 2650.0, "unrealized_pnl": -831.8, "pnl_%": -31.39, "portfolios": 1,
+              "positions": [{"asset": "BTC", "value": 1120.4, "amount": 0.0121, "cost_basis": 1400.0, "unrealized_pnl": -279.6, "is_cash": False, "pnl_%": -19.97},
+                            {"asset": "SOL", "value": 410.1, "amount": 3.2, "cost_basis": 750.0, "unrealized_pnl": -339.9, "is_cash": False, "pnl_%": -45.32},
+                            {"asset": "DOGE", "value": 287.7, "amount": 1900, "cost_basis": 500.0, "unrealized_pnl": -212.3, "is_cash": False, "pnl_%": -42.46},
+                            {"asset": "USD", "value": 25.0, "amount": 25.0, "cost_basis": 0.0, "unrealized_pnl": 0.0, "is_cash": True, "pnl_%": None}]}
 
     d = {
         "meta": {"schema": 1, "generated_at": datetime(2026, 12, 8, 23, 58, tzinfo=timezone.utc).isoformat()[:19] + "Z", "runner": "demo",
@@ -218,7 +249,9 @@ def main() -> None:
                   "viral_peaks": [{"date": today.isoformat(), "ticker": t, "value": round(rnd.uniform(2, 9), 2)} for t in ("SOUN", "BBAI", "GME")],
                   "weights": lead_w, "adjustments": []},
         "graph": {"as_of": today.isoformat(), "nodes": nodes, "edges": edges, "layers": layers},
-        "holdings": {"total_value": tot, "n_positions": len(pos), "positions": pos, "by_sector": by_sector, "by_sub_industry": by_sub, "alerts": halerts},
+        "holdings": {"total_value": tot, "n_positions": len(pos), "positions": pos, "by_sector": by_sector, "by_sub_industry": by_sub,
+                     "by_name": by_name[:25], "funds_looked_through": ["SCHD", "VOO"], "funds_not_looked_through": [],
+                     "concentration_limit_%": 40.0, "alerts": halerts, "crypto": crypto},
     }
     out_path.write_text(json.dumps(d, separators=(",", ":")), encoding="utf-8")
     print(f"wrote {out_path} ({out_path.stat().st_size:,} bytes, synthetic)")

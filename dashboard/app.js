@@ -300,7 +300,7 @@ function pageOverview(root) {
   const watch = (DATA.leads?.watchlist || []).slice(0, 5);
 
   const hAlerts = DATA.holdings?.alerts || [];
-  const hBanner = hAlerts.length ? `<a class="banner" href="#holdings" style="text-decoration:none;color:inherit"><span class="pill ${hAlerts.some((a) => a.level === "WARN") ? "warn" : "info"}">your holdings</span> ${hAlerts.length} heads-up${hAlerts.length > 1 ? "s" : ""} tonight: ${esc([...new Set(hAlerts.map((a) => a.ticker))].slice(0, 6).join(", "))} →</a>` : "";
+  const hBanner = hAlerts.length ? `<a class="banner" href="#holdings" style="text-decoration:none;color:inherit"><span class="pill ${hAlerts.some((a) => a.level === "WARN") ? "warn" : "info"}">your holdings</span> ${hAlerts.length} heads-up${hAlerts.length > 1 ? "s" : ""} tonight: ${esc([...new Set(hAlerts.map((a) => (a.ticker === "ACCOUNT" ? "concentration" : a.ticker)))].slice(0, 6).join(", "))} →</a>` : "";
   root.innerHTML = hBanner + head("Overview", "Where the paper book stands, what ran tonight, and what the crowd is talking about.") + `
     <div class="grid g4">
       ${statTile("Paper book", money(last.book_value), `<span class="${tone(last["book_return_%"])}">${sgn(last["book_return_%"])}</span> since ${esc(shortDate(e.dates[0]))}`)}
@@ -717,11 +717,11 @@ function pageGraph(root) {
   return () => { cancelAnimationFrame(raf); removeEventListener("resize", onResize); };
 }
 // ---------------------------------------------------------------- Holdings
-const ALERT_NAME = { reddit_spike: "Reddit spike", viral_peak: "viral peak", news_burst: "news burst", big_move: "big move", sector_swing: "sector swing", earnings_soon: "earnings soon" };
+const ALERT_NAME = { concentration: "concentration", reddit_spike: "Reddit spike", viral_peak: "viral peak", news_burst: "news burst", big_move: "big move", sector_swing: "sector swing", earnings_soon: "earnings soon" };
 function pageHoldings(root) {
   const H = DATA.holdings || {};
   if (!H.positions) {
-    root.innerHTML = head("My holdings", "Your own long-term positions: watch only, nothing here trades.") + `<div class="card"><div class="empty">No holdings loaded. Paste your Fidelity "Portfolio Positions" CSV into the HOLDINGS_CSV Actions secret (see dashboard/README.md), then run the dashboard workflow.</div></div>`;
+    root.innerHTML = head("My holdings", "Your own long-term positions: watch only, nothing here trades.") + `<div class="card"><div class="empty">No holdings loaded. Paste your Fidelity "Portfolio Positions" CSV into the HOLDINGS_CSV Actions secret (see dashboard/README.md), then run the dashboard workflow.</div></div>` + cryptoCard(H.crypto);
     return;
   }
   const pos = H.positions, alerts = H.alerts || [], secs = H.by_sector || [];
@@ -732,21 +732,36 @@ function pageHoldings(root) {
     <div class="grid g4">
       ${statTile("Total value", money(H.total_value), `${int(H.n_positions)} positions · ${int(stocksOnly.length)} stocks`)}
       ${statTile("Biggest sector", esc(top.sector || "–"), isNum(top["weight_%"]) ? `${fx(top["weight_%"], 1)}% of the total` : "")}
-      ${statTile("Top 2 names", esc(stocksOnly.slice(0, 2).map((p) => p.ticker).join(" + ")), `${fx(stocksOnly.slice(0, 2).reduce((a, p) => a + (p["weight_%"] || 0), 0), 1)}% of the total`)}
-      ${statTile("Heads-ups tonight", int(alerts.length), alerts.length ? esc([...new Set(alerts.map((a) => a.ticker))].slice(0, 5).join(", ")) : "nothing unusual")}
+      ${(() => { const top = (H.by_name || []).length ? H.by_name.slice(0, 2) : stocksOnly.slice(0, 2); return statTile("Top 2 names", esc(top.map((p) => p.ticker).join(" + ")), `${fx(top.reduce((a, p) => a + (p["weight_%"] || 0), 0), 1)}% of the total${(H.by_name || []).length ? ", funds included" : ""}`); })()}
+      ${statTile("Heads-ups tonight", int(alerts.length), alerts.length ? esc([...new Set(alerts.map((a) => (a.ticker === "ACCOUNT" ? "concentration" : a.ticker)))].slice(0, 5).join(", ")) : "nothing unusual")}
     </div>
     <div class="grid g21" style="margin-top:16px">
       <div class="card flush"><h2>Heads-ups</h2><p class="sub">Loud crowd, viral peaks, big moves vs SPY, sector swings, earnings this week. Info only.</p>
-        ${table([{ k: "ticker", label: "Ticker", fmt: tkCell }, { k: "kind", label: "What", fmt: (v, r) => pill(r.level, ALERT_NAME[v] || v) }, { k: "detail", label: "Detail", cls: "small muted" }], alerts, { empty: "Nothing unusual on your names tonight." })}
+        ${table([{ k: "ticker", label: "Ticker", fmt: (v) => (v === "ACCOUNT" ? `<span class="muted">account</span>` : tkCell(v)) }, { k: "kind", label: "What", fmt: (v, r) => pill(r.level, ALERT_NAME[v] || v) }, { k: "detail", label: "Detail", cls: "small muted" }], alerts, { empty: "Nothing unusual on your names tonight." })}
       </div>
-      <div class="card"><h2>Exposure by sector</h2><p class="sub">Share of your total. Funds are their own bucket.</p>
-        ${secs.map((r) => `<div style="margin:10px 0" data-tip="${esc(`${r.sector}: ${money(r.value)}, ${int(r.names)} positions${isNum(r["move_5d_vs_spy_%"]) ? `<br>sector ${sgn(r["move_5d_vs_spy_%"])} vs SPY, 5 days` : ""}`)}"><div style="display:flex;justify-content:space-between;font-size:13px"><span>${esc(r.sector)}</span><span class="num">${fx(r["weight_%"], 1)}% <span class="muted small">${money(r.value)}</span></span></div><div class="bar" style="margin-top:5px"><i style="left:0;width:${(100 * (r["weight_%"] || 0)) / max}%"></i></div></div>`).join("")}
-        ${(H.by_sub_industry || []).length ? `<h2 style="margin-top:18px">Biggest themes</h2><p class="sub">Sub-industries, stocks only</p><div class="list-rows">${H.by_sub_industry.slice(0, 6).map((r) => `<div class="row"><span class="small">${esc(r.sub_industry)}</span><span class="num">${fx(r["weight_%"], 1)}%</span></div>`).join("")}</div>` : ""}
+      <div class="card"><h2>Exposure by sector</h2><p class="sub">Share of everything you own, with your funds looked through${isNum(H["concentration_limit_%"]) ? ` · heads-up above ${fx(H["concentration_limit_%"], 0)}%` : ""}</p>
+        <div class="legend"><span><i style="background:${cssVar("--s1")}"></i>direct</span><span><i style="background:${cssVar("--s1")};opacity:.4"></i>through funds</span></div>
+        ${secs.map((r) => { const d = r.direct ?? r.value, v = r.via_funds ?? 0, scale = (x) => (100 * (100 * x / (H.total_value || 1))) / max; return `<div style="margin:10px 0" data-tip="${esc(`${r.sector}: ${money(r.value)}<br>direct ${money(d)}, through funds ${money(v)}${isNum(r["move_5d_vs_spy_%"]) ? `<br>sector ${sgn(r["move_5d_vs_spy_%"])} vs SPY, 5 days` : ""}`)}"><div style="display:flex;justify-content:space-between;font-size:13px"><span>${esc(r.sector)}</span><span class="num">${fx(r["weight_%"], 1)}% <span class="muted small">${money(r.value)}</span></span></div><div class="bar" style="margin-top:5px"><i style="left:0;width:${scale(d)}%"></i><i style="left:calc(${scale(d)}% + 2px);width:${scale(v)}%;opacity:.4"></i></div></div>`; }).join("")}
+        ${(H.funds_not_looked_through || []).length ? `<p class="note">No breakdown for ${esc(H.funds_not_looked_through.join(", "))}, so they count as "${esc("other funds")}".</p>` : ""}
+        ${(H.by_sub_industry || []).length ? `<h2 style="margin-top:18px">Biggest themes</h2><p class="sub">Sub-industries, including the top holdings of your funds</p><div class="list-rows">${H.by_sub_industry.slice(0, 6).map((r) => `<div class="row"><span class="small">${esc(r.sub_industry)}</span><span class="num">${fx(r["weight_%"], 1)}%</span></div>`).join("")}</div>` : ""}
       </div>
+    </div>
+    <div class="grid g2" style="margin-top:16px">
+      <div class="card flush"><h2>Biggest exposures, funds included</h2><p class="sub">What you own directly plus what your funds hold of it (their top holdings)</p>
+        ${table([{ k: "ticker", label: "Ticker", fmt: tkCell }, { k: "name", label: "Name", fmt: (v) => `<span class="small muted clip" style="display:inline-block;max-width:180px">${esc(v || "")}</span>` }, { k: "direct", label: "Direct", n: true, fmt: (v) => money(v) }, { k: "via_funds", label: "Via funds", n: true, fmt: (v) => money(v) }, { k: "weight_%", label: "Total", n: true, fmt: (v) => fx(v, 1) + "%" }], (H.by_name || []).slice(0, 15), { empty: "No look-through yet." })}
+      </div>
+      ${cryptoCard(H.crypto, true)}
     </div>
     <div class="card flush" style="margin-top:16px"><h2>Positions</h2><p class="sub">All accounts combined. Click a column to sort.</p>
       ${table([{ k: "ticker", label: "Ticker", fmt: (v, r) => `<a href="#graph/holdings" class="tk" style="text-decoration:none">${esc(v)}</a>` }, { k: "description", label: "Name", fmt: (v) => `<span class="small muted clip" style="display:inline-block;max-width:240px">${esc(v)}</span>` }, { k: "sector", label: "Sector", cls: "small" }, { k: "value", label: "Value", n: true, fmt: (v) => money(v) }, { k: "weight_%", label: "Weight", n: true, fmt: (v) => fx(v, 1) + "%" }, { k: "gain_%", label: "Gain", n: true, fmt: (v) => `<span class="${tone(v)}">${sgn(v, 0)}</span>` }, { k: "ret_5d_vs_spy_%", label: "5d vs SPY", n: true, fmt: (v) => `<span class="${tone(v)}">${sgn(v, 1)}</span>` }, { k: "alerts", label: "", fmt: (v) => (v ? pill("WARN", String(v)) : "") }], pos)}
     </div>`;
+}
+
+function cryptoCard(c, flush = false) {
+  if (!c) return flush ? `<div class="card"><h2>Crypto (Coinbase)</h2><p class="sub">Watch only</p><div class="empty">Not connected. Add a View-only Coinbase key (dashboard/README.md).</div></div>` : "";
+  if (c.error) return `<div class="card" style="margin-top:16px"><h2>Crypto (Coinbase)</h2><p class="sub">Watch only</p><div class="empty">${esc(c.error)}</div></div>`;
+  return `<div class="card flush"${flush ? "" : ` style="margin-top:16px"`}><div class="card-head"><div><h2>Crypto (Coinbase)</h2><p class="sub">Watch only: balances from a View-only key. Not part of the signals or the paper book.</p></div><div style="padding-right:20px;text-align:right"><div class="num" style="font-size:20px;font-weight:600">${money(c.total_value)}</div><div class="small ${tone(c.unrealized_pnl)}">${isNum(c.unrealized_pnl) ? (c.unrealized_pnl < 0 ? "−" : "+") + money(Math.abs(c.unrealized_pnl)) : ""} ${isNum(c["pnl_%"]) ? `(${sgn(c["pnl_%"], 1)})` : ""}</div></div></div>
+    ${table([{ k: "asset", label: "Asset", fmt: tkCell }, { k: "amount", label: "Amount", n: true, fmt: (v) => (isNum(v) ? (+v).toLocaleString(undefined, { maximumFractionDigits: 6 }) : "–") }, { k: "value", label: "Value", n: true, fmt: (v) => money(v) }, { k: "cost_basis", label: "Cost", n: true, fmt: (v, r) => (r.is_cash ? "–" : money(v)) }, { k: "pnl_%", label: "P&L", n: true, fmt: (v) => `<span class="${tone(v)}">${sgn(v, 1)}</span>` }], c.positions, { empty: "No balances." })}</div>`;
 }
 
 function hexRgb(h) { h = h.replace("#", ""); if (h.length === 3) h = h.split("").map((c) => c + c).join(""); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) || 0); }
