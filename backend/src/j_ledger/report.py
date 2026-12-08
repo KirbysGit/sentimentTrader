@@ -113,6 +113,28 @@ def _confidence_section(day: str) -> List[str]:
     return lines
 
 
+def _leads_section(day: str) -> List[str]:
+    from src.k_discovery import leads as L
+    fs = L.files()
+    w = _read(fs["weights"])
+    if w.empty:
+        return []
+    lines = ["## Small-cap leads watchlist", "",
+             "Four near-miss inputs on point-in-time Russell 2000 names: insider cluster buys, Reddit spread to new "
+             "subreddits, big news that got a shrug, and a viral-peak AVOID flag. Picks (confidence >= "
+             f"{L.MIN_CONFIDENCE:.0%}, max {L.MAX_PICKS} a night) go to the paper book's discovery sleeve. Each lead's "
+             "weight blends its research prior with its own live record; every change is logged.", "",
+             _table(w, ["lead", "horizon", "status", "prior_mean_%", "n_live", "live_mean_%", "live_t", "est_mean_%"], 10)]
+    wl = _read(fs["watchlist"])
+    if not wl.empty:
+        lines += [f"Tonight's shortlist ({wl['date'].iloc[0]}):", "",
+                  _table(wl, ["ticker", "leads", "expected_excess_5d_%", "confidence", "band", "status"], 15)]
+    adj = _read(fs["adjustments"])
+    if not adj.empty:
+        lines += ["Latest weight changes:", "", _table(adj.tail(6), ["date", "lead", "old_status", "new_status", "reason"], 6)]
+    return lines
+
+
 def _discovery_section(day: str) -> List[str]:
     from src.k_discovery import discovery as D
     fs = D.files()
@@ -263,7 +285,7 @@ def build_report(steps: Optional[Dict[str, str]] = None, day: Optional[str] = No
             lines += [f"{n_old} older version(s) (before a sign flip or recipe change) keep their record in data/ledger/scorecard.csv.", ""]
 
     # --- confidence, discovery, segments (each section is optional: a failure only drops that section)
-    for section in (_confidence_section, _discovery_section, _segments_section):
+    for section in (_confidence_section, _discovery_section, _leads_section, _segments_section):
         try:
             lines += section(day)
         except Exception as ex:

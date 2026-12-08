@@ -485,7 +485,8 @@ def publish_to_signals(tonight: pd.DataFrame, day: pd.Timestamp) -> int:
     f = paths.signals_dir / f"signals_{day:%Y%m%d}.csv"
     sig = pd.read_csv(f) if f.exists() else pd.DataFrame(columns=["ticker", "date", "score", "rank", "pick", "inputs_used"])
     if "sleeve" in sig.columns:
-        sig = sig[sig["sleeve"].fillna("core") != "discovery"]
+        # drop only this rule's own rows: the leads watchlist (leads.py) also writes discovery rows.
+        sig = sig[~((sig["sleeve"].fillna("core") == "discovery") & (sig["inputs_used"].astype(str) == SIGNAL_ID))]
     if tonight is None or tonight.empty:
         if f.exists():
             sig.to_csv(f, index=False)

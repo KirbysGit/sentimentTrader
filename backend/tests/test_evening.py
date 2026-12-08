@@ -15,6 +15,9 @@ def _redirect(tmp, monkeypatch):
     monkeypatch.setattr(paths, "input_status_path", tmp / "input_status.csv")
     monkeypatch.setattr(paths, "input_status_history_path", tmp / "input_status_history.csv")
     monkeypatch.setattr(paths, "prices_path", tmp / "prices.csv")
+    monkeypatch.setattr(paths, "market_dir", tmp / "market")          # small-cap files (leads step)
+    monkeypatch.setattr(paths, "discovery_dir", tmp / "discovery")
+    monkeypatch.setattr("src.i_pipeline.smallcap._get", lambda url, timeout=30: (_ for _ in ()).throw(OSError("offline")))
     monkeypatch.setattr(paths, "ensure_dirs", lambda: None)
     for name in ("predictions", "outcomes", "scorecard", "status", "events"):
         monkeypatch.setattr(L, f"{name}_path", tmp / "ledger_dir" / f"{name}.csv")
@@ -30,6 +33,7 @@ def test_failing_step_does_not_stop_the_rest(tmp_path, monkeypatch):
     res = evening.run_evening(model=False, paper=False, replay_days=40)
     assert res["snapshots"].startswith("FAILED") and "yahoo down" in res["snapshots"]
     assert res["ledger"].startswith("ok") and res["report"].startswith("ok")
+    assert "leads" in res and "smallcap" in res                     # ran (or failed) on their own, report still built
     text = (tmp_path / "reports_dir" / "latest.md").read_text()
     for section in ("## Summary", "## What changed", "## What happened", "## What each signal predicted tonight",
                     "## Signal scorecard", "## Data snapshots"):

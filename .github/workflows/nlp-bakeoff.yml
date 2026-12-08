@@ -5,16 +5,18 @@
 # history (and for re-running the comparison by hand). Run it from Actions > nlp-bakeoff > Run workflow.
 # The public log shows only the number tables; the full report with example texts stays in the snapshot
 # (data/pipeline/nlp_bakeoff/latest.md). task=meme_eval runs scripts/eval/meme_eval.py instead
-# (report: data/pipeline/meme_eval/latest.md). Research only: it never looks at the locked holdout window.
+# (report: data/pipeline/meme_eval/latest.md). task=smallcap_eval downloads the point-in-time Russell 2000 list
+# + small-cap prices into the snapshot and runs scripts/eval/smallcap_eval.py (report: data/pipeline/smallcap/).
+# Research only: it never looks at the locked holdout window.
 name: nlp-bakeoff
 
 on:
   workflow_dispatch:
     inputs:
       task:
-        description: "bakeoff = score + compare judges; meme_eval = meme language + crowd spread report (1/2/5 days)"
+        description: "bakeoff = score + compare judges; meme_eval = meme language + crowd spread report (1/2/5 days); smallcap_eval = Russell 2000 universe + leads re-test"
         type: choice
-        options: [bakeoff, meme_eval]
+        options: [bakeoff, meme_eval, smallcap_eval]
         default: bakeoff
       budget_min:
         description: "Minutes of model scoring (all judges together)"
@@ -45,6 +47,8 @@ jobs:
       RTSA_NLP_API_KEY: ${{ secrets.RTSA_NLP_API_KEY }}
       RTSA_NLP_API_URL: ${{ vars.RTSA_NLP_API_URL }}
       RTSA_NLP_API_MODEL: ${{ vars.RTSA_NLP_API_MODEL }}
+      # SEC contact for its company list (smallcap_eval's fallback universe); a secret because the repo is public.
+      RTSA_SEC_USER_AGENT: ${{ secrets.RTSA_SEC_USER_AGENT }}
     steps:
       - uses: actions/checkout@v4
 
@@ -74,8 +78,13 @@ jobs:
         timeout-minutes: 120
         run: python scripts/eval/meme_eval.py --public
 
+      - name: Small-cap universe + leads re-test
+        if: inputs.task == 'smallcap_eval'
+        timeout-minutes: 150
+        run: python scripts/eval/smallcap_eval.py --fetch --public
+
       - name: Score + compare
-        if: inputs.task != 'meme_eval'
+        if: inputs.task == 'bakeoff'
         timeout-minutes: 320
         run: |
           budget="${{ inputs.budget_min }}"
