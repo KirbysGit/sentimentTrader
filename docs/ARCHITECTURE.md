@@ -666,7 +666,12 @@ and data snapshot health.
   over 60 days has t ~2.4, below the bar and in the "buying is bad" direction. Short interest, reaction and
   Wikipedia features are noise; Wikipedia attention per dollar traded flipped sign (t -3.5 against the learned
   direction), which is a warning sign, not an edge. "News that gets a shrug" looks promising (t ~2.1) on only
-  12 months. Insider buying awaits SEC access.
+  12 months.
+- Insider buying (2026-12-07, SEC data 2017 to mid-October, pre-holdout): **none passes**. Any insider purchase
+  in an S&P 500 stock is ~0 vs SPY at 5/20/60 days (4,061 events). The only lead is **cluster buying** (2+
+  insiders within ~2 months, 751 events): +0.39% over 5 days (t 1.7) and +1.23% over 60 days (t 1.7, positive
+  in 6 of 9 years), short of the bar. CEO/CFO buys show a small 5-day bump (t 1.3) and run the wrong way over
+  the full walk-forward record. Discretionary insider sales predict nothing.
 - Small-cap re-test (2026-12-07, pre-holdout, Oct 2025 to Nov 2026, ~1,850 tradable names a day): iShares'
   files couldn't be parsed from GitHub's runners, so the run used the dollar-volume Russell-2000-like list
   (survivorship bias: leans optimistic). **Viral peak is a real warning sign on small caps**: after a name's

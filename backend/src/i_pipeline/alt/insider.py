@@ -163,6 +163,7 @@ def cik_map(http: Optional[Polite] = None) -> Dict[int, str]:
     """issuer CIK -> ticker for every listed company (SEC's own list, refreshed weekly)."""
     p = paths.insider_dir / "company_tickers.json"
     import json, time
+    p.parent.mkdir(parents=True, exist_ok=True)
     if not p.exists() or time.time() - p.stat().st_mtime > 7 * 86400:
         try:
             r = (http or _http()).get(TICKERS_URL)
