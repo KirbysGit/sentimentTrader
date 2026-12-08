@@ -6,7 +6,7 @@ explain the flow to someone else in a few minutes, and so the weak spots are eas
 **Keep this file current.** Any change to a stage (new input, new rule, new threshold, new step) updates
 the matching section here in the same pull request.
 
-Last updated: 2026-12-08 (two WSB-trained NLP judges, `wsb` and `conviction` (stage 2b); reused free tools: **luck tests** next to the pass bar (false discovery rate with
+Last updated: 2026-12-08 (**SentimentTrader dashboard** (stage 11): a static site on GitHub Pages fed by an encrypted nightly summary; earlier the same day: two WSB-trained NLP judges, `wsb` and `conviction` (stage 2b); reused free tools: **luck tests** next to the pass bar (false discovery rate with
 statsmodels, data-snooping test with arch) plus a research re-rank of every near-miss; nightly **data checks** with
 pandera; **Alpaca daily bars** fill prices Yahoo fails to return; earlier the same day: stock relationship **graph**: industry, co-movement, 10-K supply-chain and shared-director
 layers, turned into 22 neighbor inputs, plus 14 **domain** inputs (sector and sub-industry as their own series); earlier: small-cap test universe: point-in-time Russell 2000 from free iShares files; nightly
@@ -64,6 +64,7 @@ flowchart TD
     CF --> RP["10. Evening report<br/>data/reports/latest.md"]
     PT --> RP
     LG --> RP
+    RP --> DB["11. Dashboard<br/>encrypted summary -> GitHub Pages<br/>runs, P&L, signals, hype, graph"]
 ```
 
 If the diagram doesn't render where you're reading this, the same flow in words:
@@ -84,6 +85,8 @@ If the diagram doesn't render where you're reading this, the same flow in words:
 9. **Paper trading** follows the picks with a $1,000 book in a fake-money Alpaca account, with sizing
    limits, stops for small names and time-based exits.
 10. The **evening report** says what was predicted, what happened, and what changed.
+11. The **dashboard** (SentimentTrader site) shows the same night at a glance: run status per step, the paper
+    book vs SPY, every input's verdict and live record, the hype lists, and the stock graph.
 
 Off to the side, the **discovery watchlist** looks for lesser-known names outside the S&P 500 whose
 mentions are accelerating from a quiet base. It keeps its own research record, and its picks also trade in
@@ -100,6 +103,7 @@ snapshots on the `data-store` release (`backend/scripts/ci/data_store.py`, 10 ni
 | step | what | can it break collection? |
 |---|---|---|
 | collection (stages 1-4) | Reddit posts, processing, prices | it *is* collection |
+| dashboard (workflow steps after the data push) | encrypted summary + static site to GitHub Pages | **no**: runs after the data is saved, `continue-on-error`, deploy is its own job |
 | evening steps (`src/evening.py`) | snapshots, nlp, altdata, graph, model, dictionary, checks, segments, ledger, discovery, smallcap, leads, confidence, paper, shadow, report | **no**: each step is wrapped on its own, runs after collection, and a failure only marks that step FAILED in the report |
 
 Turn every evening step off with `RTSA_EVENING=0`. Run them by hand: `python scripts/pipeline/run_evening.py`
@@ -646,6 +650,39 @@ StepM, family SPA p after the monthly re-check), **discovery** (picks, sleeve re
 prior, live record and status, tonight's shortlist, weight changes), **segment tilts**, paper trading,
 and data snapshot health.
 
+### 11. Dashboard (seeing the system at a glance)
+
+`backend/src/n_dashboard/export.py` (data) + `dashboard/` (site: plain HTML/CSS/JS, no build step, no libraries)
+-> GitHub Pages, published by `.github/workflows/nightly.yml` every night and by `.github/workflows/dashboard.yml`
+when the site changes (or by hand).
+
+- **What it shows.** Overview (book vs SPY, last run, inputs passing, tonight's call, leads, Reddit top, ledger
+  counts); Runs (live GitHub Actions history from the public API + an evening-step matrix with each step's
+  message and time, data checks); Performance (book and SPY, book minus SPY, A/B/C shadow books, discovery
+  sleeve, last orders); Signals (strongest inputs vs the pass bar, luck tests, ledger scorecard, confidence
+  ranges, status changes); Hype (Reddit 7-day attention with 30-day sparklines, news counts with the latest
+  headline, small-cap leads, discovery candidates, viral-peak avoid list, each lead's record); Graph (every
+  company with a GICS sector, grouped by sector and sub-industry; links: co-movement, supply chain, shared
+  directors, competitors, 10-K mentions; color = last 5 days vs SPY, size = Reddit mentions; click for neighbors).
+- **How the data gets there safely.** `export.build()` reads only files the evening already wrote and keeps
+  summaries (no keys, account numbers, raw posts or logs). The repo and its Pages site are public, so
+  `scripts/ci/build_dashboard.py` encrypts the JSON (AES-256-GCM, key from the `DASHBOARD_PASSPHRASE` secret via
+  PBKDF2) and the browser decrypts it after you type the passphrase once. Without the secret the site ships with
+  no data. `--plain` (unencrypted, for local previews) refuses to run on Actions.
+- **Each section on its own.** A broken section is left empty and named in a banner; the rest still shows.
+- `dashboard/index.html?demo` shows synthetic numbers (`demo.json`, `scripts/ci/dashboard_demo.py`).
+
+Weaknesses and bottlenecks:
+- **Once a night.** The site is as fresh as the last nightly run (plus the live GitHub run list); nothing
+  intraday.
+- **Graph = S&P names only.** Nodes come from `industries.csv` (GICS list); discovery and small-cap names have
+  no sector there, so they show in the Hype tab but not on the graph. Edges are capped (4 per company per
+  layer, 3 for co-movement at rho >= 0.5) to keep the page fast, so it is a view, not the full graph.
+- **Passphrase on the device.** "Remember on this device" keeps it in the browser's local storage; use the lock
+  button on shared computers. Anyone with the passphrase can read the summary, nothing more.
+- **Export reads prices_daily.csv in chunks** for 5-day returns and co-movement; it adds a little time after
+  the data push, never to collection.
+
 ---
 
 ## Where the system stands today (2026-12-07)
@@ -725,5 +762,6 @@ and data snapshot health.
 | NLP judges + bake-off | `src/l_nlp/`, `src/i_pipeline/sources/nlp.py`, `scripts/eval/nlp_bakeoff.py` |
 | WSB slang, meme + crowd spread | `src/l_nlp/slang.py`, `src/l_nlp/meme_eval.py`, `src/i_pipeline/sources/crowd.py`, `scripts/eval/meme_eval.py` |
 | paper trading | `src/h_trade/` |
+| dashboard | `src/n_dashboard/export.py`, `scripts/ci/build_dashboard.py`, `scripts/ci/dashboard_demo.py`, `../dashboard/` (site), `../.github/workflows/dashboard.yml` |
 | detailed notes | `INPUT_PIPELINE.md`, `EVENING.md` |
 | outputs | `data/pipeline/`, `data/nlp/`, `data/ledger/`, `data/discovery/`, `data/trading/`, `data/reports/` |

@@ -1,0 +1,200 @@
+"""Write dashboard/demo.json: SYNTHETIC numbers in the same shape as src/n_dashboard/export.build(), so the site
+can be seen (dashboard/index.html?demo) before the first real nightly export. Nothing in it is real.
+
+    python scripts/ci/dashboard_demo.py
+"""
+from __future__ import annotations
+
+import json
+import random
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+out_path = Path(__file__).resolve().parents[3] / "dashboard" / "demo.json"
+
+COMPANIES = [  # ticker, name, sector, sub-industry (public GICS labels)
+    ("AAPL", "Apple", "Information Technology", "Technology Hardware"), ("MSFT", "Microsoft", "Information Technology", "Systems Software"),
+    ("NVDA", "Nvidia", "Information Technology", "Semiconductors"), ("AMD", "AMD", "Information Technology", "Semiconductors"),
+    ("AVGO", "Broadcom", "Information Technology", "Semiconductors"), ("INTC", "Intel", "Information Technology", "Semiconductors"),
+    ("QCOM", "Qualcomm", "Information Technology", "Semiconductors"), ("MU", "Micron", "Information Technology", "Semiconductors"),
+    ("AMAT", "Applied Materials", "Information Technology", "Semiconductor Equipment"), ("LRCX", "Lam Research", "Information Technology", "Semiconductor Equipment"),
+    ("KLAC", "KLA", "Information Technology", "Semiconductor Equipment"), ("ORCL", "Oracle", "Information Technology", "Application Software"),
+    ("CRM", "Salesforce", "Information Technology", "Application Software"), ("ADBE", "Adobe", "Information Technology", "Application Software"),
+    ("NOW", "ServiceNow", "Information Technology", "Systems Software"), ("PLTR", "Palantir", "Information Technology", "Application Software"),
+    ("CSCO", "Cisco", "Information Technology", "Communications Equipment"), ("ANET", "Arista", "Information Technology", "Communications Equipment"),
+    ("DELL", "Dell", "Information Technology", "Technology Hardware"), ("SMCI", "Super Micro", "Information Technology", "Technology Hardware"),
+    ("GOOGL", "Alphabet", "Communication Services", "Interactive Media"), ("META", "Meta", "Communication Services", "Interactive Media"),
+    ("NFLX", "Netflix", "Communication Services", "Movies & Entertainment"), ("DIS", "Disney", "Communication Services", "Movies & Entertainment"),
+    ("T", "AT&T", "Communication Services", "Telecom Services"), ("VZ", "Verizon", "Communication Services", "Telecom Services"),
+    ("TMUS", "T-Mobile", "Communication Services", "Telecom Services"), ("AMZN", "Amazon", "Consumer Discretionary", "Broadline Retail"),
+    ("TSLA", "Tesla", "Consumer Discretionary", "Automobiles"), ("F", "Ford", "Consumer Discretionary", "Automobiles"),
+    ("GM", "General Motors", "Consumer Discretionary", "Automobiles"), ("HD", "Home Depot", "Consumer Discretionary", "Home Improvement"),
+    ("LOW", "Lowe's", "Consumer Discretionary", "Home Improvement"), ("NKE", "Nike", "Consumer Discretionary", "Apparel"),
+    ("SBUX", "Starbucks", "Consumer Discretionary", "Restaurants"), ("MCD", "McDonald's", "Consumer Discretionary", "Restaurants"),
+    ("CMG", "Chipotle", "Consumer Discretionary", "Restaurants"), ("WMT", "Walmart", "Consumer Staples", "Consumer Staples Retail"),
+    ("COST", "Costco", "Consumer Staples", "Consumer Staples Retail"), ("PG", "Procter & Gamble", "Consumer Staples", "Household Products"),
+    ("KO", "Coca-Cola", "Consumer Staples", "Soft Drinks"), ("PEP", "PepsiCo", "Consumer Staples", "Soft Drinks"),
+    ("JPM", "JPMorgan", "Financials", "Diversified Banks"), ("BAC", "Bank of America", "Financials", "Diversified Banks"),
+    ("WFC", "Wells Fargo", "Financials", "Diversified Banks"), ("C", "Citigroup", "Financials", "Diversified Banks"),
+    ("GS", "Goldman Sachs", "Financials", "Investment Banking"), ("MS", "Morgan Stanley", "Financials", "Investment Banking"),
+    ("V", "Visa", "Financials", "Transaction Processing"), ("MA", "Mastercard", "Financials", "Transaction Processing"),
+    ("PYPL", "PayPal", "Financials", "Transaction Processing"), ("COIN", "Coinbase", "Financials", "Financial Exchanges"),
+    ("UNH", "UnitedHealth", "Health Care", "Managed Health Care"), ("LLY", "Eli Lilly", "Health Care", "Pharmaceuticals"),
+    ("JNJ", "Johnson & Johnson", "Health Care", "Pharmaceuticals"), ("PFE", "Pfizer", "Health Care", "Pharmaceuticals"),
+    ("MRK", "Merck", "Health Care", "Pharmaceuticals"), ("ABBV", "AbbVie", "Health Care", "Biotechnology"),
+    ("AMGN", "Amgen", "Health Care", "Biotechnology"), ("ISRG", "Intuitive Surgical", "Health Care", "Health Care Equipment"),
+    ("XOM", "Exxon Mobil", "Energy", "Integrated Oil & Gas"), ("CVX", "Chevron", "Energy", "Integrated Oil & Gas"),
+    ("COP", "ConocoPhillips", "Energy", "Oil & Gas E&P"), ("OXY", "Occidental", "Energy", "Oil & Gas E&P"),
+    ("SLB", "Schlumberger", "Energy", "Oil & Gas Equipment"), ("BA", "Boeing", "Industrials", "Aerospace & Defense"),
+    ("LMT", "Lockheed Martin", "Industrials", "Aerospace & Defense"), ("RTX", "RTX", "Industrials", "Aerospace & Defense"),
+    ("GE", "GE Aerospace", "Industrials", "Aerospace & Defense"), ("CAT", "Caterpillar", "Industrials", "Construction Machinery"),
+    ("DE", "Deere", "Industrials", "Construction Machinery"), ("UPS", "UPS", "Industrials", "Air Freight & Logistics"),
+    ("FDX", "FedEx", "Industrials", "Air Freight & Logistics"), ("UBER", "Uber", "Industrials", "Passenger Ground Transport"),
+    ("NEE", "NextEra", "Utilities", "Electric Utilities"), ("DUK", "Duke Energy", "Utilities", "Electric Utilities"),
+    ("SO", "Southern Co", "Utilities", "Electric Utilities"), ("VST", "Vistra", "Utilities", "Independent Power Producers"),
+    ("CEG", "Constellation", "Utilities", "Independent Power Producers"), ("PLD", "Prologis", "Real Estate", "Industrial REITs"),
+    ("AMT", "American Tower", "Real Estate", "Telecom Tower REITs"), ("EQIX", "Equinix", "Real Estate", "Data Center REITs"),
+    ("LIN", "Linde", "Materials", "Industrial Gases"), ("FCX", "Freeport-McMoRan", "Materials", "Copper"),
+    ("NEM", "Newmont", "Materials", "Gold"), ("DOW", "Dow", "Materials", "Commodity Chemicals"),
+]
+SUPPLY = [("AAPL", "AVGO"), ("AAPL", "QCOM"), ("NVDA", "MU"), ("AMD", "MU"), ("NVDA", "SMCI"), ("NVDA", "DELL"), ("AMAT", "INTC"),
+          ("LRCX", "MU"), ("KLAC", "INTC"), ("TSLA", "LIN"), ("BA", "GE"), ("BA", "RTX"), ("AMZN", "UPS"), ("AMZN", "FDX"),
+          ("WMT", "PG"), ("COST", "KO"), ("MSFT", "NVDA"), ("META", "NVDA"), ("GOOGL", "AVGO"), ("ANET", "AVGO"), ("CEG", "MSFT"), ("VST", "AMZN")]
+COMP = [("AMD", "INTC"), ("AMD", "NVDA"), ("KO", "PEP"), ("V", "MA"), ("HD", "LOW"), ("F", "GM"), ("UPS", "FDX"), ("WMT", "COST"),
+        ("CRM", "ORCL"), ("NFLX", "DIS"), ("T", "VZ"), ("VZ", "TMUS"), ("XOM", "CVX"), ("LMT", "RTX"), ("JPM", "BAC"), ("GS", "MS"), ("PYPL", "V")]
+PEOPLE = [("JPM", "GE"), ("AAPL", "NKE"), ("DIS", "SBUX"), ("PG", "GE"), ("MSFT", "UBER"), ("CAT", "DE"), ("MRK", "PFE"), ("GOOGL", "AMGN")]
+
+
+def main() -> None:
+    rnd = random.Random(42)
+    today = date(2026, 12, 8)
+    days = [today - timedelta(days=i) for i in range(70, -1, -1)]
+    tdays = [d for d in days if d.weekday() < 5]
+
+    # paper book vs SPY: a slow random walk each
+    book, spy, eq = 0.0, 0.0, []
+    for d in tdays:
+        spy += rnd.gauss(0.05, 0.8)
+        book += rnd.gauss(0.05, 0.8) * 0.9 + (spy - book) * 0.15
+        eq.append({"date": d.isoformat(), "book_value": round(1000 * (1 + book / 100), 2), "book_return_%": round(book, 3),
+                   "spy_return_%": round(spy, 3), "book_vs_spy_%": round(book - spy, 3)})
+    shadow = []
+    for v, drift in (("A", 0.02), ("B", 0.0), ("C", -0.03)):
+        x = 0.0
+        for d in tdays[-30:]:
+            x += rnd.gauss(drift, 0.25)
+            shadow.append({"date": d.isoformat(), "variant": v, "value": round(1000 * (1 + x / 100), 2), "return_%": round(x + 1, 3),
+                           "spy_return_%": 1.0, "vs_spy_%": round(x, 3), "mode": "spy" if v == "B" else "picks", "names": 1})
+
+    steps = ["snapshots", "nlp", "altdata", "graph", "model", "dictionary", "checks", "segments", "ledger", "discovery",
+             "smallcap", "leads", "confidence", "paper", "shadow", "report"]
+    details = {"model": "no input passes -> hold SPY", "ledger": "64 picks recorded, 58 resolved", "paper": "ok (spy_hold), 0 orders, book $1004.12",
+               "graph": "industry 3,912 links, people 611 links, supply 1,204 links", "nlp": "6 judges, 1,842 texts", "leads": "flags 41, picks: none"}
+    recent = []
+    for i, d in enumerate(reversed(days[-14:])):
+        st = {}
+        for s in steps:
+            fail = (i == 3 and s == "snapshots") or (i == 8 and s == "altdata")
+            secs = rnd.randint(2, 40) * (12 if s in ("nlp", "model", "graph") else 1)
+            st[s] = {"status": "FAILED" if fail else "ok", "detail": ("ConnectionError: Yahoo options timed out" if fail else details.get(s, "")), "secs": secs}
+        when = datetime(d.year, d.month, d.day, 23, 40, tzinfo=timezone.utc)
+        recent.append({"run_id": when.strftime("%Y%m%d_%H%M%S"), "when": when.isoformat(), "steps": st,
+                       "failed": sum(v["status"] == "FAILED" for v in st.values()), "secs": sum(v["secs"] for v in st.values())})
+
+    feats = ["reddit.mentions_z20", "news.shrug_5d", "domain.sector_hype", "graph.industry_catchup_5d", "options.skew_30d", "insider.cluster_buy_30d",
+             "crowd.new_subs_3d", "price.reversal_5d", "wiki.views_z20", "shorts.days_to_cover", "nlp_wsb.tone_3d", "nlp_meme.hype_1d"]
+    top = [{"feature": f, "status": "FAIL", "sign": rnd.choice([-1, 1]), "oos_ic_12m": round(rnd.uniform(-0.03, 0.03), 4),
+            "oos_t_12m": round(3.05 - i * 0.22 + rnd.uniform(-0.1, 0.1), 2), "oos_t_all": round(rnd.uniform(0.5, 2.5), 2), "pass_bar": 3.11}
+           for i, f in enumerate(feats)]
+    luck = [{"feature": r["feature"], "status": "FAIL", "oos_t_12m": r["oos_t_12m"], "p": round(0.002 + i * 0.01, 3),
+             "q_bh": round(0.2 + i * 0.05, 3), "bh_pass": False, "stepm_keep": False} for i, r in enumerate(top[:8])]
+    signals = [{"signal_id": "input." + f, "version": "v" + str(rnd.randint(100, 999)), "status": s, "weight_mult": w, "n_resolved": rnd.randint(20, 60),
+                "mean_excess_5d_%": round(rnd.gauss(0, 0.4), 3), "hit_rate_%": round(rnd.uniform(42, 58), 1), "paper_pnl_%": round(rnd.gauss(0, 1.5), 3),
+                "t_recent": round(rnd.gauss(0, 1.2), 2)}
+               for f, (s, w) in zip(feats, [("ACTIVE", 1.2), ("ACTIVE", 1.0), ("WARMING_UP", 1.0), ("WARMING_UP", 1.0), ("DOWNWEIGHTED", 0.5), ("PARKED", 0.0)] * 2)]
+    signals.insert(0, {"signal_id": "model.combined", "version": "v101", "status": "WARMING_UP", "weight_mult": 1.0, "n_resolved": 12,
+                       "mean_excess_5d_%": 0.08, "hit_rate_%": 50.0, "paper_pnl_%": 0.2, "t_recent": 0.31})
+    conf = [{"subject": s["signal_id"], "n_results": s["n_resolved"], "confidence": round(rnd.uniform(0.3, 0.8), 3),
+             "band": rnd.choice(["LOW", "MEDIUM", "LOW"]), "edge_mid_%": round(rnd.gauss(0.05, 0.2), 3)} for s in signals[:10]]
+    for c in conf:
+        c["edge_low_%"], c["edge_high_%"] = round(c["edge_mid_%"] - 0.6, 3), round(c["edge_mid_%"] + 0.6, 3)
+
+    hype_t = ["NVDA", "TSLA", "PLTR", "AMD", "AAPL", "SMCI", "COIN", "META", "AMZN", "MSFT", "GME", "RKLB", "SOFI", "HOOD", "INTC"]
+    reddit, series = [], {}
+    for i, t in enumerate(hype_t):
+        base = 400 / (i + 1.5)
+        vals = [max(0, int(base * (1 + 0.6 * (k / 30) * (1 if i % 3 else -0.5)) + rnd.gauss(0, base * 0.25))) for k in range(30)]
+        m7, p7 = sum(vals[-7:]), sum(vals[-14:-7])
+        reddit.append({"ticker": t, "mentions_1d": vals[-1], "mentions_7d": m7, "prev_7d": p7, "change_%": round(100 * (m7 / p7 - 1), 1) if p7 else None,
+                       "engagement_7d": m7 * rnd.randint(8, 30), "subs": rnd.randint(2, 7), "sentiment": round(rnd.uniform(-0.2, 0.4), 3)})
+        series[t] = vals
+    reddit.sort(key=lambda r: -r["mentions_7d"])
+    heads = ["beats estimates, raises guidance; shares slip after hours", "announces $2B buyback", "downgraded to neutral on valuation",
+             "wins multi-year cloud contract", "CEO to step down at year end", "unveils new AI accelerator", "recall widens to 40,000 vehicles"]
+    news = [{"ticker": t, "headlines": rnd.randint(3, 18), "latest": f"{t} {rnd.choice(heads)}", "latest_at": f"2026-12-08T{rnd.randint(12, 21)}:15:00",
+             "source": "benzinga"} for t in ["NVDA", "TSLA", "AAPL", "INTC", "UNH", "BA", "AVGO", "ORCL", "LLY", "AMZN"]]
+    news.sort(key=lambda r: -r["headlines"])
+
+    small = ["RXRX", "ACHR", "LUNR", "IONQ", "BBAI", "SOUN", "KTOS", "ASTS", "OKLO", "NNE"]
+    cands = [{"date": today.isoformat(), "ticker": t, "recent_mentions": rnd.randint(6, 40), "base_rate": round(rnd.uniform(0.3, 2.5), 2),
+              "ratio": round(rnd.uniform(3, 14), 1), "sources": rnd.choice(["reddit", "reddit+news", "news"]), "news_recent": rnd.randint(0, 5)} for t in small]
+    cands.sort(key=lambda r: -r["ratio"])
+    watch = [{"ticker": t, "leads": l, "expected_excess_5d_%": round(rnd.uniform(-0.2, 0.9), 2), "confidence": round(rnd.uniform(0.45, 0.8), 3),
+              "band": "MEDIUM", "status": s}
+             for t, l, s in [("KTOS", "insider_cluster", "pick"), ("LUNR", "new_subs|news_shrug", "pick"), ("ACHR", "new_subs", "watch"),
+                             ("SOUN", "viral_top", "avoid: viral peak"), ("OKLO", "news_shrug", "watch"), ("RXRX", "insider_cluster", "watch")]]
+    lead_w = [{"lead": l, "horizon": h, "status": s, "prior_mean_%": p, "n_live": n, "live_mean_%": lm, "live_t": lt, "est_mean_%": e}
+              for l, h, s, p, n, lm, lt, e in [("insider_cluster", 5, "ACTIVE", 0.4, 18, 0.62, 1.1, 0.5), ("new_subs", 5, "ACTIVE", 0.75, 23, 0.21, 0.4, 0.4),
+                                                ("news_shrug", 5, "WARMING_UP", 0.3, 6, -0.4, -0.5, 0.2), ("viral_top", 2, "ACTIVE", -0.3, 31, -0.55, -1.4, -0.45)]]
+
+    nodes = []
+    for t, name, sec, sub in COMPANIES:
+        m = next((r["mentions_7d"] for r in reddit if r["ticker"] == t), None)
+        nodes.append({"ticker": t, "name": name, "sector": sec, "sub_industry": sub, "ret_5d_vs_spy_%": round(rnd.gauss(0, 2.4), 3),
+                      "mentions_7d": m, "pick": False})
+    tick = [c[0] for c in COMPANIES]
+    corr = []
+    for i, (t, _, sec, sub) in enumerate(COMPANIES):
+        peers = [c[0] for c in COMPANIES if c[3] == sub and c[0] != t]
+        for p in peers[:2]:
+            if t < p:
+                corr.append({"a": t, "b": p, "layer": "corr", "w": round(rnd.uniform(0.5, 0.85), 3)})
+    edges = corr + [{"a": a, "b": b, "layer": "supply", "w": rnd.randint(1, 6)} for a, b in SUPPLY] \
+        + [{"a": a, "b": b, "layer": "competitor", "w": rnd.randint(1, 4)} for a, b in COMP] \
+        + [{"a": a, "b": b, "layer": "people", "w": 1} for a, b in PEOPLE] \
+        + [{"a": rnd.choice(tick), "b": rnd.choice(tick), "layer": "mention", "w": 1} for _ in range(25)]
+    edges = [e for e in edges if e["a"] != e["b"]]
+    layers = [{"layer": l, "links": sum(e["layer"] == l for e in edges)} for l in ("supply", "competitor", "mention", "people", "corr")]
+
+    d = {
+        "meta": {"schema": 1, "generated_at": datetime(2026, 12, 8, 23, 58, tzinfo=timezone.utc).isoformat()[:19] + "Z", "runner": "demo",
+                 "errors": {}, "prices_through": today.isoformat(), "synthetic": True},
+        "runs": {"recent": recent, "collection": {"log": recent[0]["run_id"], "status": "ok"}},
+        "checks": [{"check": "raw feed fresh: options", "level": "OK", "detail": "today"},
+                   {"check": "input went quiet: wiki.views_z20", "level": "WARN", "detail": "no new values for 3 days"},
+                   {"check": "feature store shape", "level": "OK", "detail": "503 names x 412 inputs"}],
+        "paper": {"equity": eq, "last_run": {"run_id": recent[0]["run_id"], "status": "ok", "mode": "spy_hold", "orders": 0, "book_value": eq[-1]["book_value"]},
+                  "decisions": [{"ticker": "SPY", "action": "hold", "side": "", "usd": 0, "target_usd": eq[-1]["book_value"], "reason": "no input passes: hold the baseline"}]},
+        "shadow": shadow,
+        "ledger": {"counts": {"ACTIVE": 4, "WARMING_UP": 5, "DOWNWEIGHTED": 2, "PARKED": 2}, "signals": signals,
+                   "events": [{"date": "2026-12-07", "signal_id": "input.price.reversal_5d", "from": "ACTIVE", "to": "DOWNWEIGHTED", "reason": "t_recent fell below 0"},
+                              {"date": "2026-12-04", "signal_id": "input.news.shrug_5d", "from": "WARMING_UP", "to": "ACTIVE", "reason": "20 results, t_recent 1.3"}]},
+        "inputs": {"counts": {"PASS": 0, "FAIL": 371, "PARKED": 28, "NEW": 13}, "top": top, "luck": luck, "family_spa_p": 0.31,
+                   "luck_as_of": "2026-12-01", "pass_bar": 3.11},
+        "confidence": {"date": today.isoformat(), "bar_t": 3.11, "n_tested": 412, "signals": conf, "picks": []},
+        "picks": {"date": today.isoformat().replace("-", ""), "n_scored": 503, "picks": [], "holding_spy": True},
+        "hype": {"reddit": reddit, "reddit_series": {"dates": [(today - timedelta(days=29 - k)).isoformat() for k in range(30)], "series": series},
+                 "reddit_as_of": today.isoformat(), "news": news, "news_as_of": "2026-12-08T21:15:00"},
+        "discovery": {"picks": [], "candidates": cands, "sleeve": {"n_picks": 46, "n_days": 19, "n_live": 12, "mean_excess_5d_%": 0.31,
+                                                                    "hit_rate_%": 52.0, "paper_pnl_%": 1.2, "t_stat": 0.8, "followthrough_%": 41.0}},
+        "leads": {"date": today.isoformat(), "watchlist": watch,
+                  "viral_peaks": [{"date": today.isoformat(), "ticker": t, "value": round(rnd.uniform(2, 9), 2)} for t in ("SOUN", "BBAI", "GME")],
+                  "weights": lead_w, "adjustments": []},
+        "graph": {"as_of": today.isoformat(), "nodes": nodes, "edges": edges, "layers": layers},
+    }
+    out_path.write_text(json.dumps(d, separators=(",", ":")), encoding="utf-8")
+    print(f"wrote {out_path} ({out_path.stat().st_size:,} bytes, synthetic)")
+
+
+if __name__ == "__main__":
+    main()
