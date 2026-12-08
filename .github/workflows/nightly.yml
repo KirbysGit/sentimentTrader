@@ -30,6 +30,8 @@ on:
 
 permissions:
   contents: write   # create the data-store release and upload snapshots
+  pages: write      # publish the dashboard (GitHub Pages)
+  id-token: write   # required by actions/deploy-pages
 
 concurrency:
   group: nightly-data   # never two runs on the same data at once
@@ -116,6 +118,41 @@ jobs:
         if: always() && steps.pull.outcome == 'success'
         run: python scripts/ci/data_store.py push ${{ inputs.force_push && '--force' || '' }}
 
+      # Dashboard (dashboard/ + an encrypted summary of tonight's run, backend/src/n_dashboard). It never fails the
+      # night: without the DASHBOARD_PASSPHRASE secret the site is published with no data.
+      - name: Build dashboard
+        id: dash
+        if: always() && steps.pull.outcome == 'success'
+        continue-on-error: true
+        env:
+          DASHBOARD_PASSPHRASE: ${{ secrets.DASHBOARD_PASSPHRASE }}
+        run: python scripts/ci/build_dashboard.py --site ../_site
+
+      - name: Upload dashboard
+        if: always() && steps.dash.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
       - name: Step results
         if: always() && steps.pull.outcome == 'success'
         run: python scripts/ci/run_summary.py
+
+  dashboard:
+    # Publishes the site built above. Needs Settings > Pages > Source = "GitHub Actions" (once); until then this
+    # job fails on its own and the nightly run still counts as done.
+    needs: nightly
+    if: always() && needs.nightly.result != 'skipped' && needs.nightly.result != 'cancelled'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Deploy dashboard
+        id: deploy
+        uses: actions/deploy-pages@v4
