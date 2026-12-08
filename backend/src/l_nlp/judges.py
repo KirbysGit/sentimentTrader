@@ -10,6 +10,11 @@ Each judge returns, per text, two numbers (NaN where a judge has no opinion on t
     hype_rules  hand-written hype vs substance counter (rockets, YOLO, squeeze, ALL CAPS vs revenue, EPS, %,
                 $ figures, filings). No model. hype only.
     finbert     ProsusAI/finbert, finance-tuned BERT (~440 MB). P(positive) - P(negative). tone only.
+    wsb         FinTwitBERT fine-tuned on WallStreetBets posts (StephanAkkerman, MIT, FinBERT-sized).
+                P(bullish) - P(bearish). tone only. Reads crowd slang that FinBERT (news-trained) misses.
+    conviction  "intent to buy/hold" and "buys the story" learned from 5,000 human-labelled WSB comments
+                (Zenodo, CC BY 4.0) on small sentence embeddings (conviction.py). tone = for vs against the
+                crowd's story; hype = cheering without a position.
     zeroshot    small NLI model (deberta-v3-xsmall, ~140 MB) asked the five-way question below. tone + hype.
     llm         small local instruct LLM (Qwen2.5-0.5B-Instruct, ~1 GB) asked the same five-way question;
                 the answer is read from the probabilities of the five letters, so one forward pass per text
@@ -211,6 +216,59 @@ class FinbertJudge(Judge):
         return np.column_stack([tone, np.full(len(texts), np.nan)])
 
 
+def _tone_from_labels(rows) -> list:
+    """Pipeline output (list of {label, score} per text) -> P(bullish/positive) - P(bearish/negative)."""
+    tone = []
+    for r in rows:
+        pos = sum(x["score"] for x in r if any(k in x["label"].lower() for k in ("bull", "pos")))
+        neg = sum(x["score"] for x in r if any(k in x["label"].lower() for k in ("bear", "neg")))
+        tone.append(pos - neg)
+    return tone
+
+
+@register
+class WsbJudge(FinbertJudge):
+    """FinBERT-sized model fine-tuned on financial tweets, then on WallStreetBets posts (StephanAkkerman,
+    MIT). Labels bullish / bearish / neutral; tone = P(bullish) - P(bearish). RTSA_NLP_WSB_MODEL swaps in the
+    larger, slower StephanAkkerman/FinTwitRoBERTa-wsb-sentiment (best published WSB score)."""
+    name = "wsb"
+    model = "StephanAkkerman/FinTwitBERT-wsb-sentiment"
+    axes = ("tone",)
+
+    def __init__(self):
+        self.model = os.getenv("RTSA_NLP_WSB_MODEL", type(self).model)
+
+    def score(self, texts):
+        out = self._load()(list(texts), truncation=True, max_length=256, batch_size=self.batch_size)
+        return np.column_stack([_tone_from_labels(out), np.full(len(texts), np.nan)])
+
+
+@register
+class ConvictionJudge(Judge):
+    """Conviction vs hype learned from 5,000 human-labelled WSB comments (conviction.py): small sentence
+    embeddings + two logistic heads. tone = buys into the crowd's story vs sceptical; hype = cheering without
+    a position (no intent to buy or hold)."""
+    name = "conviction"
+    heavy = True
+    batch_size = 64
+
+    def __init__(self):
+        from .conviction import EMBED_MODEL, HEADS_VERSION
+        self.model = f"{EMBED_MODEL}+wsb2021-heads-v{HEADS_VERSION}"
+
+    def available(self) -> bool:
+        return _has("transformers") and _has("torch") and _has("sklearn")
+
+    def score(self, texts):
+        from . import conviction as C
+        if getattr(self, "_heads", None) is None:
+            _torch_threads()
+            self._emb = C.Embedder()
+            self._heads = C.ensure_heads(self._emb)
+        sc, _ = C.apply_heads(self._emb.encode(list(texts), self.batch_size), self._heads)
+        return sc
+
+
 @register
 class ZeroShotJudge(Judge):
     name = "zeroshot"
@@ -362,4 +420,5 @@ def default_judges() -> List[str]:
     env = os.getenv("RTSA_NLP_JUDGES", "").strip()
     if env:
         return [j.strip() for j in env.split(",") if j.strip() in JUDGES]
-    return [j for j in ("vader", "hype_rules", "meme", "finbert", "zeroshot", "llm", "llm_api") if j not in BENCHED]
+    return [j for j in ("vader", "hype_rules", "meme", "finbert", "wsb", "conviction", "zeroshot", "llm", "llm_api")
+            if j not in BENCHED]

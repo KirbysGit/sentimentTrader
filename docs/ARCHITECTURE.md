@@ -6,7 +6,7 @@ explain the flow to someone else in a few minutes, and so the weak spots are eas
 **Keep this file current.** Any change to a stage (new input, new rule, new threshold, new step) updates
 the matching section here in the same pull request.
 
-Last updated: 2026-12-08 (reused free tools: **luck tests** next to the pass bar (false discovery rate with
+Last updated: 2026-12-08 (two WSB-trained NLP judges, `wsb` and `conviction` (stage 2b); reused free tools: **luck tests** next to the pass bar (false discovery rate with
 statsmodels, data-snooping test with arch) plus a research re-rank of every near-miss; nightly **data checks** with
 pandera; **Alpaca daily bars** fill prices Yahoo fails to return; earlier the same day: stock relationship **graph**: industry, co-movement, 10-K supply-chain and shared-director
 layers, turned into 22 neighbor inputs, plus 14 **domain** inputs (sector and sub-industry as their own series); earlier: small-cap test universe: point-in-time Russell 2000 from free iShares files; nightly
@@ -280,6 +280,8 @@ headline + summary) and gives each a **tone** (-1 bearish .. +1 bullish) and/or 
 | `hype_rules` | hand-written counter: rockets, YOLO, squeeze, SHOUTING vs revenue, EPS, %, $ figures, filings | hype |
 | `meme` | WSB slang reader (`slang.py`, see 2c): emoji/spelling normalizer + meme lexicon. Not a BS detector: hype = how much meme language, tone = which way the memes lean | tone + hype |
 | `finbert` | ProsusAI/finbert, finance-tuned BERT (~440 MB) | tone |
+| `wsb` | StephanAkkerman/FinTwitBERT-wsb-sentiment (MIT, FinBERT-sized): tuned on financial tweets, then on WallStreetBets posts, so it reads crowd slang FinBERT (news-trained) misses. P(bullish) - P(bearish). `RTSA_NLP_WSB_MODEL` swaps in the larger FinTwitRoBERTa-wsb (best published WSB score, ~4x slower) | tone |
+| `conviction` | learned from 5,000 human-labelled WSB comments ("Turning Stocks into Memes", Zenodo, CC BY 4.0): does the writer intend to buy or hold, and do they buy into the crowd's story? Small sentence embeddings (all-MiniLM-L6-v2) + two logistic heads (`conviction.py`), trained once on the first run (~2-4 min), heads saved in `data/nlp/models/`. tone = for vs against the story; hype = cheering without a position | tone + hype |
 | `zeroshot` | small NLI model (deberta-v3-xsmall) asked the five-way question below. **Benched** (see result) | tone + hype |
 | `llm` | Qwen2.5-0.5B-Instruct (~1 GB) asked the same question; answer read from the five letters' probabilities. **Benched** | tone + hype |
 | `llm_api` | optional: any OpenAI-compatible free tier (e.g. Groq). Off unless `RTSA_NLP_API_KEY` secret + `RTSA_NLP_API_URL` / `RTSA_NLP_API_MODEL` variables are set | tone + hype |
@@ -335,6 +337,9 @@ Weaknesses and bottlenecks:
   as hype; it is a baseline, not a detector.
 - **Runtime.** The model judges need ~1.6 GB of downloads (cached) and share the 20-minute nightly budget;
   until the backfill finishes, their features only cover recent months.
+- **WSB judges (added 2026-12-08).** `wsb` and `conviction` add up to 13 features and raise the bar a little.
+  `conviction` learned from GME comments of early 2021 only; whether that carries over to today's posts is what
+  its score as an input tests. Neither has a result yet: they fill in nightly, or in one go via Actions > nlp-bakeoff.
 
 ### 2c. Crowd language and spread (memes are information about the crowd)
 
