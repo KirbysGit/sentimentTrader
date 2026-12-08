@@ -273,3 +273,62 @@ def test_bakeoff_builds_explicitly_chosen_benched_judges(monkeypatch):
     assert seen["avail"] == {"nlp_llm": True}
     import os
     assert "RTSA_NLP_JUDGES" not in os.environ
+
+
+# ---- WSB-trained judges (wsb, conviction) -----------------------------------------------------------------
+
+def test_wsb_tone_reads_bullish_bearish_labels():
+    from src.l_nlp.judges import _tone_from_labels
+    rows = [[{"label": "BULLISH", "score": 0.7}, {"label": "BEARISH", "score": 0.1}, {"label": "NEUTRAL", "score": 0.2}],
+            [{"label": "negative", "score": 0.9}, {"label": "positive", "score": 0.05}, {"label": "neutral", "score": 0.05}]]
+    assert _tone_from_labels(rows) == pytest.approx([0.6, -0.85])
+    assert "wsb" in J.default_judges() and "conviction" in J.default_judges()
+
+
+def _fake_labels(n=300, seed=0):
+    rng = np.random.default_rng(seed)
+    intent = rng.choice(["Yes", "Maybe", "No", "Unknown", "Informative"], n)
+    support = rng.choice(["Yes", "No", "Unknown", "Informative"], n)
+    return pd.DataFrame({"id": range(n), "body": [f"comment {i}" for i in range(n)], "Intent": intent, "Support": support})
+
+
+def test_conviction_prepare_and_heads_learn_planted_directions():
+    from src.l_nlp import conviction as C
+    df = C.prepare(_fake_labels())
+    assert set(df["support"]) <= {"yes", "no", "other"} and set(df["intent"]) <= {0, 1}
+    rng = np.random.default_rng(1)
+    X = rng.normal(0, 1, (len(df), 8))
+    X[:, 0] += 2.5 * df["intent"].to_numpy()                    # dimension 0 carries intent
+    X[:, 1] += 2.5 * (df["support"] == "yes") - 2.5 * (df["support"] == "no")   # dimension 1 carries support
+    h = C.fit_heads(X, df)
+    sc, p_int = C.apply_heads(X, h)
+    assert np.corrcoef(p_int, df["intent"])[0, 1] > 0.5
+    sup = df["support"].map({"yes": 1, "no": -1, "other": 0}).to_numpy()
+    assert np.corrcoef(sc[:, 0], sup)[0, 1] > 0.5
+    hype_yes_no_intent = sc[(df["support"] == "yes") & (df["intent"] == 0), 1].mean()
+    hype_no = sc[df["support"] == "no", 1].mean()
+    assert hype_yes_no_intent > hype_no
+
+
+def test_conviction_prepare_rejects_unknown_columns():
+    from src.l_nlp import conviction as C
+    with pytest.raises(ValueError):
+        C.prepare(pd.DataFrame({"a": [1], "b": [2]}))
+
+
+def test_conviction_judge_trains_once_and_scores(tmp_path, monkeypatch):
+    from src.l_nlp import conviction as C
+
+    class FakeEmb:
+        def encode(self, texts, batch_size=64):
+            return np.array([[float(len(t) % 7), float("buy" in t), 1.0] for t in texts])
+    monkeypatch.setattr(C, "Embedder", FakeEmb)
+    monkeypatch.setattr(C, "heads_path", tmp_path / "heads.npz")
+    monkeypatch.setattr(C, "models_dir", tmp_path)
+    monkeypatch.setattr(C, "download_dataset", lambda session=None: _fake_labels(200))
+    j = J.get("conviction")
+    out = j.score(["I bought more and I'm holding", "to the moon", "puts on this"])
+    assert out.shape == (3, 2) and np.isfinite(out).all()
+    assert (tmp_path / "heads.npz").exists() and C.load_heads() is not None
+    monkeypatch.setattr(C, "download_dataset", lambda session=None: (_ for _ in ()).throw(AssertionError("retrained")))
+    J.get("conviction").score(["again"])      # loads the saved heads, no second download
