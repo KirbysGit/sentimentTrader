@@ -31,6 +31,16 @@ load_dotenv(env_path)
 #     posts are the ones that matter most for attention/sentiment anyway).
 #   * older holes can be filled from a free third-party archive, see scripts/quality/backfill_reddit_archive.py.
 MAX_BACKFILL_DAYS = 30
+
+
+def _env(name: str):
+    """A credential from the environment, minus surrounding whitespace and quotes. .env files may quote values
+    (python-dotenv strips them), but a value copied from .env into a GitHub secret keeps its quotes, and Reddit
+    then rejects the login with HTTP 400."""
+    v = (os.getenv(name) or "").strip()
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+        v = v[1:-1].strip()
+    return v or None
 LISTING_MAX = 1000
 
 class RedditCollector:
@@ -44,10 +54,10 @@ class RedditCollector:
         
         # --- 2. initialize how our reddit api.
         self.reddit = Reddit(
-            client_id=os.getenv("REDDIT_CLIENT_ID"),
-            client_secret=os.getenv("REDDIT_CLIENT_SECRET"),
+            client_id=_env("REDDIT_CLIENT_ID"),
+            client_secret=_env("REDDIT_CLIENT_SECRET"),
             user_agent="script:MarketSentiment:v1 (u/kiiiiiiiiirb)",
-            refresh_token=os.getenv("REFRESH_TOKEN"),
+            refresh_token=_env("REFRESH_TOKEN"),
         )
 
         # -- 3. set up some pipeline config data.

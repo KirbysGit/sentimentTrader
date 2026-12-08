@@ -52,8 +52,9 @@ def _reddit():
     if not os.getenv("REDDIT_CLIENT_ID"):
         return "skipped (no REDDIT_CLIENT_ID secret)"
     import praw
-    r = praw.Reddit(client_id=os.getenv("REDDIT_CLIENT_ID"), client_secret=os.getenv("REDDIT_CLIENT_SECRET"),
-                    refresh_token=os.getenv("REFRESH_TOKEN"), user_agent="script:MarketSentiment:v1 (healthcheck)")
+    from src.a_social.reddit_collector import _env
+    r = praw.Reddit(client_id=_env("REDDIT_CLIENT_ID"), client_secret=_env("REDDIT_CLIENT_SECRET"),
+                    refresh_token=_env("REFRESH_TOKEN"), user_agent="script:MarketSentiment:v1 (healthcheck)")
     n = sum(1 for _ in r.subreddit("stocks").new(limit=5))
     return f"{n} posts" if n else None
 
