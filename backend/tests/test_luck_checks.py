@@ -205,3 +205,26 @@ def test_rerank_families_from_synthetic_smallcap_run():
     assert {"q_bh_all", "bh_pass", "stepm_keep"} <= set(t.columns) and len(t) == 2 + len(fams["leads"]["tests"])
     assert set(r["snoop"]["family"]) == {"smallcap", "leads"}
     assert t["p"].is_monotonic_increasing
+
+
+def test_reddit_missing_tonight_fails_even_after_a_good_yesterday(tmp_path, monkeypatch):
+    days = pd.date_range("2026-11-20", "2026-12-07")
+    rd = tmp_path / "reddit.csv"
+    pd.DataFrame({"date": np.repeat(days.strftime("%Y-%m-%d"), 50), "ticker": "X"}).to_csv(rd, index=False)
+    monkeypatch.setattr(paths, "reddit_daily_path", rd)
+    monkeypatch.setattr(paths, "prices_path", tmp_path / "none.csv")
+    monkeypatch.setattr(paths, "news_dir", tmp_path)
+    monkeypatch.setattr(paths, "news_path", tmp_path / "none.csv.gz")
+    monkeypatch.setattr(fetch, "price_fallback_log", tmp_path / "none_log.csv")
+    out = pd.DataFrame(checks.raw_feed_checks(pd.Timestamp("2026-12-08")))
+    assert dict(zip(out["check"], out["level"]))["reddit fresh"] == "FAIL"
+    out = pd.DataFrame(checks.raw_feed_checks(pd.Timestamp("2026-12-07")))
+    assert dict(zip(out["check"], out["level"]))["reddit fresh"] == "OK"
+
+
+def test_quiet_check_ignores_multiday_windows_that_keep_old_values():
+    f = _feats()
+    f["reddit.sentiment_w_5d"] = 0.3                       # rolling feature stays non-zero after the feed stops
+    f.loc[f["date"] == f["date"].max(), "reddit.mentions"] = 0.0
+    out = pd.DataFrame(checks.quiet_sources(f))
+    assert (out["check"] == "input quiet: reddit").any()

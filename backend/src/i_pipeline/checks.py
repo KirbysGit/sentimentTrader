@@ -14,6 +14,7 @@ WARN means something looks unusual. The evening step `checks` runs this after th
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from typing import List, Optional
 
@@ -30,6 +31,7 @@ QUIET_MIN_NORMAL = 0.02 # ignore sources that are normally on for under 2% of st
 LOOKBACK = 20
 STALE_DAYS = {"reddit": 2, "prices": 4, "news": 4}   # calendar days (prices: weekends + a holiday)
 LABEL_RANGE = (-0.95, 3.0)
+_MULTIDAY = re.compile(r"_(z)?\d+d?(_|$)|_x_")
 
 
 def _row(check: str, level: str, detail: str) -> dict:
@@ -64,7 +66,8 @@ def quiet_sources(feats: pd.DataFrame, lookback: int = LOOKBACK) -> List[dict]:
     if len(dates) < 5:
         return [_row("inputs went quiet", "OK", "not enough days to compare yet")]
     recent = feats[feats["date"].isin(dates)]
-    cols = [c for c in recent.columns if "." in c and recent[c].dtype.kind in "fi"]
+    # only same-day features: multi-day windows (_5d, _20d, _z20 ...) keep old values alive after a feed stops.
+    cols = [c for c in recent.columns if "." in c and recent[c].dtype.kind in "fi" and not _MULTIDAY.search(c)]
     out = []
     by_src = {}
     for c in cols:
@@ -91,16 +94,21 @@ def raw_feed_checks(today: Optional[pd.Timestamp] = None) -> List[dict]:
     try:
         if paths.reddit_daily_path.exists():
             d = pd.read_csv(paths.reddit_daily_path, usecols=["date"])
-            n = pd.to_datetime(d["date"]).value_counts().sort_index()
+            n = pd.to_datetime(d["date"]).dt.normalize().value_counts().sort_index()
             newest = n.index.max()
             age = (today - newest).days
+            # tonight's collection day counts even when it is missing from the file (0 rows): a night where Reddit
+            # returned nothing must not be judged by yesterday's good day.
+            tonight = int(n.get(today, 0))
+            prior = n[n.index < today]
+            normal = float(prior.iloc[-14:].median()) if len(prior) else np.nan
             if age > STALE_DAYS["reddit"]:
                 out.append(_row("reddit fresh", "FAIL", f"newest Reddit day is {newest.date()} ({age} days old): no posts collected since"))
+            elif normal == normal and tonight < QUIET_RATIO * normal:
+                out.append(_row("reddit fresh", "FAIL" if tonight == 0 else "WARN",
+                                f"{tonight} ticker rows for {today.date()} vs ~{normal:.0f} normally"))
             else:
-                normal = float(n.iloc[-15:-1].median()) if len(n) > 2 else np.nan
-                last = int(n.iloc[-1])
-                lvl = "WARN" if normal == normal and last < QUIET_RATIO * normal else "OK"
-                out.append(_row("reddit fresh", lvl, f"{last} ticker rows on {newest.date()} (normal ~{normal:.0f})"))
+                out.append(_row("reddit fresh", "OK", f"{tonight} ticker rows for {today.date()} (normal ~{normal:.0f})"))
         else:
             out.append(_row("reddit fresh", "FAIL", "no Reddit table on disk"))
     except Exception as ex:
