@@ -549,6 +549,15 @@ and data snapshot health.
   Wikipedia features are noise; Wikipedia attention per dollar traded flipped sign (t -3.5 against the learned
   direction), which is a warning sign, not an edge. "News that gets a shrug" looks promising (t ~2.1) on only
   12 months. Insider buying awaits SEC access.
+- Small-cap re-test (2026-12-07, pre-holdout, Oct 2025 to Nov 2026, ~1,850 tradable names a day): iShares'
+  files couldn't be parsed from GitHub's runners, so the run used the dollar-volume Russell-2000-like list
+  (survivorship bias: leans optimistic). **Viral peak is a real warning sign on small caps**: after a name's
+  most popular post hits the top 10%, it lagged SPY by 0.8% over 2 days (t -2.6), 1.8% over 5 (t -3.8) and
+  5.2% over 20 (t -5.5), and IWM by about the same, n = 529 events, one year. Spread to new subreddits did
+  **not** hold up (0.0% at 5 days, -1.4% at 20 days, t -2.7) and news shrugs were flat (+0.06% at 5 days).
+  Of 84 feature-horizon tests, only `reddit.mentions_z20` at 2 days cleared the bar (OOS t 3.1 vs 3.04), barely.
+  Insider clusters had no small-cap events in the cloud data. With these priors the leads watchlist starts with
+  `crowd_spread` benched and `news_shrug` too weak to pick on its own; the avoid flag is the useful part for now.
 - On the live ledger replay, one signal (earnings hold window) rates HIGH confidence (+0.7% per 5 days,
   80% range +0.3% to +1.1%) while its 12-month backtest does not pass: worth watching, not trading.
 

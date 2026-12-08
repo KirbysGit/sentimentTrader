@@ -33,7 +33,7 @@ out_dir = paths.pipeline_dir / "smallcap"
 def universe_table(feats: pd.DataFrame) -> pd.DataFrame:
     g = feats.groupby("date").agg(members=("ticker", "nunique"), tradable=("tradable", "sum"))
     m = g.resample("QE").median()
-    m.index = m.index.strftime("%Y-Q%q") if hasattr(m.index, "strftime") else m.index
+    m.index = [f"{d.year}-Q{(d.month - 1) // 3 + 1}" for d in m.index]
     return m.reset_index().rename(columns={"date": "quarter"})
 
 

@@ -120,7 +120,8 @@ def fetch_holdings(day: Optional[pd.Timestamp], get=None, tries_back: int = 6) -
             continue
         h = parse_holdings(r.text)
         if len(h["tickers"]) < 500:          # an empty / error page, or a partial file
-            LAST_ERROR["ishares"] = f"{len(h['tickers'])} tickers parsed from a {len(r.text)}-byte answer"
+            hdr = next((ln[:100] for ln in r.text.splitlines() if "ticker" in ln.lower()), "no line mentions 'ticker'")
+            LAST_ERROR["ishares"] = f"{len(h['tickers'])} tickers parsed from a {len(r.text)}-byte answer; header: {hdr!r}"
             continue
         if d is not None and (h["as_of"] is None or abs((h["as_of"] - d).days) > 7):
             continue
