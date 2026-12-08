@@ -6,7 +6,8 @@ explain the flow to someone else in a few minutes, and so the weak spots are eas
 **Keep this file current.** Any change to a stage (new input, new rule, new threshold, new step) updates
 the matching section here in the same pull request.
 
-Last updated: 2026-12-07 (small-cap test universe: point-in-time Russell 2000 from free iShares files; nightly
+Last updated: 2026-12-08 (stock relationship **graph**: industry, co-movement, 10-K supply-chain and shared-director
+layers, turned into 22 neighbor inputs; earlier: small-cap test universe: point-in-time Russell 2000 from free iShares files; nightly
 small-cap **leads watchlist** with per-pick confidence and self-weighting leads, feeding the discovery sleeve;
 earlier: WSB slang reader + `meme` judge, `crowd` spread input, 1- and 2-day research labels;
 earlier: alternative inputs: reaction, Wikipedia page views, FINRA short interest, SEC insider
@@ -38,6 +39,7 @@ flowchart TD
         M[Macro<br/>VIX, rates, oil]
         O[Options<br/>snapshots]
         A[Alt data<br/>Wikipedia views, short interest,<br/>insider + Congress filings]
+        G[Stock graph<br/>industry, co-movers,<br/>10-K supply chain, shared directors]
     end
     R & N --> NL["2b. NLP judges<br/>VADER, hype rules, FinBERT,<br/>zero-shot, small LLM<br/>tone + hype per text"]
     NL --> F
@@ -96,7 +98,7 @@ snapshots on the `data-store` release (`backend/scripts/ci/data_store.py`, 10 ni
 | step | what | can it break collection? |
 |---|---|---|
 | collection (stages 1-4) | Reddit posts, processing, prices | it *is* collection |
-| evening steps (`src/evening.py`) | snapshots, nlp, altdata, model, dictionary, segments, ledger, discovery, smallcap, leads, confidence, paper, shadow, report | **no**: each step is wrapped on its own, runs after collection, and a failure only marks that step FAILED in the report |
+| evening steps (`src/evening.py`) | snapshots, nlp, altdata, graph, model, dictionary, segments, ledger, discovery, smallcap, leads, confidence, paper, shadow, report | **no**: each step is wrapped on its own, runs after collection, and a failure only marks that step FAILED in the report |
 
 Turn every evening step off with `RTSA_EVENING=0`. Run them by hand: `python scripts/pipeline/run_evening.py`
 (flags: `--no-fetch`, `--dry-run`, `--discovery-only`, `--segments-now`, `--report-only`).
@@ -124,6 +126,7 @@ worth poking at when you look for flaws.
 | Congress trades | House periodic transaction reports (PDFs) since 2016, by **filing date**; Senate off by default | free (House Clerk; Senate eFD only after you accept its terms yourself, `RTSA_SENATE_EFD=1`) | `alt/congress.py`, `sources/congress.py` |
 | Wikipedia | daily page views per company article since 2015-07 | free (Wikimedia API) | `alt/wiki.py`, `sources/wiki.py` |
 | Short interest | FINRA short shares + days to cover, twice a month since 2017-12 | free (FINRA API) | `alt/short_interest.py`, `sources/shorts.py` |
+| Stock graph | GICS sub-industries; directors and officers per company (SEC Forms 3/4/5 data sets, since 2017); customers, suppliers, partners and competitors named in 10-Ks (since 2018) | free (GitHub CSV, SEC; needs `RTSA_SEC_USER_AGENT`) | `src/m_graph/` |
 
 Weaknesses and bottlenecks:
 - **Cloud sources.** The nightly run is on GitHub's runners now (a PC that is off no longer loses a day).
@@ -169,6 +172,58 @@ coverage, walk-forward status and its ledger record.
 
 Weaknesses: inputs are heavily correlated (several reversal variants are nearly the same signal); the
 combiner drops near-duplicates but the scoring still tests them all, which raises the multiple-testing bar.
+
+### 2a. Stock relationship graph (stocks don't move alone)
+
+`src/m_graph/` (graph + downloads), `src/i_pipeline/sources/graph.py` (input `graph`), evening step `graph`,
+re-test `src/m_graph/graph_eval.py` / `scripts/eval/graph_eval.py` -> `data/pipeline/graph/latest.md`
+
+Why: when NVDA jumps, other chip stocks often follow, sometimes a day later; a big customer's news spills over to
+its suppliers; a stock that lagged its group may catch up. And later: people. If a CEO sits on another
+company's board, the two companies are linked through a person.
+
+**The graph.** Nodes are stocks (`T:NVDA`) and the things that link them: industries (`IND:Semiconductors`),
+sectors, and people (`P:<SEC CIK>`, the SEC's own id for a person, the same across companies). Every edge has a
+layer, a relation, a weight, the date it became public and the date we stop trusting it, a source, and a line of
+evidence (a 10-K sentence, a title). Stored per layer in `data/market/graph/edges_<layer>.csv.gz`.
+`store.links_as_of(edges, D, layer)` gives "which stocks were linked on day D" and is the only query the
+inputs use.
+
+| layer | link | where from | point in time? |
+|---|---|---|---|
+| `industry` / `sector` | same GICS sub-industry / sector | free S&P 500 constituents CSV, weekly; companies that leave the list keep their last row | no: today's codes (rarely change) |
+| `corr` | top 10 co-movers (market-adjusted daily returns, last 126 days, correlation >= 0.3) | computed from prices at each month start | yes: only days before the month |
+| `supply` | customer / supplier / partner named in either company's 10-K | SEC 10-K text: company names matched in sentences, relation = nearest relation word ("customers", "supplier", "manufacture", "partner"...) | yes: filing date + 1 day, valid 400 days |
+| `competitor`, `mention` | named as a competitor / named with no relation word | same 10-K pass (stored, not yet inputs) | yes |
+| `people` | share a director or officer | SEC Forms 3/4/5 quarterly data sets (every filing's reporting owner + role) | yes: first filing + 1 day to last filing + 15 months |
+
+People with more than 8 companies are dropped (those are funds and holding companies, not people), and so are
+10% owners. A person -> person layer ("served on the same board") fits the same schema: it adds one hop.
+
+**Inputs (22).** For each layer (industry, corr, supply, people) and each stock on day D:
+`<layer>_nbr_ret_1d / 5d / 20d` (neighbors' weighted average market-adjusted return), `<layer>_catchup_5d`
+(neighbors' 5-day move minus the stock's own: the laggard of a moving group), `<layer>_nbr_hype` (neighbors'
+abnormal Reddit mentions and news counts), and for industry and corr `<layer>_leader_ret_1d` (the day's move of
+the biggest neighbor, for stocks that aren't the biggest: does NVDA's move reach the smaller chip names the next
+day?). The graph used in month M is the one known before M started; neighbors' returns are D's close. A stock
+with no neighbors on a layer is missing, not zero. They go through the same feature store, walk-forward scoring,
+ledger and confidence as every other input.
+
+**Nightly** (`graph` step, after `altdata`): refresh GICS (weekly), new Form 3/4/5 quarters, and mine 10-Ks for 6
+minutes (`RTSA_GRAPH_10K_MIN`); `RTSA_GRAPH=0` turns it off. The big 10-K backfill runs from Actions >
+nlp-bakeoff > `graph_eval` (budget in minutes, resumable via `tenk_done.csv`).
+
+Weaknesses and bottlenecks:
+- **Industry isn't point in time** and former members that left before our first download have no industry.
+- **Name matching is crude.** Company names are matched as capitalized words; everyday-word names (Target, Ball,
+  Gap, Southern, Fox, News Corp...) are blocked, so those companies are never found. Relation words are
+  "nearest in the sentence", so "we compete with X for customers" can be read as a customer link. Former members
+  that SEC no longer maps to a ticker are missed.
+- **Form 3/4/5 isn't a full board list**: a director who never files in a 15-month stretch drops out; a person
+  who files under two CIKs counts as two people.
+- **Known effects may be gone.** Industry momentum, customer-supplier momentum and big-to-small lead-lag are
+  well-known academic findings from older data; on S&P 500 names in 2019-2026 they may be arbitraged away.
+- **Hype inputs** only have 2026 data (Reddit and news history), so they can't be judged for months.
 
 ### 2b. NLP judges (the bake-off)
 
@@ -592,6 +647,7 @@ and data snapshot health.
 | ledger, confidence, segments, report | `src/j_ledger/` |
 | discovery, leads watchlist | `src/k_discovery/` (`discovery.py`, `leads.py`) |
 | small-cap universe + re-test | `src/i_pipeline/smallcap.py`, `src/i_pipeline/smallcap_eval.py`, `scripts/eval/smallcap_eval.py` |
+| stock relationship graph | `src/m_graph/` (`store.py` schema + queries, `industry.py`, `people.py`, `tenk.py`, `correlation.py`), `src/i_pipeline/sources/graph.py`, `scripts/eval/graph_eval.py` |
 | alternative data (download) | `src/i_pipeline/alt/` (insider, congress, wiki, short_interest) |
 | event studies, feature dictionary | `src/i_pipeline/event_study.py`, `dictionary.py`, `scripts/eval/run_alt_inputs.py`, `docs/FEATURES.md` |
 | NLP judges + bake-off | `src/l_nlp/`, `src/i_pipeline/sources/nlp.py`, `scripts/eval/nlp_bakeoff.py` |

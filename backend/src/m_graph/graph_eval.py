@@ -93,9 +93,15 @@ def examples(prices: pd.DataFrame, as_of: pd.Timestamp, tickers=EXAMPLES, top: i
     c = c[c.index < as_of]
     spy = c["SPY"].pct_change(fill_method=None) if "SPY" in c.columns else None
     r = c.pct_change(fill_method=None)
-    idio = r.sub(spy, axis=0) if spy is not None else r
+    r = r.iloc[-correlation.WINDOW:]
+    if spy is not None:   # market-adjusted like the input: minus beta x SPY, beta fitted on the same window
+        s = spy.iloc[-correlation.WINDOW:]
+        beta = r.apply(lambda col: col.cov(s)) / s.var()
+        idio = r - np.outer(s.fillna(0).to_numpy(), beta.fillna(1.0).to_numpy())
+    else:
+        idio = r
     idio = idio.drop(columns=["SPY"], errors="ignore")
-    W = correlation.top_k(correlation.corr_matrix(idio.iloc[-correlation.WINDOW:].to_numpy(dtype=float)))
+    W = correlation.top_k(correlation.corr_matrix(idio.to_numpy(dtype=float)))
     cols = list(idio.columns)
     for t in tickers:
         parts = {}

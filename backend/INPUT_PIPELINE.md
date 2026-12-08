@@ -61,6 +61,13 @@ Features: news count and abnormal count, expected reaction, realized reaction, a
 predicts the next 5 days. Keys: `ALPACA_PAPER_API_KEY` and `ALPACA_PAPER_SECRET_KEY` in the repo `.env`;
 without them the news step is skipped and nothing else changes.
 
+## Stock graph (src/m_graph, input `graph`)
+
+Neighbors' returns, catch-up, attention and the biggest neighbor's move, on four layers: GICS sub-industry,
+recent co-movers (refit monthly on the 126 days before the month), 10-K supply-chain links and shared directors /
+officers (SEC Forms 3/4/5). Edges carry the date they became public; the inputs use the graph known before each
+month. Re-test: `python scripts/eval/graph_eval.py [--fetch --budget-min 150]` -> `data/pipeline/graph/latest.md`.
+
 ## Reddit collection
 
 * Each run reads back to the last post it saw (up to 30 days), so a missed evening is picked up by the next one.
