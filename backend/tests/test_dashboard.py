@@ -195,3 +195,17 @@ def test_holdings_section_alerts_and_graph_nodes(tmp_path, monkeypatch):
     assert "AAA" in sent[0]["Subject"] and "Watch only" in sent[0].get_content()
     assert H.send_email(h["alerts"], today=today + pd.Timedelta(days=1), smtp_cls=FakeSMTP) == "no new heads-ups to email"
     assert H.send_email(h["alerts"], today=today + pd.Timedelta(days=6), smtp_cls=FakeSMTP).startswith("emailed")
+
+
+def test_viral_flag_only_tonight_and_lookup_funds(tmp_path, monkeypatch):
+    from src.n_dashboard import holdings as H
+    _setup(tmp_path, monkeypatch)
+    today = pd.Timestamp.now().normalize()
+    pd.DataFrame({"date": [(today - pd.Timedelta(days=60)).date().isoformat(), today.date().isoformat()],
+                  "ticker": ["AAA", "QQQX"], "lead": ["viral_top", "viral_top"], "value": [9, 9], "origin": ["live", "live"]}
+                 ).to_csv(paths.discovery_dir / "leads_flags.csv", index=False)
+    h = pd.DataFrame({"ticker": ["AAA"], "sector": ["Tech"], "is_fund": [False], "ret_5d_vs_spy_%": [0.0]})
+    assert H.heads_ups(h, None, pd.Series(dtype=float)).query("kind == 'viral_peak'").empty   # old AAA flag not resurrected
+    monkeypatch.setattr(H, "_yahoo_sector", lambda t: ("Funds", "ETF / index fund"))
+    out = H.sectors(pd.DataFrame({"ticker": ["FXAIX"], "is_fund": [False]}), pd.DataFrame())
+    assert bool(out["is_fund"].iloc[0]) and out["sector"].iloc[0] == "Funds"

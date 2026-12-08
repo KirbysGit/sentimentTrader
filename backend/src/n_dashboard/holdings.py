@@ -123,7 +123,8 @@ def sectors(h: pd.DataFrame, known: pd.DataFrame, lookup: bool = True) -> pd.Dat
             pd.concat([cache.reset_index(), pd.DataFrame(new)], ignore_index=True).drop_duplicates("ticker", keep="last").to_csv(cache_p, index=False)
         except Exception:
             pass
-    return h.assign(sector=sec, sub_industry=sub)
+    # a fund the description didn't give away (e.g. "FIDELITY 500 INDEX FUND") is caught by the lookup: mark it too
+    return h.assign(sector=sec, sub_industry=sub, is_fund=h["is_fund"].astype(bool) | (pd.Series(sec, index=h.index) == "Funds"))
 
 
 def _yahoo_sector(t: str):
@@ -203,8 +204,11 @@ def heads_ups(h: pd.DataFrame, reddit: Optional[pd.DataFrame], sector_move: pd.S
         f = LD.files()["flags"]
         if f.exists():
             fl = pd.read_csv(f)
-            fl = fl[(fl["lead"] == "viral_top") & fl["ticker"].isin(held)]
-            fl = fl[fl["date"] == fl["date"].max()] if not fl.empty else fl
+            fl = fl[fl["lead"] == "viral_top"]
+            if not fl.empty:   # tonight's flags only: the file keeps history, so pick the newest date over all names first
+                last = fl["date"].max()
+                fresh = pd.Timestamp(last) >= pd.Timestamp.now().normalize() - pd.Timedelta(days=4)
+                fl = fl[(fl["date"] == last) & fl["ticker"].isin(held)] if fresh else fl.iloc[0:0]
             out += [{"ticker": t, "kind": "viral_peak", "level": "WARN",
                      "detail": "most popular Reddit post is in the top 10% today: in research this marked short-term tops"} for t in fl["ticker"].unique()]
     except Exception:

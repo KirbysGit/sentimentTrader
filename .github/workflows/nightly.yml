@@ -127,6 +127,8 @@ jobs:
           ALERT_SMTP_USER: ${{ secrets.ALERT_SMTP_USER }}
           ALERT_SMTP_PASS: ${{ secrets.ALERT_SMTP_PASS }}
           ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+          ALERT_SMTP_HOST: ${{ secrets.ALERT_SMTP_HOST }}   # optional, default smtp.gmail.com
+          ALERT_SMTP_PORT: ${{ secrets.ALERT_SMTP_PORT }}   # optional, default 465
         run: python scripts/ci/build_dashboard.py --site ../_site --email
 
       - name: Push data
