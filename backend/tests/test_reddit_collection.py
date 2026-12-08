@@ -168,3 +168,13 @@ def test_archive_full_day_replaces_thin_day_and_keeps_live_marker(processor_mod,
     assert d.loc[("2026-11-26", "NVDA"), "mention_count"] == 42                  # thin day replaced
     assert d.loc[("2026-12-01", "NVDA"), "mention_count"] == 1
     assert json.loads((tmp_path / "post_tickers_all.meta.json").read_text())["complete_from"] == "2026-12-01"
+
+
+def test_env_strips_quotes_from_secrets(monkeypatch):
+    from src.a_social.reddit_collector import _env
+    monkeypatch.setenv("REFRESH_TOKEN", ' "abc-123" ')
+    assert _env("REFRESH_TOKEN") == "abc-123"
+    monkeypatch.setenv("REFRESH_TOKEN", "plain")
+    assert _env("REFRESH_TOKEN") == "plain"
+    monkeypatch.delenv("REFRESH_TOKEN")
+    assert _env("REFRESH_TOKEN") is None
