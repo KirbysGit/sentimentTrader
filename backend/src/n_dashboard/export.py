@@ -635,12 +635,12 @@ def build() -> dict:
     sec("leads", leads_section, {"watchlist": [], "viral_peaks": [], "weights": [], "adjustments": []})
     sec("graph", lambda: graph_section(out.get("hype"), out.get("picks"), out.get("leads")), {"nodes": [], "edges": [], "layers": []})
     sec("holdings", lambda: holdings_section(out), {})
-    sec("flow", lambda: flow_section(out), {"stages": [], "bottleneck": None})
     try:
         if paths.prices_path.exists():
             out["meta"]["prices_through"] = pd.read_csv(paths.prices_path, usecols=["date"])["date"].astype(str).str[:10].max()
     except Exception:
         pass
+    sec("flow", lambda: flow_section(out), {"stages": [], "bottleneck": None})   # last: it reads meta.prices_through
     return out
 
 

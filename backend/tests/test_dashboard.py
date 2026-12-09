@@ -94,6 +94,7 @@ def test_build_all_sections(tmp_path, monkeypatch):
     assert [s["key"] for s in f["stages"]] == ["intake", "processing", "features", "scoring", "picks", "trades", "results"]
     assert f["stages"][0]["status"] == "fail" and f["bottleneck"]["stage"] == "intake"
     assert any("yahoo down" in p for p in f["stages"][0]["problems"])
+    assert "prices through" in f["stages"][0]["said"]
     assert f["stages"][3]["value"] == 1 and f["stages"][4]["value"] == 1   # 1 input passes, 1 pick
 
 
