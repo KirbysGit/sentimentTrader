@@ -6,7 +6,7 @@ explain the flow to someone else in a few minutes, and so the weak spots are eas
 **Keep this file current.** Any change to a stage (new input, new rule, new threshold, new step) updates
 the matching section here in the same pull request.
 
-Last updated: 2026-12-08 (My holdings: **funds looked through** (VOO/QQQ sectors and top holdings count toward your names), a **too concentrated** heads-up (one sector or theme above 40%), and **Coinbase balances** from a View-only key, display only; earlier: dashboard **My holdings** tab: your own long-term positions (watch only) with sector exposure on the graph and nightly heads-ups, optional email; earlier: **SentimentTrader dashboard** (stage 11): a static site on GitHub Pages fed by an encrypted nightly summary; earlier the same day: two WSB-trained NLP judges, `wsb` and `conviction` (stage 2b); reused free tools: **luck tests** next to the pass bar (false discovery rate with
+Last updated: 2026-12-09 (reliability before the feature freeze: the `conviction` NLP judge **benched** (its 8 inputs out of the tested set, logged in the holdout change log); a nightly **health check** (0 Reddit posts, a crashed stage or step, a stale feed) that emails a heads-up and shows a dashboard banner, plus an afternoon **watchdog** for runs that never started or died early; **delisted companies** added back into the small-cap universe (Tiingo list + Alpaca prices) and the viral-peak lead re-tested on it; earlier, 2026-12-08: My holdings: **funds looked through** (VOO/QQQ sectors and top holdings count toward your names), a **too concentrated** heads-up (one sector or theme above 40%), and **Coinbase balances** from a View-only key, display only; earlier: dashboard **My holdings** tab: your own long-term positions (watch only) with sector exposure on the graph and nightly heads-ups, optional email; earlier: **SentimentTrader dashboard** (stage 11): a static site on GitHub Pages fed by an encrypted nightly summary; earlier the same day: two WSB-trained NLP judges, `wsb` and `conviction` (stage 2b); reused free tools: **luck tests** next to the pass bar (false discovery rate with
 statsmodels, data-snooping test with arch) plus a research re-rank of every near-miss; nightly **data checks** with
 pandera; **Alpaca daily bars** fill prices Yahoo fails to return; earlier the same day: stock relationship **graph**: industry, co-movement, 10-K supply-chain and shared-director
 layers, turned into 22 neighbor inputs, plus 14 **domain** inputs (sector and sub-industry as their own series); earlier: small-cap test universe: point-in-time Russell 2000 from free iShares files; nightly
@@ -105,6 +105,9 @@ snapshots on the `data-store` release (`backend/scripts/ci/data_store.py`, 10 ni
 | collection (stages 1-4) | Reddit posts, processing, prices | it *is* collection |
 | dashboard (workflow steps after the data push) | encrypted summary + static site to GitHub Pages | **no**: runs after the data is saved, `continue-on-error`, deploy is its own job |
 | evening steps (`src/evening.py`) | snapshots, nlp, altdata, graph, model, dictionary, checks, segments, ledger, discovery, smallcap, leads, confidence, paper, shadow, report | **no**: each step is wrapped on its own, runs after collection, and a failure only marks that step FAILED in the report |
+| health check (workflow step before the data push) | `scripts/ci/health_check.py` -> `src/n_dashboard/health.py`: evening steps all ran, Reddit posts vs the last 14 runs (0 = FAIL, under 25% = WARN), subreddits that refused (a login failure looks like every one answering 401), crashed collection stages, raw feeds fresh, tonight's data checks. Saves `data/reports/health_latest.json` + `collection_history.csv`, emails a heads-up on any FAIL (optional `ALERT_*` secrets), dashboard shows a banner. `run_summary.py` turns the run red on FAIL | **no**: `continue-on-error`, after collection |
+| early-failure heads-up | if the run dies before the data pull (install, secrets), one email right away | **no** |
+| watchdog (`.github/workflows/nightly-watchdog.yml`, 17:40 UTC) | `scripts/ci/watchdog.py` reads the nightly runs from GitHub's API: no run since the last schedule, still running after 6 h, ended before its own checks, or workflow disabled -> email + red. Also calls "enable workflow" on both schedules daily, so GitHub's 60-days-without-activity rule can't switch them off during the freeze | separate workflow |
 
 Turn every evening step off with `RTSA_EVENING=0`. Run them by hand: `python scripts/pipeline/run_evening.py`
 (flags: `--no-fetch`, `--dry-run`, `--discovery-only`, `--segments-now`, `--report-only`).
@@ -285,7 +288,7 @@ headline + summary) and gives each a **tone** (-1 bearish .. +1 bullish) and/or 
 | `meme` | WSB slang reader (`slang.py`, see 2c): emoji/spelling normalizer + meme lexicon. Not a BS detector: hype = how much meme language, tone = which way the memes lean | tone + hype |
 | `finbert` | ProsusAI/finbert, finance-tuned BERT (~440 MB) | tone |
 | `wsb` | StephanAkkerman/FinTwitBERT-wsb-sentiment (MIT, FinBERT-sized): tuned on financial tweets, then on WallStreetBets posts, so it reads crowd slang FinBERT (news-trained) misses. P(bullish) - P(bearish). `RTSA_NLP_WSB_MODEL` swaps in the larger FinTwitRoBERTa-wsb (best published WSB score, ~4x slower) | tone |
-| `conviction` | learned from 5,000 human-labelled WSB comments ("Turning Stocks into Memes", Zenodo, CC BY 4.0): does the writer intend to buy or hold, and do they buy into the crowd's story? Small sentence embeddings (all-MiniLM-L6-v2) + two logistic heads (`conviction.py`), trained once on the first run (~2-4 min), heads saved in `data/nlp/models/`. tone = for vs against the story; hype = cheering without a position | tone + hype |
+| `conviction` | **Benched 2026-12-09** (fails the BS check on today's posts, see result). Learned from 5,000 human-labelled WSB comments ("Turning Stocks into Memes", Zenodo, CC BY 4.0): does the writer intend to buy or hold, and do they buy into the crowd's story? Small sentence embeddings (all-MiniLM-L6-v2) + two logistic heads (`conviction.py`), trained once on the first run (~2-4 min), heads saved in `data/nlp/models/`. tone = for vs against the story; hype = cheering without a position | tone + hype |
 | `zeroshot` | small NLI model (deberta-v3-xsmall) asked the five-way question below. **Benched** (see result) | tone + hype |
 | `llm` | Qwen2.5-0.5B-Instruct (~1 GB) asked the same question; answer read from the five letters' probabilities. **Benched** | tone + hype |
 | `llm_api` | optional: any OpenAI-compatible free tier (e.g. Groq). Off unless `RTSA_NLP_API_KEY` secret + `RTSA_NLP_API_URL` / `RTSA_NLP_API_MODEL` variables are set | tone + hype |
@@ -344,6 +347,13 @@ Weaknesses and bottlenecks:
 - **WSB judges (added 2026-12-08).** `wsb` and `conviction` add up to 13 features and raise the bar a little.
   `conviction` learned from GME comments of early 2021 only; whether that carries over to today's posts is what
   its score as an input tests. Neither has a result yet: they fill in nightly, or in one go via Actions > nlp-bakeoff.
+- **`conviction` benched (2026-12-09).** It failed the no-prices BS check: it rated r/SecurityAnalysis posts as
+  *more* hype (0.23) than r/wallstreetbets (0.18), so it misreads today's posts (it learned from GME-era comments).
+  Its 8 inputs only raised every other input's pass bar, so it joined `zeroshot` and `llm` in `judges.BENCHED`:
+  no nightly scoring, out of the feature store and the tested set. Code, trained heads and old scores stay
+  (`RTSA_NLP_JUDGES=...,conviction` brings it back). The change sits in the holdout change log
+  (`holdout.KNOWN_CHANGES` -> `data/holdout/changes.csv`), and the procedure fingerprint now counts only the inputs
+  actually tested (benched judges out).
 
 ### 2c. Crowd language and spread (memes are information about the crowd)
 
@@ -593,8 +603,24 @@ research universe: the **Russell 2000, point in time**.
    leads as event studies vs **SPY and IWM** (IWM removes the plain size effect), pre-holdout only.
    Run it on GitHub: Actions > nlp-bakeoff > task `smallcap_eval` (report: `data/pipeline/smallcap/latest.md`).
 
-Weaknesses: monthly resolution (a mid-month IPO joins at the next month-end); acquired/delisted names have no
-Yahoo prices, so their last weeks drop out (the report states the coverage); iShares can change its site
+6. **Fallback in use: a Russell-2000-*like* list.** iShares' past files can't be read from GitHub's runners, so
+   each month-end the 2,000 most traded US-listed stocks (60-day dollar volume, price >= $1) that were not S&P 500
+   members that day become the universe (`dollar_volume_membership`).
+7. **Delisted companies put back (2026-12-09, `src/i_pipeline/delisted.py`).** The candidate list used to be
+   today's SEC listing priced by Yahoo, so any company that went bust, was bought or was dropped before today was
+   simply missing: every lead was measured on survivors only. Now: Tiingo's free public ticker file (first and
+   last price day of every US stock, no key) plus Alpaca's inactive assets give the names that stopped trading
+   since 2021; Alpaca's free daily bars give their prices, asked `asof` a day the symbol was still in use (symbols
+   get reused). A name whose bars run up to today was renamed, not delisted, and is dropped (its history is under
+   the new name). They are ranked with the survivors at every month-end. Their Reddit mentions are read again
+   from stored posts with the live collision gate, only for posts made while they traded
+   (`data/nlp/post_tickers_delisted.csv.gz`, merged in `texts.post_tickers`). After a stock's last bar the
+   research code holds the last close as the exit (`hold_last_close`), so a holding period that runs past a
+   delisting still counts. List: `data/market/smallcap_delisted.csv` (refreshed monthly with the universe).
+
+Weaknesses: monthly resolution (a mid-month IPO joins at the next month-end); a name neither Tiingo nor Alpaca
+knows is still missing, and the last-close exit treats a bankruptcy like a cash buyout at the last trade (real
+holders of a bust company often got less, so "avoid" results are if anything understated); iShares can change its site
 without notice (the fallback keeps it running, biased); class-share tickers (e.g. `MOG A`) may not match
 Yahoo's spelling.
 
@@ -670,6 +696,9 @@ when the site changes (or by hand).
   PBKDF2) and the browser decrypts it after you type the passphrase once. Without the secret the site ships with
   no data. `--plain` (unencrypted, for local previews) refuses to run on Actions.
 - **Each section on its own.** A broken section is left empty and named in a banner; the rest still shows.
+- **Nightly health banner (2026-12-09).** Every page shows a banner when tonight's health check found a problem
+  (0 Reddit posts, a failed step, a stale feed) or when the data is more than 36 hours old (checked in the browser,
+  so a night that never ran still shows). Runs has a "Tonight's health" card with every non-OK row.
 - **My holdings (watch only).** `src/n_dashboard/holdings.py` reads your Fidelity positions export from the
   `HOLDINGS_CSV` secret (account numbers and names dropped, cash and crypto skipped, accounts summed), maps each
   name to a sector (GICS list, else Yahoo, cached in `data/private/`; funds are their own bucket), and adds the
@@ -764,7 +793,11 @@ Weaknesses and bottlenecks:
 8. **Meme stocks vs the universe.** The crowd's favourite names are mostly small caps outside the S&P 500, and
    Reddit engagement isn't stored point-in-time, so upvote velocity is measured with a blurred clock (stage 2c).
    The small-cap universe now lets the crowd inputs be tested on the right stocks; the clock problem remains.
-9. **Small-cap leads trade before they pass.** That is deliberate (learn from real picks), capped by the
+9. **Silent failures (fixed 2026-12-09).** A night where Reddit refused the login used to look like a quiet
+   night. The health check, the early-failure email and the afternoon watchdog now cover empty collections,
+   failed steps, stale feeds, runs that never start and runs that die early; email needs the optional `ALERT_*`
+   secrets, the dashboard banner and red run don't.
+10. **Small-cap leads trade before they pass.** That is deliberate (learn from real picks), capped by the
    discovery sleeve ($200 in total) and self-correcting, but its live record is a small sample for months.
 
 ## Where the files are
@@ -775,7 +808,8 @@ Weaknesses and bottlenecks:
 | inputs and features | `src/i_pipeline/` (`sources/` = one file per data source) |
 | ledger, confidence, segments, report | `src/j_ledger/` |
 | discovery, leads watchlist | `src/k_discovery/` (`discovery.py`, `leads.py`) |
-| small-cap universe + re-test | `src/i_pipeline/smallcap.py`, `src/i_pipeline/smallcap_eval.py`, `scripts/eval/smallcap_eval.py` |
+| small-cap universe + re-test | `src/i_pipeline/smallcap.py`, `delisted.py` (survivorship fix), `src/i_pipeline/smallcap_eval.py`, `scripts/eval/smallcap_eval.py` |
+| nightly health, heads-ups, watchdog | `src/n_dashboard/health.py`, `scripts/ci/health_check.py`, `scripts/ci/run_summary.py`, `scripts/ci/watchdog.py`, `../.github/workflows/nightly-watchdog.yml` |
 | stock relationship graph | `src/m_graph/` (`store.py` schema + queries, `industry.py`, `people.py`, `tenk.py`, `correlation.py`), `src/i_pipeline/sources/graph.py`, `scripts/eval/graph_eval.py` |
 | alternative data (download) | `src/i_pipeline/alt/` (insider, congress, wiki, short_interest) |
 | luck tests, data checks | `src/i_pipeline/luck.py`, `luck_eval.py`, `checks.py`, `scripts/eval/luck_eval.py` |
