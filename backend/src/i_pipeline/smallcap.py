@@ -285,17 +285,23 @@ def add_delisted(listed_today: Set[str], start: str = PRICE_START, verbose: bool
     have = DL.load()
     if len(have) and DL.delisted_path.exists() and (time.time() - DL.delisted_path.stat().st_mtime) < refresh_days * 86400:
         return f"{len(have)} delisted names on file (fresh)"
-    listed = set(listed_today) | core_price_symbols()
     tg = DL.tiingo_delisted(start, get=tiingo_get)
     al = DL.alpaca_inactive() if bars is None else None
-    cand = DL.candidates(start, listed, tg, al)
+    cand = DL.candidates(start, set(listed_today), tg, al)
     cand = cand[~cand["ticker"].isin(set(have["ticker"]))]
     src = f"Tiingo {len(tg)}" + ("" if al is None else f", Alpaca inactive {len(al)}")
     if verbose:
         print(f"  delisted: {len(cand)} new candidates ({src}); errors: {DL.LAST_ERROR or 'none'}")
-    new_meta = pd.DataFrame(columns=DL.DELISTED_COLS)
+    # names whose history is already in the core price file (e.g. former S&P 500 members): no second download,
+    # but they still count as delisted (metadata + mentions + last-close exit) when their bars stop.
+    core = core_price_symbols()
+    in_core = cand[cand["ticker"].isin(core)]
+    cand = cand[~cand["ticker"].isin(core)]
+    new_meta = DL.meta_from_core(in_core, paths.prices_path) if len(in_core) else pd.DataFrame(columns=DL.DELISTED_COLS)
     if len(cand):
-        px, new_meta = DL.fetch_prices(cand, start, bars=bars, budget_s=budget_s, verbose=verbose)
+        px, dl_meta = DL.fetch_prices(cand, start, bars=bars, budget_s=budget_s, verbose=verbose)
+        new_meta = pd.concat([x for x in (new_meta, dl_meta) if len(x)], ignore_index=True) if (len(new_meta) or len(dl_meta)) \
+            else pd.DataFrame(columns=DL.DELISTED_COLS)
         if len(px):
             old = pd.read_csv(prices_path) if prices_path.exists() else pd.DataFrame(columns=PRICE_COLS)
             out = pd.concat([old, px], ignore_index=True)

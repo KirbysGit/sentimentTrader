@@ -139,3 +139,29 @@ def test_universe_ranks_delisted_with_survivors_and_note_says_so(env):
     m = S.load_membership_raw().set_index("date")
     assert "DEAD" in m.loc["2023-04-28", "tickers"].split(",")
     assert r["delisted_members"] == 1 and "Delisted companies included" in S.survivorship_note()
+
+
+def test_names_already_in_core_file_still_count_as_delisted(env):
+    """A former S&P name with core-file history: no second download, but it gets delisted metadata."""
+    d = pd.bdate_range("2023-01-02", "2025-11-14")
+    pd.DataFrame({"date": d.strftime("%Y-%m-%d"), "ticker": "DEAD", "open": 5.0, "close": 5.0, "adj_close": 5.0,
+                  "volume": 1e6}).to_csv(paths.prices_path, index=False)
+    calls = []
+    r = S.add_delisted({"LIVE"}, start="2023-01-01", verbose=False,
+                       tiingo_get=lambda u: type("R", (), {"status_code": 200, "content": tiingo_zip(ROWS)})(),
+                       bars=fake_bars(calls))
+    meta = DL.load().set_index("ticker")
+    assert "DEAD" in meta.index and "core_prices" in meta.loc["DEAD", "source"]
+    assert all("DEAD" not in syms for syms, _, _ in calls)                  # not downloaded again
+    assert "DEAD" not in set(S.load_prices()["ticker"])
+
+
+def test_last_real_day_is_exit_only():
+    from src.i_pipeline import smallcap_eval as E
+    last = pd.Series({"DEAD": pd.Timestamp("2025-11-14")})
+    ev = pd.DataFrame({"day": pd.to_datetime(["2025-11-13", "2025-11-14", "2025-11-14"]), "ticker": ["DEAD", "DEAD", "LIVE"],
+                       "group": "viral_top"})
+    kept = E.drop_unenterable(ev, last)
+    assert list(zip(kept["ticker"], kept["day"].dt.day)) == [("DEAD", 13), ("LIVE", 14)]
+    f = pd.DataFrame({"date": pd.to_datetime(["2025-11-13", "2025-11-14"]), "ticker": "DEAD", "y_excess_5d": [0.1, 0.2]})
+    assert E.blank_unenterable(f, last)["y_excess_5d"].isna().tolist() == [False, True]

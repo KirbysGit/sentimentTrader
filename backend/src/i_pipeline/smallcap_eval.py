@@ -97,6 +97,35 @@ def event_tests(events: pd.DataFrame, open_: pd.DataFrame, spy_open: pd.Series, 
     return pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()
 
 
+def last_real_days(prices: pd.DataFrame, dead: set) -> pd.Series:
+    """Last real trading day of each delisted name (synthetic rows excluded by the caller)."""
+    p = prices[prices["ticker"].isin(dead)]
+    return pd.to_datetime(p["date"]).groupby(p["ticker"]).max() if len(p) else pd.Series(dtype="datetime64[ns]")
+
+
+def _enterable(days: pd.Series, tickers: pd.Series, last_real: pd.Series) -> np.ndarray:
+    """Entry is the next open, so the decision day must be before the name's last real bar."""
+    lim = tickers.map(last_real)
+    return (lim.isna() | (pd.to_datetime(days) < lim)).to_numpy()
+
+
+def blank_unenterable(feats: pd.DataFrame, last_real: pd.Series) -> pd.DataFrame:
+    if feats.empty or last_real.empty:
+        return feats
+    bad = ~_enterable(feats["date"], feats["ticker"], last_real)
+    if bad.any():
+        feats = feats.copy()
+        for c in [c for c in feats.columns if c.startswith("y_")]:
+            feats.loc[bad, c] = np.nan
+    return feats
+
+
+def drop_unenterable(events: pd.DataFrame, last_real: pd.Series) -> pd.DataFrame:
+    if events is None or events.empty or last_real.empty:
+        return events
+    return events[_enterable(events["day"], events["ticker"], last_real)].reset_index(drop=True)
+
+
 def survivorship_compare(events: pd.DataFrame, open_: pd.DataFrame, spy, iwm, dead: set) -> pd.DataFrame:
     """Each lead at 2 / 5 / 20 days vs SPY: all events, survivors only (events on later-delisted names dropped),
     and the delisted names alone."""
@@ -178,6 +207,10 @@ def run(fetch: bool = False, save: bool = True, verbose: bool = True, feature_st
                            start=feature_start, verbose=verbose)
     if syn_idx is not None:
         feats = feats[~pd.MultiIndex.from_frame(feats[["date", "ticker"]]).isin(syn_idx)].reset_index(drop=True)
+    # the held last close is only an EXIT: a decision on a delisted name's last real day would enter at a price
+    # that never traded, so its labels are blanked (and its events dropped below).
+    last_real = last_real_days(prices if syn_idx is None else prices[~pd.MultiIndex.from_frame(prices[["date", "ticker"]]).isin(syn_idx)], dead_set)
+    feats = blank_unenterable(feats, last_real)
     feats = holdout.clip_for_research(feats)
     uni = universe_table(feats)
     tests = feature_tests(feats)
@@ -203,6 +236,7 @@ def run(fetch: bool = False, save: bool = True, verbose: bool = True, feature_st
     ev_cl = ev_cl[ev_cl["group"] == "insider_cluster"] if len(ev_cl) else ev_cl
     ev_fe = lead_events(feats, None, dates)
     events = pd.concat([e for e in (ev_cl, ev_fe) if len(e)], ignore_index=True) if (len(ev_cl) or len(ev_fe)) else pd.DataFrame(columns=["day", "ticker", "group"])
+    events = drop_unenterable(events, last_real)
     spy = op["SPY"] if "SPY" in op.columns else None
     iwm = op["IWM"] if "IWM" in op.columns else None
     ev = event_tests(events, op, spy, iwm) if len(events) and spy is not None else pd.DataFrame()

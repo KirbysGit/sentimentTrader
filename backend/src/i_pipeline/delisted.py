@@ -201,6 +201,22 @@ def fetch_prices(c: pd.DataFrame, start: str, bars=None, budget_s: float = 2400,
     return p[["date", "ticker", "open", "close", "adj_close", "volume"]], meta
 
 
+def meta_from_core(c: pd.DataFrame, prices_path, today: Optional[pd.Timestamp] = None) -> pd.DataFrame:
+    """Delisted candidates whose prices already live in the core price file: last bar from that file; kept only if
+    it stopped trading (bars older than STALE_DAYS)."""
+    today = pd.Timestamp(today or pd.Timestamp.now().normalize())
+    want = set(c["ticker"])
+    last = {}
+    for chunk in pd.read_csv(prices_path, usecols=["date", "ticker"], chunksize=1_000_000):
+        chunk = chunk[chunk["ticker"].isin(want)]
+        if len(chunk):
+            for t, d in pd.to_datetime(chunk["date"]).groupby(chunk["ticker"]).max().items():
+                last[t] = max(last.get(t, d), d)
+    m = c.set_index("ticker").assign(last_bar=pd.Series(last)).reset_index()
+    m = m[m["last_bar"].notna() & (m["last_bar"] < today - pd.Timedelta(days=STALE_DAYS))]
+    return m.assign(source=m["source"] + "+core_prices")[DELISTED_COLS].reset_index(drop=True)
+
+
 def load(path=None) -> pd.DataFrame:
     _refresh_paths()
     p = path or delisted_path
