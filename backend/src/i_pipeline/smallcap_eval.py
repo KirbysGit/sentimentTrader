@@ -97,6 +97,28 @@ def event_tests(events: pd.DataFrame, open_: pd.DataFrame, spy_open: pd.Series, 
     return pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()
 
 
+def survivorship_compare(events: pd.DataFrame, open_: pd.DataFrame, spy, iwm, dead: set) -> pd.DataFrame:
+    """Each lead at 2 / 5 / 20 days vs SPY: all events, survivors only (events on later-delisted names dropped),
+    and the delisted names alone."""
+    from src.k_discovery import leads as L
+    if events is None or not len(events) or spy is None:
+        return pd.DataFrame()
+    rows = []
+    for label, ev in (("with delisted", events), ("survivors only", events[~events["ticker"].isin(dead)]),
+                      ("delisted names only", events[events["ticker"].isin(dead)])):
+        if not len(ev):
+            continue
+        r = event_tests(ev, open_, spy, None)
+        if r.empty:
+            continue
+        r = r[(r["period"] == "all") & (r["horizon_days"].isin([2, 5, 20]))]
+        for x in r.to_dict("records"):
+            rows.append({"lead": x["group"], "sample": label, "horizon_days": x["horizon_days"], "n": x["n"],
+                         "mean_%": x["mean_%"], "t": x["t"],
+                         "home": L.LEADS.get(x["group"], {}).get("horizon") == x["horizon_days"]})
+    return pd.DataFrame(rows)
+
+
 def lead_priors(ev: pd.DataFrame) -> pd.DataFrame:
     """Each lead at its home horizon vs SPY, all periods: mean (weekly-averaged), t, n, sd of event returns."""
     from src.k_discovery import leads as L
@@ -135,6 +157,17 @@ def run(fetch: bool = False, save: bool = True, verbose: bool = True, feature_st
     # benchmarks + members whose history lives in the core file (former S&P 500 names etc.)
     bench = core[core["ticker"].isin({"SPY", "IWM"} | set(smallcap.symbols_since()))]
     prices = pd.concat([bench, sc], ignore_index=True).drop_duplicates(["date", "ticker"], keep="first")
+    # delisted names: after the last bar, hold the last close as the exit (src/i_pipeline/delisted.py), so a stock
+    # that stopped trading inside a holding period still counts instead of silently dropping out.
+    from . import delisted as DL
+    dead = DL.load()
+    dead_set = set(dead["ticker"]) & set(prices["ticker"])
+    cal = pd.DatetimeIndex(sorted(bench.loc[bench["ticker"] == "SPY", "date"].unique())) if len(bench) else pd.DatetimeIndex([])
+    syn = DL.hold_last_close(prices, dead[dead["ticker"].isin(dead_set)], cal)
+    syn_idx = pd.MultiIndex.from_frame(syn[["date", "ticker"]]) if len(syn) else None
+    if len(syn):
+        prices = pd.concat([prices, syn.drop(columns=["synthetic"])], ignore_index=True)
+        notes.append(f"delisted: {len(dead_set)} delisted names priced; last close held for {syn['ticker'].nunique()} after their last bar")
     op = prices.pivot_table(index="date", columns="ticker", values="open")
     dates = pd.DatetimeIndex(op.index[op["SPY"].notna()]) if "SPY" in op.columns else pd.DatetimeIndex(op.index)
     op = op.reindex(dates)
@@ -143,6 +176,8 @@ def run(fetch: bool = False, save: bool = True, verbose: bool = True, feature_st
 
     feats = build_features(prices=prices, universe="smallcap", only=["price", "news", "reaction", "reddit", "crowd", "nlp_meme"],
                            start=feature_start, verbose=verbose)
+    if syn_idx is not None:
+        feats = feats[~pd.MultiIndex.from_frame(feats[["date", "ticker"]]).isin(syn_idx)].reset_index(drop=True)
     feats = holdout.clip_for_research(feats)
     uni = universe_table(feats)
     tests = feature_tests(feats)
@@ -172,6 +207,7 @@ def run(fetch: bool = False, save: bool = True, verbose: bool = True, feature_st
     iwm = op["IWM"] if "IWM" in op.columns else None
     ev = event_tests(events, op, spy, iwm) if len(events) and spy is not None else pd.DataFrame()
     pri = lead_priors(ev)
+    surv = survivorship_compare(events, op, spy, iwm, dead_set)
     summ = pd.DataFrame()
     if len(ev):
         from .event_study import summary_table
@@ -197,6 +233,9 @@ def run(fetch: bool = False, save: bool = True, verbose: bool = True, feature_st
            "## The four leads as event studies\n",
            "Mean excess return after the flag (weekly averages), vs SPY and vs IWM (the small-cap index: the size "
            "effect is removed). years_pos: calendar years with a positive mean (>= 10 events).\n", _md(summ, 2),
+           "## Survivorship check: the leads with and without companies that later delisted\n",
+           f"{len(dead_set)} delisted names in the price file. 'survivors only' drops every event on a name that later "
+           "delisted, which is what the old universe measured. Home horizon, vs SPY.\n", _md(surv, 2),
            "## Priors handed to the nightly watchlist (home horizon, vs SPY; the watchlist halves them)\n", _md(pri, 4)]
     report = "\n".join(md)
     if save:
@@ -210,5 +249,7 @@ def run(fetch: bool = False, save: bool = True, verbose: bool = True, feature_st
         if len(pri):
             pri.to_csv(out_dir / "lead_priors.csv", index=False)
     # the raw pieces too, so the luck re-rank (luck_eval.py) can rebuild per-week series without redoing the work.
-    return {"report": report, "tests": tests, "events": ev, "priors": pri, "universe": uni,
+    if save and len(surv):
+        surv.to_csv(out_dir / f"survivorship_{now}.csv", index=False)
+    return {"report": report, "tests": tests, "events": ev, "priors": pri, "universe": uni, "survivorship": surv,
             "feats": feats, "lead_events": events, "open": op, "spy": spy, "iwm": iwm}

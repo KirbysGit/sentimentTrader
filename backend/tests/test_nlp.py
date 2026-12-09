@@ -282,7 +282,8 @@ def test_wsb_tone_reads_bullish_bearish_labels():
     rows = [[{"label": "BULLISH", "score": 0.7}, {"label": "BEARISH", "score": 0.1}, {"label": "NEUTRAL", "score": 0.2}],
             [{"label": "negative", "score": 0.9}, {"label": "positive", "score": 0.05}, {"label": "neutral", "score": 0.05}]]
     assert _tone_from_labels(rows) == pytest.approx([0.6, -0.85])
-    assert "wsb" in J.default_judges() and "conviction" in J.default_judges()
+    assert "wsb" in J.default_judges() and "conviction" not in J.default_judges()   # conviction benched 2026-12-09
+    assert "conviction" in J.JUDGES                                                    # ... but its code stays
 
 
 def _fake_labels(n=300, seed=0):

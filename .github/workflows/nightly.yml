@@ -114,6 +114,21 @@ jobs:
           grep -o -E "=== (OK|FAIL)[^=]*===" "$log" || true
           find data/logs -name 'nightly_*.log' -mtime +90 -delete || true
 
+      # Did tonight actually collect and process data? (src/n_dashboard/health.py) Written into the snapshot for the
+      # dashboard banner; any FAIL (0 Reddit posts, a crashed stage or step, a stale feed) emails a heads-up when the
+      # optional ALERT_* secrets are set. Never fails here: "Step results" turns the run red at the end.
+      - name: Health check
+        id: health
+        if: always() && steps.pull.outcome == 'success'
+        continue-on-error: true
+        env:
+          ALERT_SMTP_USER: ${{ secrets.ALERT_SMTP_USER }}
+          ALERT_SMTP_PASS: ${{ secrets.ALERT_SMTP_PASS }}
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+          ALERT_SMTP_HOST: ${{ secrets.ALERT_SMTP_HOST }}
+          ALERT_SMTP_PORT: ${{ secrets.ALERT_SMTP_PORT }}
+        run: python scripts/ci/health_check.py
+
       # Dashboard (dashboard/ + an encrypted summary of tonight's run, backend/src/n_dashboard), built before the data
       # push so the "already emailed" list for holdings heads-ups is saved. It never fails the night: without
       # DASHBOARD_PASSPHRASE the site ships with no data; without HOLDINGS_CSV / ALERT_* there is no holdings view / email.
@@ -147,6 +162,20 @@ jobs:
       - name: Step results
         if: always() && steps.pull.outcome == 'success'
         run: python scripts/ci/run_summary.py
+
+      # The run died before its checks (install, secrets or data pull failed): send the heads-up now instead of
+      # waiting for the afternoon watchdog (nightly-watchdog.yml).
+      - name: Heads-up on early failure
+        if: failure() && steps.pull.outcome != 'success'
+        continue-on-error: true
+        env:
+          ALERT_SMTP_USER: ${{ secrets.ALERT_SMTP_USER }}
+          ALERT_SMTP_PASS: ${{ secrets.ALERT_SMTP_PASS }}
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+          ALERT_SMTP_HOST: ${{ secrets.ALERT_SMTP_HOST }}
+          ALERT_SMTP_PORT: ${{ secrets.ALERT_SMTP_PORT }}
+        run: |
+          python3 -c "import sys; sys.path.insert(0, 'scripts/ci'); import watchdog as w; print(w.send_email('SentimentTrader: nightly run failed before collecting', 'The nightly run stopped before it could collect or check anything (install, secrets or data pull failed). Nothing ran tonight.\n\nRun: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}'))"
 
   dashboard:
     # Publishes the site built above. Needs Settings > Pages > Source = "GitHub Actions" (once); until then this

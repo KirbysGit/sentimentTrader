@@ -412,7 +412,11 @@ def get(name: str) -> Judge:
 # 0.3 texts/s, slower than new texts arrive (~470 a day), and both failed the no-prices sanity check (zeroshot rated
 # headlines more hype than r/wallstreetbets; the LLM called 89% of headlines hype). Their code and scores stay:
 # RTSA_NLP_JUDGES=...,zeroshot,llm brings them back (e.g. on a PC with a GPU or a bigger model).
-BENCHED = ("zeroshot", "llm")
+# conviction benched 2026-12-09 (feature freeze): learned from GME comments of early 2021, it fails the no-prices
+# check on today's posts (rates r/SecurityAnalysis MORE hype, 0.23, than r/wallstreetbets, 0.18), so its 8 inputs
+# only raised everyone's multiple-testing bar. Code, trained heads and old scores stay; it no longer runs nightly.
+# RTSA_NLP_JUDGES=...,conviction brings it back. Logged in data/holdout/changes.csv (holdout.KNOWN_CHANGES).
+BENCHED = ("zeroshot", "llm", "conviction")
 
 
 def default_judges() -> List[str]:

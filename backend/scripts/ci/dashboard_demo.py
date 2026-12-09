@@ -227,6 +227,8 @@ def main() -> None:
     d = {
         "meta": {"schema": 1, "generated_at": datetime(2026, 12, 8, 23, 58, tzinfo=timezone.utc).isoformat()[:19] + "Z", "runner": "demo",
                  "errors": {}, "prices_through": today.isoformat(), "synthetic": True},
+        "health": {"level": "WARN", "generated_at": "2026-12-08T23:55:00+00:00", "posts": 512,
+                   "problems": [{"check": "check: input quiet: wiki", "level": "WARN", "detail": "0% of stocks have a value tonight vs 41% normally"}]},
         "runs": {"recent": recent, "collection": {"log": recent[0]["run_id"], "status": "ok"}},
         "checks": [{"check": "raw feed fresh: options", "level": "OK", "detail": "today"},
                    {"check": "input went quiet: wiki.views_z20", "level": "WARN", "detail": "no new values for 3 days"},

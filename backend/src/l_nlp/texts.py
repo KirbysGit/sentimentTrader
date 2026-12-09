@@ -94,6 +94,14 @@ def post_tickers(posts: pd.DataFrame, backfill: bool = True) -> pd.DataFrame:
         pd.concat([old, add], ignore_index=True).drop_duplicates().to_csv(backfill_tickers_path, index=False,
                                                                            compression="gzip")
         have = pd.concat([have, add], ignore_index=True)
+    # mentions of companies that have since delisted (today's ticker list doesn't know them; src/i_pipeline/delisted.py)
+    try:
+        from src.i_pipeline.delisted import load_mentions
+        dl = load_mentions()
+        if len(dl):
+            have = pd.concat([have, dl[dl["post_id"].isin(set(posts["post_id"]))]], ignore_index=True)
+    except Exception:
+        pass
     have["ticker"] = have["ticker"].fillna("").astype(str).str.upper()
     return have[have["ticker"] != ""].drop_duplicates().reset_index(drop=True)
 

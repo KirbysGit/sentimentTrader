@@ -1,50 +1,36 @@
-"""Write tonight's step results (ok / FAILED per step, no picks or P&L: the repo and its logs are public)
-to the GitHub job summary, and exit 1 if any evening step failed so the run shows red and GitHub emails you."""
+"""Write tonight's results to the GitHub job summary (ok / WARN / FAILED per check, no picks or P&L: the repo and its
+logs are public) and exit 1 on any FAIL, so the run shows red.
+
+The checks themselves live in src/n_dashboard/health.py: evening steps, Reddit collection (posts vs normal,
+subreddits refusing), raw feed freshness and tonight's data checks. health_check.py ran them before the data push
+(and emailed a heads-up on FAIL); this re-reads that result, or runs them again if that step didn't get to run.
+"""
 from __future__ import annotations
 
 import os
 import sys
 from pathlib import Path
 
-import pandas as pd
-
 backend_dir = Path(__file__).resolve().parents[2]
-log = backend_dir / "data" / "reports" / "evening_runs.csv"
+sys.path.insert(0, str(backend_dir))
 
 
 def main() -> int:
-    if not log.exists():
-        print("no evening_runs.csv: the evening steps did not run")
-        return 1
-    row = pd.read_csv(log).iloc[-1].dropna()
-    started = os.getenv("RUN_STARTED", "")  # %Y%m%d_%H%M%S UTC, set by the workflow just before the run
-    if started and str(row.get("run_id", "")) < started:
-        print(f"the evening steps wrote no result this run (last row is {row.get('run_id')}, run started {started})")
-        return 1
-    lines = [f"### Evening run {row.get('run_id', '?')}", "", "| step | result |", "|---|---|"]
-    failed = []
-    for k, v in row.items():
-        if k == "run_id":
-            continue
-        status = "FAILED" if str(v).startswith("FAILED") else "ok"
-        if status == "FAILED":
-            failed.append(k)
-        lines.append(f"| {k} | {status} |")
-    # collection (Reddit, stages 1-4) runs before the evening steps and is not in evening_runs.csv: read the log.
-    logs = sorted((backend_dir / "data" / "logs").glob("nightly_*.log"))
-    if logs:
-        txt = logs[-1].read_text(encoding="utf-8", errors="replace")
-        bad = "collection crashed" in txt or "FAIL stage" in txt
-        lines.append(f"| collection (Reddit, prices) | {'FAILED' if bad else 'ok'} |")
-        if bad:
-            failed.append("collection")
+    from src.n_dashboard import health
+    started = os.getenv("RUN_STARTED", "")
+    h = health.load_latest()
+    if not h or (started and str(h.get("run_started", "")) != started):
+        h = health.assess(started=started)
+    lines = [f"### Nightly health: {h['level']}", "", "| check | result | detail |", "|---|---|---|"]
+    for r in h["rows"]:
+        lines.append(f"| {r['check']} | {r['level']} | {str(r['detail']).replace('|', '/')} |")
     text = "\n".join(lines)
     print(text)
     summary = os.getenv("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as f:
             f.write(text + "\n\nFull report: run `python scripts/ci/data_store.py pull` locally, then open data/reports/latest.md.\n")
-    return 1 if failed else 0
+    return 1 if h["level"] == "FAIL" else 0
 
 
 if __name__ == "__main__":

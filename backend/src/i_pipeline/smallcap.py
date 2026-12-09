@@ -234,7 +234,8 @@ def dollar_volume_membership(prices: pd.DataFrame, sp500_mask: Optional[pd.DataF
 
 
 def build_dollar_volume_universe(download=None, symbols: Optional[List[str]] = None, verbose: bool = True,
-                                 start: str = PRICE_START, top_n: int = DV_TOP_N) -> Dict[str, object]:
+                                 start: str = PRICE_START, top_n: int = DV_TOP_N, with_delisted: bool = True,
+                                 delisted_kw: Optional[dict] = None) -> Dict[str, object]:
     """Fallback when iShares refuses: price every SEC-listed stock, rank monthly by dollar volume, then keep
     prices only for names that were ever in the list (keeps the data snapshot small)."""
     _refresh_paths()
@@ -242,6 +243,14 @@ def build_dollar_volume_universe(download=None, symbols: Optional[List[str]] = N
     if verbose:
         print(f"  smallcap: building a dollar-volume universe from {len(syms)} listed symbols")
     fetch_prices(start=start, download=download, verbose=verbose, symbols=syms)
+    dl_note = "delisted names not added"
+    if with_delisted:
+        try:
+            dl_note = add_delisted(set(syms), start=start, verbose=verbose, **(delisted_kw or {}))
+        except Exception as ex:
+            dl_note = f"delisted names not added ({type(ex).__name__}: {str(ex)[:150]})"
+        if verbose:
+            print(f"  smallcap: {dl_note}")
     sc = load_prices()
     sp_mask = None
     try:
@@ -261,7 +270,50 @@ def build_dollar_volume_universe(download=None, symbols: Optional[List[str]] = N
         keep |= set(ts.split(","))
     raw = pd.read_csv(prices_path)
     raw[raw["ticker"].isin(keep)].to_csv(prices_path, index=False, compression="gzip", float_format="%.6g")
-    return {"mode": "dollar_volume", "snapshots": int(len(m)), "names_ever": len(keep), "candidates": len(syms)}
+    from . import delisted as DL
+    n_dead = len(set(DL.load()["ticker"]) & keep)
+    return {"mode": "dollar_volume", "snapshots": int(len(m)), "names_ever": len(keep), "candidates": len(syms),
+            "delisted_members": n_dead, "delisted": dl_note}
+
+
+def add_delisted(listed_today: Set[str], start: str = PRICE_START, verbose: bool = True, tiingo_get=None,
+                 bars=None, budget_s: float = 2400, refresh_days: int = REFRESH_DAYS) -> str:
+    """Survivorship fix (src/i_pipeline/delisted.py): add stocks that stopped trading since `start` to the price
+    file, with their own history up to the last day, and re-read Reddit for their mentions. Incremental: names
+    already on file are not fetched again."""
+    from . import delisted as DL
+    have = DL.load()
+    if len(have) and DL.delisted_path.exists() and (time.time() - DL.delisted_path.stat().st_mtime) < refresh_days * 86400:
+        return f"{len(have)} delisted names on file (fresh)"
+    listed = set(listed_today) | core_price_symbols()
+    tg = DL.tiingo_delisted(start, get=tiingo_get)
+    al = DL.alpaca_inactive() if bars is None else None
+    cand = DL.candidates(start, listed, tg, al)
+    cand = cand[~cand["ticker"].isin(set(have["ticker"]))]
+    src = f"Tiingo {len(tg)}" + ("" if al is None else f", Alpaca inactive {len(al)}")
+    if verbose:
+        print(f"  delisted: {len(cand)} new candidates ({src}); errors: {DL.LAST_ERROR or 'none'}")
+    new_meta = pd.DataFrame(columns=DL.DELISTED_COLS)
+    if len(cand):
+        px, new_meta = DL.fetch_prices(cand, start, bars=bars, budget_s=budget_s, verbose=verbose)
+        if len(px):
+            old = pd.read_csv(prices_path) if prices_path.exists() else pd.DataFrame(columns=PRICE_COLS)
+            out = pd.concat([old, px], ignore_index=True)
+            out = out[[c for c in PRICE_COLS if c in out.columns]]
+            out = out.drop_duplicates(["date", "ticker"], keep="last").sort_values(["ticker", "date"])
+            out.to_csv(prices_path, index=False, compression="gzip", float_format="%.6g")
+    meta = pd.concat([x for x in (have, new_meta) if len(x)], ignore_index=True) if (len(have) or len(new_meta)) \
+        else pd.DataFrame(columns=DL.DELISTED_COLS)
+    meta = meta.drop_duplicates("ticker", keep="last")
+    if meta.empty:
+        return f"no delisted names found (sources: {src}; errors: {DL.LAST_ERROR or 'none'})"
+    DL.save(meta)
+    try:
+        DL.build_mentions(meta, verbose=verbose)
+    except Exception as ex:
+        if verbose:
+            print(f"  delisted mentions failed: {type(ex).__name__}: {str(ex)[:120]}")
+    return f"{len(new_meta)} delisted names added ({len(meta)} on file; sources: {src})"
 
 
 def ensure_universe(verbose: bool = True, **kw) -> Dict[str, object]:
@@ -298,10 +350,16 @@ def survivorship_note(path=None) -> str:
     if m == "ishares_monthly":
         return "Universe: point-in-time Russell 2000 (iShares IWM month-end holdings). Delisted names without Yahoo prices drop out."
     if m == "dollar_volume":
-        return ("Universe: Russell-2000-LIKE, rebuilt at each month-end from prices: the {n} most traded US-listed stocks "
-                "(60-day dollar volume, price >= $1) that were not S&P 500 members that day. Survivorship bias: the "
-                "candidate list is today's SEC listing, so companies that delisted before today are missing (results "
-                "lean optimistic).".format(n=DV_TOP_N))
+        from . import delisted as DL
+        dead = DL.load()
+        base = ("Universe: Russell-2000-LIKE, rebuilt at each month-end from prices: the {n} most traded US-listed stocks "
+                "(60-day dollar volume, price >= $1) that were not S&P 500 members that day. ".format(n=DV_TOP_N))
+        if len(dead):
+            return base + (f"Delisted companies included ({len(dead)} names from Tiingo/Alpaca with their own prices up to "
+                           "the last trading day; after it the last close is held as the exit). Remaining bias: names "
+                           "neither list knows, and buyouts/bankruptcies both exit at the last trade.")
+        return base + ("Survivorship bias: the candidate list is today's SEC listing, so companies that delisted before "
+                       "today are missing (results lean optimistic).")
     if m == "current_only":
         return ("WARNING, survivorship bias: universe is TODAY's Russell 2000 applied to the past, so it includes "
                 "winners that grew into the index and misses losers that fell out. Results lean optimistic.")
@@ -456,5 +514,10 @@ def refresh(verbose: bool = False) -> str:
     except Exception as ex:
         parts.append(f"members failed ({type(ex).__name__}: {str(ex)[:80]})")
     recent = symbols_since(str((pd.Timestamp.today() - pd.Timedelta(days=100)).date()))
+    try:
+        from . import delisted as DL
+        recent = [t for t in recent if t not in set(DL.load()["ticker"])]   # they no longer trade: nothing to fetch
+    except Exception:
+        pass
     parts.append(f"prices {fetch_prices(verbose=verbose, symbols=recent)}")
     return "; ".join(parts)

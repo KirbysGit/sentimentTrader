@@ -268,7 +268,8 @@ def test_dollar_volume_fallback_universe(env):
     def dl(symbols, start):
         p = pd.concat(rows)
         return p[p["ticker"].isin(symbols) & (p["date"] >= start)]
-    r = S.build_dollar_volume_universe(download=dl, symbols=syms, verbose=False, start="2021-01-01", top_n=10)
+    r = S.build_dollar_volume_universe(download=dl, symbols=syms, verbose=False, start="2021-01-01", top_n=10,
+                                      with_delisted=False)
     assert r["mode"] == "dollar_volume" and S.mode() == "dollar_volume" and "survivorship" in S.survivorship_note().lower()
     m = S.load_membership_raw().set_index("date")
     may = set(m.loc["2021-05-31", "tickers"].split(","))
