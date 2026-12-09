@@ -6,7 +6,7 @@ explain the flow to someone else in a few minutes, and so the weak spots are eas
 **Keep this file current.** Any change to a stage (new input, new rule, new threshold, new step) updates
 the matching section here in the same pull request.
 
-Last updated: 2026-12-09 (reliability before the feature freeze: the `conviction` NLP judge **benched** (its 8 inputs out of the tested set, logged in the holdout change log); a nightly **health check** (0 Reddit posts, a crashed stage or step, a stale feed) that emails a heads-up and shows a dashboard banner, plus an afternoon **watchdog** for runs that never started or died early; **delisted companies** added back into the small-cap universe (Tiingo list + Alpaca prices) and the viral-peak lead re-tested on it; earlier, 2026-12-08: My holdings: **funds looked through** (VOO/QQQ sectors and top holdings count toward your names), a **too concentrated** heads-up (one sector or theme above 40%), and **Coinbase balances** from a View-only key, display only; earlier: dashboard **My holdings** tab: your own long-term positions (watch only) with sector exposure on the graph and nightly heads-ups, optional email; earlier: **SentimentTrader dashboard** (stage 11): a static site on GitHub Pages fed by an encrypted nightly summary; earlier the same day: two WSB-trained NLP judges, `wsb` and `conviction` (stage 2b); reused free tools: **luck tests** next to the pass bar (false discovery rate with
+Last updated: 2026-12-09 (reliability before the feature freeze: the `conviction` NLP judge **benched** (its 8 inputs out of the tested set, logged in the holdout change log); a nightly **health check** (0 Reddit posts, a crashed stage or step, a stale feed) that emails a heads-up and shows a dashboard banner, plus an afternoon **watchdog** for runs that never started or died early; **delisted companies** added back into the small-cap universe (Tiingo list + Alpaca prices; 913 joined it) and the viral-peak lead re-tested on it: unchanged, -1.6% vs SPY over 5 days, t -3.6; earlier, 2026-12-08: My holdings: **funds looked through** (VOO/QQQ sectors and top holdings count toward your names), a **too concentrated** heads-up (one sector or theme above 40%), and **Coinbase balances** from a View-only key, display only; earlier: dashboard **My holdings** tab: your own long-term positions (watch only) with sector exposure on the graph and nightly heads-ups, optional email; earlier: **SentimentTrader dashboard** (stage 11): a static site on GitHub Pages fed by an encrypted nightly summary; earlier the same day: two WSB-trained NLP judges, `wsb` and `conviction` (stage 2b); reused free tools: **luck tests** next to the pass bar (false discovery rate with
 statsmodels, data-snooping test with arch) plus a research re-rank of every near-miss; nightly **data checks** with
 pandera; **Alpaca daily bars** fill prices Yahoo fails to return; earlier the same day: stock relationship **graph**: industry, co-movement, 10-K supply-chain and shared-director
 layers, turned into 22 neighbor inputs, plus 14 **domain** inputs (sector and sub-industry as their own series); earlier: small-cap test universe: point-in-time Russell 2000 from free iShares files; nightly
@@ -618,6 +618,9 @@ research universe: the **Russell 2000, point in time**.
    research code holds the last close as the exit (`hold_last_close`), so a holding period that runs past a
    delisting still counts. List: `data/market/smallcap_delisted.csv` (refreshed monthly with the universe).
 
+First run (2026-12-09): 3,839 delisted names priced, 913 of them in the universe at some month-end; the viral-peak
+lead was unchanged (see "Where the system stands today").
+
 Weaknesses: monthly resolution (a mid-month IPO joins at the next month-end); a name neither Tiingo nor Alpaca
 knows is still missing, and the last-close exit treats a bankruptcy like a cash buyout at the last trade (real
 holders of a bust company often got less, so "avoid" results are if anything understated); iShares can change its site
@@ -768,6 +771,15 @@ Weaknesses and bottlenecks:
   Of 84 feature-horizon tests, only `reddit.mentions_z20` at 2 days cleared the bar (OOS t 3.1 vs 3.04), barely.
   Insider clusters had no small-cap events in the cloud data. With these priors the leads watchlist starts with
   `crowd_spread` benched and `news_shrug` too weak to pick on its own; the avoid flag is the useful part for now.
+- Small-cap re-test **with delisted companies** (2026-12-09, Actions run 48222897070, same window): 3,839 delisted
+  US stocks since 2021 priced (Tiingo list 5,639 + Alpaca inactive 2,237 candidates), 913 of them were in the
+  universe at some month-end. **The viral-peak lead survives the fix almost unchanged**: vs SPY -0.77% over 2 days
+  (t -2.44), -1.58% over 5 (t -3.61), -5.06% over 20 (t -5.62) and -9.2% over 60 (t -6.7), n ~630; survivors only
+  gives the same numbers (-1.59% / t -3.64 at 5 days). Only 4 of its events were on names that later delisted, so
+  survivorship wasn't what made it look good; 13 months is still its main weakness. Where delisted names did matter:
+  insider clusters look worse with them (20 days -0.29% vs +0.02% survivors only; the delisted names alone -1.2%),
+  and news shrugs on later-delisted names jumped (+9.1% over 20 days, n 42, likely buyouts). Still 0 of 84
+  feature tests pass (bar 3.04; `reddit.mentions_z20` at 2 days now OOS t 3.00, just under).
 - Stock graph + domains (2026-12-08): 22 neighbor inputs (industry, co-movers, 10-K supply chain, shared directors)
   and 14 domain inputs (sector, sub-industry). None passes; domains edge out neighbors, and hot sector attention
   (next-day t 3.06 vs bar 3.11, ~10 months) is the closest call. See stage 2a.
