@@ -13,6 +13,13 @@ From backend/:
   python scripts/ci/data_store.py pull --to ../x    # unpack somewhere else, e.g. to look without touching data/
   python scripts/ci/data_store.py push              # data/ -> new snapshot (needs GH_TOKEN with repo write)
   python scripts/ci/data_store.py list              # what's stored
+  python scripts/ci/data_store.py push --expect-base   # push only if nobody pushed since our pull (side jobs)
+  python scripts/ci/data_store.py inbox-push DIR    # upload a folder of extra raw files (e.g. Reddit archive days)
+  python scripts/ci/data_store.py inbox-pull        # unpack the inbox into data/raw/reddit (never overwrites)
+
+`pull` writes the snapshot's name to data/.data_store_base. A side job (like the Reddit archive fold-in) pushes
+with --expect-base, so it never overwrites a snapshot the nightly run pushed while it was working: it refuses,
+and its work is simply redone next time (its progress ledger lives inside the snapshot too).
 
 pull only needs the passphrase (the release is public). push needs a token too. data/reasoning/ (a debug
 dump that grows by ~1 GB a year) is never stored.
@@ -41,6 +48,8 @@ TAG = "data-store"
 PREFIX = "data-"
 SUFFIX = ".tar.gz.enc"
 KEEP = 10
+BASE_FILE = ".data_store_base"           # name of the snapshot data/ was pulled from
+INBOX = "inbox-reddit-archive.tar.gz.enc"  # extra raw files waiting to be folded in (not a snapshot, never pruned)
 EXCLUDE_DIRS = {"reasoning"}              # top-level folders under data/ that are never stored
 SHRINK_LIMIT = 0.7                        # refuse to push a snapshot < 70% of the last one (unless --force)
 MAGIC = b"RTSA1"
@@ -193,17 +202,26 @@ def cmd_pull(dest: Path) -> int:
     print(f"pulling {a['name']} ({a['size'] / 1e6:.0f} MB)")
     raw = decrypt(download(a), _passphrase())
     n = unpack(raw, dest)
+    (dest / BASE_FILE).write_text(a["name"])
     print(f"  {n} files -> {dest}")
     return 0
 
 
-def cmd_push(force: bool = False) -> int:
+def cmd_push(force: bool = False, expect_base: bool = False) -> int:
     if not data_dir.exists() or not any(data_dir.iterdir()):
         print("data/ is empty; nothing to push")
         return 2
     passphrase = _passphrase()
     release = get_release(create=True)
     snaps = snapshots(release)
+    if expect_base:
+        base_path = data_dir / BASE_FILE
+        base = base_path.read_text().strip() if base_path.exists() else None
+        newest = snaps[0]["name"] if snaps else None
+        if base is None or newest != base:
+            print(f"REFUSING to push: data/ was pulled from {base}, but the newest snapshot is now {newest} "
+                  "(another run pushed meanwhile). Nothing was overwritten; pull again and redo.")
+            return 6
     blob = encrypt(pack(data_dir), passphrase)
     if snaps and not force and len(blob) < SHRINK_LIMIT * snaps[0]["size"]:
         print(f"REFUSING to push: new snapshot is {len(blob) / 1e6:.0f} MB, last one is {snaps[0]['size'] / 1e6:.0f} MB. "
@@ -224,6 +242,56 @@ def cmd_push(force: bool = False) -> int:
     return 0
 
 
+def _inbox_asset(release: Optional[dict]) -> Optional[dict]:
+    if not release:
+        return None
+    r = _req("GET", f"{API}/repos/{REPO}/releases/{release['id']}/assets?per_page=100", headers=_headers())
+    r.raise_for_status()
+    return next((a for a in r.json() if a["name"] == INBOX), None)
+
+
+def cmd_inbox_push(src: Path) -> int:
+    """Upload a folder (e.g. data/raw/reddit with only archive files) as the encrypted inbox, replacing the old one."""
+    if not src.is_dir() or not any(src.rglob("*")):
+        print(f"{src} is empty; nothing to upload")
+        return 2
+    blob = encrypt(pack(src), _passphrase())
+    release = get_release(create=True)
+    old = _inbox_asset(release)
+    upload = release["upload_url"].split("{")[0]
+    h = _headers()
+    h["Content-Type"] = "application/octet-stream"
+    if old:
+        _req("DELETE", f"{API}/repos/{REPO}/releases/assets/{old['id']}", headers=_headers())
+    r = _req("POST", f"{upload}?name={INBOX}", headers=h, data=blob, timeout=1800)
+    if r.status_code >= 300:
+        print(f"inbox upload failed: {r.status_code} {r.text[:300]}")
+        return 5
+    print(f"uploaded {INBOX} ({len(blob) / 1e6:.1f} MB) from {src}")
+    return 0
+
+
+def cmd_inbox_pull(dest: Path) -> int:
+    """Unpack the inbox into dest, skipping files that already exist there (the snapshot's copy wins)."""
+    a = _inbox_asset(get_release())
+    if not a:
+        print("no inbox on the data-store release")
+        return 0
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        n = unpack(decrypt(download(a), _passphrase()), Path(tmp))
+        added = 0
+        for f in Path(tmp).rglob("*"):
+            if f.is_file():
+                target = dest / f.relative_to(tmp)
+                if not target.exists():
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(f.read_bytes())
+                    added += 1
+    print(f"inbox: {n} files, {added} new -> {dest}")
+    return 0
+
+
 def cmd_list() -> int:
     release = get_release()
     for a in (snapshots(release) if release else []):
@@ -233,14 +301,23 @@ def cmd_list() -> int:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["pull", "push", "list"])
+    ap.add_argument("cmd", choices=["pull", "push", "list", "inbox-push", "inbox-pull"])
+    ap.add_argument("dir", nargs="?", type=Path, help="inbox-push: folder to upload")
     ap.add_argument("--to", type=Path, default=data_dir, help="pull: where to unpack (default backend/data)")
     ap.add_argument("--force", action="store_true", help="push: skip the shrink check")
+    ap.add_argument("--expect-base", action="store_true",
+                    help="push: refuse if a newer snapshot appeared since this data/ was pulled")
     a = ap.parse_args(argv)
     if a.cmd == "pull":
         return cmd_pull(a.to)
     if a.cmd == "push":
-        return cmd_push(force=a.force)
+        return cmd_push(force=a.force, expect_base=a.expect_base)
+    if a.cmd == "inbox-push":
+        if not a.dir:
+            ap.error("inbox-push needs a folder")
+        return cmd_inbox_push(a.dir)
+    if a.cmd == "inbox-pull":
+        return cmd_inbox_pull(a.to if a.to != data_dir else data_dir / "raw" / "reddit")
     return cmd_list()
 
 
