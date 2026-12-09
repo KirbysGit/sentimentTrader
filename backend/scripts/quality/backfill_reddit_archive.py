@@ -12,6 +12,13 @@ From rtsa/backend:
   python scripts/quality/backfill_reddit_archive.py --start 2026-03-01 --end 2026-03-05
   python scripts/quality/backfill_reddit_archive.py --gaps-only --process       # + run them through the processor
   python scripts/quality/backfill_reddit_archive.py --process-existing          # process archive files already downloaded
+  python scripts/quality/backfill_reddit_archive.py --process-pending --budget-min 45   # fold in, a day at a time
+
+--process-pending is the resumable, append-only way (used by the reddit-archive cloud workflow): it folds in
+archive days one at a time, oldest first, and records each finished day in data/reddit_archive_folded.json.
+It stops when the time budget is used up; the next run picks up at the next unfolded day. Because the ledger
+lives in data/ with the results, a run whose snapshot is discarded (e.g. the nightly pushed first) just redoes
+those days next time, and a day is never folded in twice.
 
 Downloaded posts are written in the collector's raw format to data/raw/reddit/YYYY/MM/DD/
 reddit_posts_archive_<day>.csv (collected_via = "arctic_shift"). --process then runs the normal
@@ -34,11 +41,12 @@ backend_dir = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(backend_dir))
 
 from src.utils.config import max_comments_chars, max_comments_per_post, subreddits  # noqa: E402
-from src.utils.path_config import processed_reddit_by_day_dir, raw_reddit_dir  # noqa: E402
+from src.utils.path_config import data_dir, processed_reddit_by_day_dir, raw_reddit_dir  # noqa: E402
 
 API = "https://arctic-shift.photon-reddit.com/api"
 UA = {"User-Agent": "rtsa-research-backfill/1.0"}
 MIN_POSTS_PER_DAY = 30   # a day with fewer stored posts than this counts as a gap
+LEDGER = "reddit_archive_folded.json"   # under data/: archive files already folded in, with when and how many posts
 
 
 def _get(path, params, tries=6):
@@ -153,6 +161,65 @@ def backfill_day(day, subs, with_comments=True, refetch=False):
     return path
 
 
+def _ledger_path():
+    return data_dir / LEDGER
+
+
+def load_ledger() -> dict:
+    import json
+    p = _ledger_path()
+    return json.loads(p.read_text()) if p.exists() else {}
+
+
+def save_ledger(led: dict) -> None:
+    import json
+    p = _ledger_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(led, indent=1, sort_keys=True))
+    tmp.replace(p)
+
+
+def pending_files(start=None, end=None):
+    led = load_ledger()
+    out = []
+    for f in sorted(raw_reddit_dir.rglob("reddit_posts_archive_*.csv"), key=lambda p: p.name):
+        try:
+            d = datetime.strptime(f.stem.rsplit("_", 1)[-1], "%Y%m%d").date()
+        except ValueError:
+            continue
+        if f.name in led or (start and d < start) or (end and d > end):
+            continue
+        out.append(f)
+    return out
+
+
+def process_pending(budget_min: float = 45, start=None, end=None, processor=None) -> str:
+    """Fold in unfolded archive days one at a time until the time budget is used. Returns a one-line summary."""
+    t0 = time.time()
+    todo = pending_files(start, end)
+    if not todo:
+        return "nothing pending"
+    if processor is None:
+        from src.b_analysis.reddit_processor import RedditProcessor
+        processor = RedditProcessor()
+    done = 0
+    for f in todo:
+        if done and (time.time() - t0) / 60 >= budget_min:
+            break
+        df = pd.read_csv(f)
+        run_id = datetime.now(timezone.utc).strftime("archive_%Y%m%d_%H%M%S")
+        if len(df):
+            processor.process(df=df, run_id=run_id, full_days=True)
+        led = load_ledger()
+        led[f.name] = {"posts": int(len(df)), "folded_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+        save_ledger(led)
+        done += 1
+        print(f"  folded {f.name}: {len(df)} posts ({(time.time() - t0) / 60:.0f} min so far)")
+    left = len(todo) - done
+    return f"folded {done} day(s), {left} left"
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--start")
@@ -163,10 +230,17 @@ def main():
     ap.add_argument("--process", action="store_true", help="run the downloaded posts through RedditProcessor")
     ap.add_argument("--process-existing", action="store_true",
                     help="skip downloading; process every archive file already on disk (within --start/--end if given)")
+    ap.add_argument("--process-pending", action="store_true",
+                    help="fold in archive days not yet in the ledger, one at a time, until --budget-min is used")
+    ap.add_argument("--budget-min", type=float, default=45, help="time budget for --process-pending (minutes)")
     ap.add_argument("--refetch", action="store_true", help="download again even if the day's archive file exists")
     a = ap.parse_args()
     start = pd.Timestamp(a.start).date() if a.start else None
     end = pd.Timestamp(a.end).date() if a.end else None
+
+    if a.process_pending:
+        print(process_pending(a.budget_min, start, end))
+        return
 
     written = []
     if a.process_existing:

@@ -1,0 +1,95 @@
+# Folds downloaded Reddit archive days (scripts/quality/backfill_reddit_archive.py) into the cloud data, a few
+# days per run, so a long backfill stacks up over several runs instead of needing one long window.
+#
+# 1. pull the newest data snapshot, then add any new files from the encrypted archive inbox
+#    (uploaded once from a PC with `data_store.py inbox-push`, since the archive download runs there)
+# 2. fold in unfolded days, oldest first, until the time budget is used; each finished day is recorded in
+#    data/reddit_archive_folded.json, so the next run continues where this one stopped
+# 3. push with --expect-base: if the nightly run pushed meanwhile, this run's push is refused and nothing of
+#    the nightly's is overwritten; those days are simply folded again next run
+#
+# Never runs while the nightly is running. Does nothing (no push) once every archive day is folded in.
+name: reddit-archive
+
+on:
+  schedule:
+    # 13:40 and 17:40 UTC (8:40 AM / 12:40 PM New York in winter), well clear of the 23:17 UTC nightly.
+    - cron: "40 13,17 * * *"
+  workflow_dispatch:
+    inputs:
+      budget_min:
+        description: "Minutes to spend folding in days this run"
+        default: "60"
+
+permissions:
+  contents: write   # upload the new snapshot
+
+concurrency:
+  group: reddit-archive
+  cancel-in-progress: false
+
+jobs:
+  fold:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      PYTHONUNBUFFERED: "1"
+      PYTHONIOENCODING: utf-8
+      GH_TOKEN: ${{ github.token }}
+      DATA_PASSPHRASE: ${{ secrets.DATA_PASSPHRASE }}
+      RTSA_RUNNER: github-actions
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Skip while the nightly runs
+        id: gate
+        run: |
+          busy=$(gh api "repos/${{ github.repository }}/actions/workflows/nightly.yml/runs?per_page=5" \
+                 --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+          echo "nightly runs in progress or queued: $busy"
+          echo "go=$([ "$busy" = "0" ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.go == 'yes'
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install
+        if: steps.gate.outputs.go == 'yes'
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+
+      - name: Cache sentiment models
+        if: steps.gate.outputs.go == 'yes'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-models-v2
+
+      - name: Pull data + archive inbox
+        if: steps.gate.outputs.go == 'yes'
+        run: |
+          python scripts/ci/data_store.py pull
+          python scripts/ci/data_store.py inbox-pull
+
+      - name: Fold in archive days
+        id: fold
+        if: steps.gate.outputs.go == 'yes'
+        run: |
+          # the full log stays private (repo is public); only the per-day lines and the summary are shown
+          python scripts/quality/backfill_reddit_archive.py --process-pending --budget-min "${{ inputs.budget_min || '60' }}" > fold.log 2>&1 \
+            || { echo "fold-in failed"; tail -5 fold.log | grep -E "Error|error" | cut -c1-200; exit 1; }
+          grep -E "^  folded " fold.log || true
+          out=$(tail -1 fold.log)
+          echo "result: $out"
+          echo "push=$([ "$out" = "nothing pending" ] && echo no || echo yes)" >> "$GITHUB_OUTPUT"
+
+      - name: Push (only if nobody pushed since our pull)
+        if: steps.gate.outputs.go == 'yes' && steps.fold.outputs.push == 'yes'
+        run: python scripts/ci/data_store.py push --expect-base
