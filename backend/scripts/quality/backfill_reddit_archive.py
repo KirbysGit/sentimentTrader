@@ -210,7 +210,7 @@ def process_pending(budget_min: float = 45, start=None, end=None, processor=None
         df = pd.read_csv(f)
         run_id = datetime.now(timezone.utc).strftime("archive_%Y%m%d_%H%M%S")
         if len(df):
-            processor.process(df=df, run_id=run_id, full_days=True)
+            processor.process(df=df, run_id=run_id, full_days=True, strict=True)
         led = load_ledger()
         led[f.name] = {"posts": int(len(df)), "folded_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
         save_ledger(led)

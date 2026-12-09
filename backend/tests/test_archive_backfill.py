@@ -66,8 +66,8 @@ def test_process_pending_is_resumable_and_never_repeats(tmp_path, monkeypatch):
     now = {"t": 0.0, "per_day": 50 * 60}   # each day takes 50 minutes of fake time
 
     class P:
-        def process(self, df, run_id, full_days):
-            assert full_days
+        def process(self, df, run_id, full_days, strict=False):
+            assert full_days and strict
             seen.append(str(df["id"].iloc[0])[:2])
             now["t"] += now["per_day"]
 
@@ -100,3 +100,19 @@ def test_push_expect_base_refuses_when_newer_snapshot(tmp_path, monkeypatch):
     monkeypatch.setattr(ds, "_req", lambda *a, **k: uploads.append(a))
     assert ds.cmd_push(expect_base=True) == 6
     assert uploads == []
+
+
+def test_failed_write_is_not_recorded(tmp_path, monkeypatch):
+    raw = tmp_path / "raw" / "reddit"
+    monkeypatch.setattr(bra, "raw_reddit_dir", raw)
+    monkeypatch.setattr(bra, "data_dir", tmp_path)
+    _write_day(raw, date(2026, 3, 10), 2)
+
+    class Boom:
+        def process(self, df, run_id, full_days, strict=False):
+            raise OSError("master file locked")
+
+    import pytest
+    with pytest.raises(OSError):
+        bra.process_pending(processor=Boom())
+    assert bra.load_ledger() == {}

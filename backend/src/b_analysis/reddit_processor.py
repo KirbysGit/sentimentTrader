@@ -362,7 +362,9 @@ class RedditProcessor(Booster):
                 })
 
     
-    def process(self, df: pd.DataFrame, run_id: str, full_days: bool = False) -> pd.DataFrame:
+    def process(self, df: pd.DataFrame, run_id: str, full_days: bool = False, strict: bool = False) -> pd.DataFrame:
+        # strict=True (archive fold-in): a failed master-table write raises instead of being skipped, so the
+        # caller doesn't record the day as done.
 
         # raw data looks like :
         # - created_utc, id, subreddit, flair, score, upvote_ratio, num_comments
@@ -428,7 +430,8 @@ class RedditProcessor(Booster):
             combined_posts.to_csv(posts_master_path, index=False)
         except Exception:
             # non-fatal : don't break the pipeline if the master file is locked/corrupt
-            pass
+            if strict:
+                raise
 
         # --- output 2: quantitative df (post_id+ticker metrics) ---
         if not self.records:
@@ -464,6 +467,8 @@ class RedditProcessor(Booster):
             update_daily_masters(post_ticker_df, processed_reddit_by_day_dir, full_days=full_days)
         except Exception as e:
             # non-fatal: don't break the pipeline if a master file is locked/corrupt
+            if strict:
+                raise
             print(f"{Fore.YELLOW}could not update reddit master tables: {e}{Style.RESET_ALL}")
 
         return post_ticker_df
