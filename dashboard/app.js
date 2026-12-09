@@ -144,11 +144,11 @@ function initTheme() {
 }
 
 // ---------------------------------------------------------------- router
-const PAGES = { overview: pageOverview, runs: pageRuns, performance: pagePerformance, signals: pageSignals, hype: pageHype, graph: pageGraph, holdings: pageHoldings };
+const PAGES = { flow: pageFlow, overview: pageOverview, runs: pageRuns, performance: pagePerformance, signals: pageSignals, hype: pageHype, graph: pageGraph, holdings: pageHoldings };
 let teardown = null;
 function route() {
-  const id = (location.hash.slice(1).split("/")[0] || "overview");
-  const page = PAGES[id] ? id : "overview";
+  const id = (location.hash.slice(1).split("/")[0] || "flow");
+  const page = PAGES[id] ? id : "flow";
   document.querySelectorAll("#tabs a").forEach((a) => a.classList.toggle("on", a.getAttribute("href") === "#" + page));
   if (teardown) { teardown(); teardown = null; }
   hideTip();
@@ -303,6 +303,41 @@ function runsStrip(runs) {
 }
 function head(title, sub, right = "") { return `<div class="page-head"><div><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ""}</div>${right}</div>`; }
 const tkCell = (v) => `<span class="tk">${esc(v)}</span>`;
+
+// ---------------------------------------------------------------- Flow
+// The whole night as one row of stages, left to right (built in backend/src/n_dashboard/export.py flow_section):
+// what each stage did, one number for what flowed out, ok / warn / fail, and the last 14 nights as dots.
+// The callout names the bottleneck: the first stage that broke, or the first that let nothing through.
+const FLOW_TONE = { ok: "good", warn: "warn", fail: "bad" };
+const FLOW_WORD = { ok: "ok", warn: "warning", fail: "broke" };
+function flowValue(s) {
+  if (s.value === null || s.value === undefined) return "–";
+  if (typeof s.value === "string") return esc(s.value);
+  return s.key === "results" ? sgn(s.value, 2, "") : int(s.value);
+}
+function pageFlow(root) {
+  const F = DATA.flow || {};
+  const st = F.stages || [];
+  if (!st.length) { root.innerHTML = head("Flow", "") + `<div class="empty">No flow summary in tonight's data yet. It fills in after the next nightly run.</div>`; return; }
+  const b = F.bottleneck;
+  const neckTone = !b ? "good" : b.why === "broke tonight" ? "bad" : b.why === "has a warning" ? "warn" : "info";
+  const callout = b
+    ? `<div class="flow-call ${neckTone}"><span class="pill ${neckTone}">${b.why === "broke tonight" ? "broken" : b.why === "has a warning" ? "warning" : "bottleneck"}</span>
+        <div><b>${esc(b.name)}</b> ${esc(b.why)}. ${esc(b.note)}</div></div>`
+    : `<div class="flow-call good"><span class="pill good">all clear</span><div>Every stage ran and passed something along.</div></div>`;
+  root.innerHTML = head("Flow", `What the last nightly run did, left to right${F.when ? " (" + esc(when(F.when)) + ")" : ""}. One number per stage for what came out of it.`) + callout + `
+    <ol class="flow">${st.map((s, i) => `
+      <li class="flow-stage ${s.status}${b && b.stage === s.key ? " neck" : ""}">
+        <div class="flow-top"><span class="flow-n">${i + 1}</span><h2>${esc(s.name)}</h2>${s.status !== "ok" ? `<span class="pill ${FLOW_TONE[s.status]}">${FLOW_WORD[s.status]}</span>` : b && b.stage === s.key ? `<span class="pill info">bottleneck</span>` : ""}</div>
+        <div class="flow-val"><span class="${s.key === "results" ? tone(s.value) : ""}">${flowValue(s)}</span><small>${esc(s.unit)}</small></div>
+        <p class="flow-said">${esc(s.said)}</p>
+        ${s.problems?.length ? `<ul class="flow-probs">${s.problems.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}
+        <div class="flow-hist" title="Last ${s.history.length} nights, oldest first">${s.history.map((h) => `<i class="${h}"></i>`).join("")}</div>
+        <p class="flow-does">${esc(s.does)}</p>
+      </li>`).join("")}
+    </ol>
+    <p class="note">Dots = this stage on each of the last ${Math.max(...st.map((s) => s.history.length), 0)} nights (green ok, yellow warning, red broke). A stage turns yellow or red from its evening steps (Runs tab) and tonight's health check. The other tabs have the detail behind each number.</p>`;
+}
 
 // ---------------------------------------------------------------- Overview
 function pageOverview(root) {
