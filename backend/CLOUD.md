@@ -42,6 +42,7 @@ GitHub: repo > Settings > Secrets and variables > Actions > New repository secre
 | `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, `REFRESH_TOKEN` | Reddit collection |
 | `ALPACA_PAPER_API_KEY`, `ALPACA_PAPER_SECRET_KEY` | paper trading and Alpaca news |
 | `RTSA_SEC_USER_AGENT` | insider (Form 4) downloads: SEC requires a contact, e.g. `rtsa-research <your email or GitHub noreply address>`. Without it the insider feed is skipped. |
+| `ALERT_SMTP_USER`, `ALERT_SMTP_PASS`, `ALERT_EMAIL_TO` (optional) | heads-up emails: nightly health problems (0 Reddit posts, failed step, stale feed), early failures, the afternoon watchdog, and holdings heads-ups. Gmail + an app password works; `ALERT_SMTP_HOST` / `ALERT_SMTP_PORT` for other providers. Without them the dashboard banner and the red run still show problems. |
 
 ## Running it by hand
 
@@ -53,6 +54,17 @@ skips the shrink check.
 Turn off the PC's scheduled task once the cloud run has worked for a night: two runs would both place paper
 trades on the same Alpaca account. GitHub emails you when a run fails (a red run means a step failed; the data
 is still saved).
+
+## When something goes wrong
+
+- **Health check** (step before the data push, `scripts/ci/health_check.py`): Reddit posts vs normal, subreddits
+  refusing (login), crashed stages, failed evening steps, stale feeds. Any FAIL: heads-up email + dashboard banner +
+  the run ends red ("Step results").
+- **Early failure**: if install or the data pull fails, one email right away.
+- **Watchdog** (`nightly-watchdog.yml`, daily 17:40 UTC): no run since the schedule, a hung run, a run that died
+  before its checks, or the nightly workflow disabled -> email and a red watchdog run. It also re-enables both
+  schedules every day, so GitHub's 60-days-without-activity rule can't turn them off during a quiet stretch.
+  Run it by hand: Actions > nightly-watchdog > Run workflow.
 
 ## Alternative data (insider, congress, Wikipedia, short interest)
 

@@ -120,8 +120,29 @@ def procedure() -> Dict:
         "PASS_BAR_MODE": os.getenv("RTSA_PASS_BAR", "adaptive").strip().lower(), "EMBARGO": evaluate.EMBARGO,
         "TRAIN_LOOKBACK_MONTHS": evaluate.TRAIN_LOOKBACK_MONTHS, "STATUS_WINDOW_MONTHS": evaluate.STATUS_WINDOW_MONTHS,
         "MAX_CORR": combine.MAX_CORR, "TOP_N": backtest.TOP_N, "COST_BPS_PER_SIDE": backtest.COST_BPS_PER_SIDE,
-        "inputs": sorted(catalog()["feature"].tolist()),
+        "inputs": tested_inputs(catalog()),
     }
+
+
+def tested_inputs(cat: pd.DataFrame) -> list:
+    """Inputs the procedure actually tests: every registered feature, minus the NLP judges on the bench (their
+    sources say unavailable, so they never reach the feature store or the pass bar)."""
+    try:
+        from src.l_nlp.judges import JUDGES, default_judges
+        on = set(default_judges())
+        off = {f"nlp_{j}" for j in JUDGES if j not in on}
+    except Exception:
+        off = set()
+    return sorted(cat.loc[~cat["source"].isin(off), "feature"].tolist())
+
+
+# Deliberate procedure changes made during the window, with the reason. check_lock() writes each one to changes.csv
+# once (the first time the procedure fingerprint moves after it), so the final test lists them next to the result.
+KNOWN_CHANGES = [
+    ("2026-12-09", "benched the `conviction` NLP judge: its 8 nlp_conviction.* inputs left the tested set (it rates "
+                   "r/SecurityAnalysis as more hype than r/wallstreetbets, so it misreads today's posts). Code kept; "
+                   "the fingerprint also stops counting the already-benched zeroshot/llm judges."),
+]
 
 
 def fingerprint(proc: Optional[Dict] = None) -> str:
@@ -152,6 +173,13 @@ def check_lock(note: str = "") -> Dict:
     if fp != last_fp and pd.Timestamp.now() < end():
         before = lock["procedure"]
         diff = sorted(k for k in set(before) | set(proc) if before.get(k) != proc.get(k))
+        if "inputs" in diff:
+            gone = sorted(set(before.get("inputs", [])) - set(proc.get("inputs", [])))
+            added = sorted(set(proc.get("inputs", [])) - set(before.get("inputs", [])))
+            diff = [d for d in diff if d != "inputs"] + [f"inputs (-{len(gone)} +{len(added)})"]
+        logged = " || ".join(pd.read_csv(changes_path)["note"].astype(str)) if changes_path.exists() else ""
+        known = [f"{d}: {txt}" for d, txt in KNOWN_CHANGES if f"{d}: {txt}" not in logged]
+        note = " | ".join([n for n in [note] + known if n])
         row = pd.DataFrame([{"at": now, "fingerprint": fp, "changed": ", ".join(diff), "note": note}])
         if changes_path.exists():
             row = pd.concat([pd.read_csv(changes_path), row], ignore_index=True)

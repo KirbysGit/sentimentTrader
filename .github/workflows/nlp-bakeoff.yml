@@ -53,6 +53,9 @@ jobs:
       RTSA_NLP_API_MODEL: ${{ vars.RTSA_NLP_API_MODEL }}
       # SEC contact for its company list (smallcap_eval's fallback universe); a secret because the repo is public.
       RTSA_SEC_USER_AGENT: ${{ secrets.RTSA_SEC_USER_AGENT }}
+      # smallcap_eval: delisted companies' prices come from Alpaca's free bars (survivorship fix, src/i_pipeline/delisted.py)
+      ALPACA_PAPER_API_KEY: ${{ secrets.ALPACA_PAPER_API_KEY }}
+      ALPACA_PAPER_SECRET_KEY: ${{ secrets.ALPACA_PAPER_SECRET_KEY }}
     steps:
       - uses: actions/checkout@v4
 

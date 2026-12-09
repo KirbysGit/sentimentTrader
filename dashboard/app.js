@@ -155,9 +155,28 @@ function route() {
   const banner = MODE === "demo" ? `<div class="banner"><span class="pill warn">demo</span> Synthetic numbers to show the layout. Nothing here is real.</div>` : "";
   const errs = Object.entries(DATA.meta?.errors || {});
   const errBanner = errs.length ? `<div class="banner"><span class="pill bad">export</span> ${errs.length} section${errs.length > 1 ? "s" : ""} couldn't be built tonight: ${esc(errs.map(([k]) => k).join(", "))}.</div>` : "";
-  app.innerHTML = banner + errBanner + `<div id="page"></div>`;
+  app.innerHTML = banner + healthBanner() + errBanner + `<div id="page"></div>`;
   teardown = PAGES[page]($("#page")) || null;
   window.scrollTo(0, 0);
+}
+
+// Nightly health (backend/src/n_dashboard/health.py): a missed or empty collection, a failed step or a stale feed
+// shows on every page. The data itself going stale (no nightly run rebuilt the site) is checked here in the browser.
+function healthBanner() {
+  if (MODE === "demo") return "";
+  const out = [];
+  const gen = Date.parse(DATA.meta?.generated_at || "");
+  const ageH = isFinite(gen) ? (Date.now() - gen) / 3.6e6 : NaN;
+  if (ageH > 36) out.push(`<a class="banner" href="#runs" style="text-decoration:none;color:inherit"><span class="pill bad">stale</span> No nightly run has updated this page for ${Math.floor(ageH / 24)} day${ageH >= 48 ? "s" : ""} ${Math.round(ageH % 24)} h. Check Actions &gt; nightly. →</a>`);
+  const H = DATA.health;
+  const probs = (H?.problems || []);
+  if (H && probs.length) {
+    const bad = probs.filter((p) => p.level === "FAIL");
+    const shown = (bad.length ? bad : probs).slice(0, 3).map((p) => `${esc(p.check)}: ${esc(p.detail)}`).join(" · ");
+    const more = probs.length > 3 ? ` (+${probs.length - 3} more)` : "";
+    out.push(`<a class="banner" href="#runs" style="text-decoration:none;color:inherit"><span class="pill ${bad.length ? "bad" : "warn"}">nightly ${bad.length ? "problem" : "warning"}</span> ${shown}${more} →</a>`);
+  }
+  return out.join("");
 }
 
 // ---------------------------------------------------------------- tooltip
@@ -363,6 +382,9 @@ function pageRuns(root) {
       </div>
       <div class="stack">
         <div class="card" id="rdetail"></div>
+        <div class="card"><h2>Tonight's health</h2><p class="sub">Collection, steps and feeds after the run${DATA.health?.posts != null ? ` · ${int(DATA.health.posts)} Reddit posts` : ""}</p>
+          ${DATA.health ? ((DATA.health.problems || []).length ? table([{ k: "level", label: "Level", fmt: (v) => pill(v, v) }, { k: "check", label: "Check" }, { k: "detail", label: "Detail", cls: "small muted" }], DATA.health.problems) : `<div class="list-rows"><div class="row"><span>${pill("OK", "all ok")}</span><span class="muted small">posts collected, steps ran, feeds fresh</span></div></div>`) : `<div class="empty">No health check recorded yet.</div>`}
+        </div>
         <div class="card"><h2>Data checks</h2><p class="sub">Problems with tonight's inputs; the run carries on</p>
           ${(DATA.checks || []).length ? table([{ k: "level", label: "Level", fmt: (v) => pill(v, v) }, { k: "check", label: "Check" }, { k: "detail", label: "Detail", cls: "small muted" }], DATA.checks) : `<div class="empty">No checks recorded.</div>`}
           ${coll ? `<p class="note">Reddit + price collection (${esc(coll.log)}): ${pill(coll.status, coll.status)}</p>` : ""}

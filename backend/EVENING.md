@@ -17,7 +17,7 @@ none of them can break collection. Turn them all off with `RTSA_EVENING=0` in `.
 | 3 | segments | monthly: each input's strength by size / sector / market regime, shrunk when data is thin, used only past the multiple-testing bar | `data/pipeline/segment_weights.csv` |
 | 4 | ledger | every signal's picks recorded with an ID and version, picks from 6+ trading days ago scored vs SPY, weights updated, evidence tier vs the rising bar | `data/ledger/` |
 | 5 | discovery | names outside the S&P 500 whose Reddit/news attention accelerates from a quiet base, liquidity-filtered, in a simulated sleeve | `data/discovery/` |
-| 5b | smallcap | point-in-time Russell 2000 list (free iShares IWM month-end files, checked monthly) + small-cap Yahoo prices | `data/market/smallcap_membership.csv`, `prices_smallcap.csv.gz` |
+| 5b | smallcap | small-cap list (iShares IWM month-end files, else the dollar-volume Russell-2000-like list incl. delisted names from Tiingo + Alpaca, rebuilt monthly) + small-cap Yahoo prices | `data/market/smallcap_membership.csv`, `prices_smallcap.csv.gz` |
 | 5c | leads | small-cap leads watchlist: insider clusters, spread to new subreddits, news shrugs, viral-peak avoid flag; confidence per pick, max 3 a night into the discovery sleeve; each lead re-weighted by its own record (`RTSA_LEADS=0` off, `RTSA_LEADS_PAPER=0` no trades) | `data/discovery/leads_*.csv` |
 | 6 | confidence | confidence + 80% range for every signal and pick, confidence log (why + outcome), calibration | `data/ledger/confidence_*.csv`, `pick_confidence.csv` |
 | 7 | paper | Alpaca PAPER account: model picks, or the SPY-hold baseline when nothing passes | `data/trading/` |

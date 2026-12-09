@@ -88,7 +88,9 @@ def quiet_sources(feats: pd.DataFrame, lookback: int = LOOKBACK) -> List[dict]:
 
 
 def raw_feed_checks(today: Optional[pd.Timestamp] = None) -> List[dict]:
-    today = (today or pd.Timestamp(datetime.now(timezone.utc).astimezone().date())).normalize()
+    # default: the last COMPLETE UTC day. Reddit rows are dated by the post's UTC day and the scheduled run often
+    # starts hours after midnight UTC, so "today" would hold only a few hours of posts and look like a failure.
+    today = (today or pd.Timestamp((datetime.now(timezone.utc) - pd.Timedelta(days=1)).date())).normalize()
     out = []
     # Reddit: newest day, and tonight's row count vs normal.
     try:

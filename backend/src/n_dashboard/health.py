@@ -1,0 +1,211 @@
+"""Nightly health: did tonight's run actually collect and process data? (so a bad night is never silent)
+
+Checks, each a row {check, level OK/WARN/FAIL, detail} (details are safe for the public Actions log: counts and step
+names, never picks, positions or P&L):
+  * evening steps   evening_runs.csv has a row from this run, and no step FAILED
+  * collection      the nightly log: Reddit + prices stages ran; how many posts came back vs the last 14 runs;
+                    subreddits that errored (a login failure shows up as every subreddit refusing, e.g. 401)
+  * data feeds      src/i_pipeline/checks.py raw feed checks (Reddit day, prices, news fresh), run again here so they
+                    count even when the model step (where they normally run) crashed
+  * data checks     tonight's pandera schema / quiet-input rows from the checks step (WARN if the step didn't run)
+
+Where it goes:
+  scripts/ci/health_check.py (a nightly.yml step before the data push) writes data/reports/health_latest.json and
+  appends collection_history.csv, then emails a heads-up on any FAIL through the same optional ALERT_* SMTP secrets
+  as the holdings heads-ups. The dashboard export shows it as a banner on every page; run_summary.py turns the
+  run red on FAIL. A run that never starts or dies before these steps is caught by nightly-watchdog.yml.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
+from pathlib import Path
+from typing import Dict, List, Optional
+
+import numpy as np
+import pandas as pd
+
+from src.i_pipeline import paths
+
+POSTS_LOW_RATIO = 0.25      # fewer posts than 25% of the recent median -> WARN (0 -> FAIL)
+HISTORY_KEPT = 120
+SUB_ERR = re.compile(r"issue w/ r/(\w+): (.*)")
+TOTAL = re.compile(r"we got\D*(\d+)\D*total posts")
+
+
+def _row(check: str, level: str, detail: str) -> dict:
+    return {"check": check, "level": level, "detail": detail}
+
+
+def latest_path() -> Path:
+    return paths.reports_dir / "health_latest.json"
+
+
+def history_path() -> Path:
+    return paths.reports_dir / "collection_history.csv"
+
+
+def _strip_ansi(s: str) -> str:
+    return re.sub(r"\x1b\[[0-9;]*m", "", s)
+
+
+def newest_log() -> Optional[Path]:
+    d = paths.data_dir / "logs"
+    logs = sorted(d.glob("nightly_*.log")) if d.exists() else []
+    return logs[-1] if logs else None
+
+
+def collection_facts(txt: str) -> Dict[str, object]:
+    """What the collection part of a nightly log says (None = the log has no collection: an evening-only run)."""
+    txt = _strip_ansi(txt)
+    ran = "stage 1" in txt or "reddit data collection" in txt
+    if not ran:
+        return {"ran": False}
+    m = TOTAL.findall(txt)
+    posts = int(m[-1]) if m else (0 if ("no posts from any subreddits" in txt or "no new reddit data" in txt) else None)
+    errs = SUB_ERR.findall(txt)
+    return {"ran": True, "posts": posts, "crashed": "collection crashed" in txt,
+            "failed_stages": sorted(set(re.findall(r"FAIL stage (\d+)", txt))),
+            "sub_errors": sorted({s for s, _ in errs}), "first_error": errs[0][1].strip()[:120] if errs else ""}
+
+
+def _evening_rows(started: str) -> List[dict]:
+    log = paths.reports_dir / "evening_runs.csv"
+    if not log.exists():
+        return [_row("evening steps", "FAIL", "no evening_runs.csv: the evening steps never ran")]
+    row = pd.read_csv(log).iloc[-1].dropna()
+    rid = str(row.get("run_id", ""))
+    if started and rid < started:
+        return [_row("evening steps", "FAIL", f"no result from this run (last one is {rid}): the evening steps did not run or crashed")]
+    failed = [k for k, v in row.items() if k != "run_id" and str(v).startswith("FAILED")]
+    if failed:
+        return [_row(f"step {k}", "FAIL", str(row[k])[:160]) for k in failed]
+    return [_row("evening steps", "OK", f"{len(row) - 1} steps ok ({rid})")]
+
+
+def _collection_rows(facts: Dict[str, object], history: pd.DataFrame) -> List[dict]:
+    if not facts.get("ran"):
+        return [_row("collection", "OK", "not part of this run (evening steps only)")] if facts else \
+               [_row("collection", "WARN", "no nightly log found")]
+    out = []
+    if facts.get("crashed") or facts.get("failed_stages"):
+        st = ", ".join(facts.get("failed_stages") or [])
+        out.append(_row("collection", "FAIL", "collection crashed" + (f"; failed stage(s) {st}" if st else "")))
+    posts = facts.get("posts")
+    prior = pd.to_numeric(history.get("posts", pd.Series(dtype=float)), errors="coerce").dropna().tail(14)
+    normal = float(prior.median()) if len(prior) else np.nan
+    subs = facts.get("sub_errors") or []
+    why = f"; {len(subs)} subreddit(s) refused: {facts.get('first_error')}" if subs else ""
+    if posts is None:
+        out.append(_row("reddit posts", "WARN", "the log doesn't say how many posts came back" + why))
+    elif posts == 0:
+        out.append(_row("reddit posts", "FAIL", "Reddit returned 0 posts (login or API problem?)" + why))
+    elif normal == normal and posts < POSTS_LOW_RATIO * normal:
+        out.append(_row("reddit posts", "WARN", f"{posts} posts vs ~{normal:.0f} normally" + why))
+    elif subs:
+        out.append(_row("reddit posts", "WARN", f"{posts} posts{why}"))
+    else:
+        out.append(_row("reddit posts", "OK", f"{posts} posts" + (f" (normal ~{normal:.0f})" if normal == normal else "")))
+    return out
+
+
+def _feed_rows(today: Optional[pd.Timestamp]) -> List[dict]:
+    from src.i_pipeline import checks
+    rows = []
+    try:
+        rows += [_row(f"feed: {r['check']}", r["level"], r["detail"]) for r in checks.raw_feed_checks(today)]
+    except Exception as ex:
+        rows.append(_row("data feeds", "WARN", f"feed checks could not run: {type(ex).__name__}"))
+    p = checks.latest_path
+    if not p.exists() or (datetime.now().timestamp() - p.stat().st_mtime) > 30 * 3600:
+        rows.append(_row("data checks", "WARN", "tonight's data checks did not run (model step failed or skipped?)"))
+    else:
+        t = pd.read_csv(p)
+        t = t[~t["check"].str.endswith(" fresh") & ~t["check"].str.startswith("prices from")]   # already above
+        for r in t.to_dict("records"):
+            if r["level"] != "OK":
+                rows.append(_row(f"check: {r['check']}", r["level"], str(r["detail"])[:160]))
+    return rows
+
+
+def assess(started: str = "", today: Optional[pd.Timestamp] = None, log_text: Optional[str] = None) -> Dict[str, object]:
+    """Everything above -> {level, generated_at, rows, problems}. Never raises: a broken check is a WARN row."""
+    rows: List[dict] = []
+    facts: Dict[str, object] = {}
+    for name, fn in (("evening steps", lambda: _evening_rows(started)),
+                     ("collection", lambda: _collection_rows(facts, _history())),
+                     ("data feeds", lambda: _feed_rows(today))):
+        if name == "collection":
+            try:
+                if log_text is None:
+                    lg = newest_log()
+                    log_text = lg.read_text(encoding="utf-8", errors="replace") if lg else None
+                facts.update(collection_facts(log_text) if log_text is not None else {})
+            except Exception:
+                pass
+        try:
+            rows += fn()
+        except Exception as ex:
+            rows.append(_row(name, "WARN", f"check could not run: {type(ex).__name__}: {str(ex)[:120]}"))
+    levels = [r["level"] for r in rows]
+    level = "FAIL" if "FAIL" in levels else ("WARN" if "WARN" in levels else "OK")
+    return {"level": level, "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "run_started": started, "posts": facts.get("posts"), "rows": rows,
+            "problems": [r for r in rows if r["level"] != "OK"]}
+
+
+def _history() -> pd.DataFrame:
+    p = history_path()
+    return pd.read_csv(p) if p.exists() else pd.DataFrame(columns=["run", "posts"])
+
+
+def record(h: Dict[str, object]) -> None:
+    paths.reports_dir.mkdir(parents=True, exist_ok=True)
+    latest_path().write_text(json.dumps(h, indent=1, default=str), encoding="utf-8")
+    if h.get("posts") is not None:
+        old = _history()
+        row = pd.DataFrame([{"run": h.get("run_started") or h["generated_at"], "posts": h["posts"]}])
+        pd.concat([old, row], ignore_index=True).tail(HISTORY_KEPT).to_csv(history_path(), index=False)
+
+
+def load_latest() -> Optional[Dict[str, object]]:
+    p = latest_path()
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+
+
+# ---- the heads-up -------------------------------------------------------------------------------
+
+def send_email(subject: str, lines: List[str], site_url: str = "", smtp_cls=None) -> str:
+    """Same optional SMTP secrets as the holdings heads-ups (ALERT_SMTP_USER / ALERT_SMTP_PASS / ALERT_EMAIL_TO)."""
+    from src.n_dashboard.holdings import email_config
+    import smtplib
+    cfg = email_config()
+    if not cfg:
+        return "email off (ALERT_SMTP_USER / ALERT_SMTP_PASS / ALERT_EMAIL_TO not set)"
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"], msg["To"] = cfg["ALERT_SMTP_USER"], cfg["ALERT_EMAIL_TO"]
+    run_url = ""
+    if os.getenv("GITHUB_REPOSITORY") and os.getenv("GITHUB_RUN_ID"):
+        run_url = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+    body = "\n".join(lines) + (f"\n\nThis run: {run_url}" if run_url else "") + (f"\nDashboard: {site_url}#runs" if site_url else "")
+    msg.set_content(body)
+    smtp_cls = smtp_cls or smtplib.SMTP_SSL
+    with smtp_cls(cfg["host"], cfg["port"], timeout=30) as s:
+        s.login(cfg["ALERT_SMTP_USER"], cfg["ALERT_SMTP_PASS"])
+        s.send_message(msg)
+    return f"emailed: {subject}"
+
+
+def alert(h: Dict[str, object], site_url: str = "", smtp_cls=None) -> str:
+    """Email on FAIL (WARN only shows on the dashboard and the run summary)."""
+    fails = [r for r in h.get("problems", []) if r["level"] == "FAIL"]
+    if not fails:
+        return "no heads-up needed" + (f" ({len(h.get('problems', []))} warning(s) on the dashboard)" if h.get("problems") else "")
+    subject = f"SentimentTrader: nightly run problem ({fails[0]['check']}" + (f" +{len(fails) - 1} more" if len(fails) > 1 else "") + ")"
+    lines = ["Tonight's nightly run needs a look. Nothing was traded because of this message; the run carried on where it could.", ""]
+    lines += [f"[{r['level']}] {r['check']}: {r['detail']}" for r in h["problems"]]
+    return send_email(subject, lines, site_url, smtp_cls)

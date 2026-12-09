@@ -13,6 +13,7 @@ from __future__ import annotations
 import io
 import time
 from datetime import datetime, timedelta, timezone
+from typing import Optional
 
 import numpy as np
 import pandas as pd
@@ -84,8 +85,11 @@ def _alpaca_prices_on() -> bool:
     return os.getenv("RTSA_ALPACA_PRICES", "1").strip().lower() not in ("0", "false", "no", "off")
 
 
-def _alpaca_bars(symbols, start: str, adjustment: str, feed: str, headers: dict, session=None) -> pd.DataFrame:
-    """One adjustment of daily bars for many symbols, all pages. Symbols in Yahoo spelling (BRK-B)."""
+def _alpaca_bars(symbols, start: str, adjustment: str, feed: str, headers: dict, session=None,
+                 asof: Optional[str] = None) -> pd.DataFrame:
+    """One adjustment of daily bars for many symbols, all pages. Symbols in Yahoo spelling (BRK-B).
+    asof: a past day the symbols were in use, so a delisted or reused symbol returns that company's bars
+    ("-" = no symbol mapping). Default: today's companies."""
     sess = session or requests.Session()
     to_alp = {s: s.replace("-", ".") for s in symbols}
     back = {v: k for k, v in to_alp.items()}
@@ -96,6 +100,8 @@ def _alpaca_bars(symbols, start: str, adjustment: str, feed: str, headers: dict,
         chunk = [to_alp[s] for s in symbols[i:i + 100]]
         params = {"symbols": ",".join(chunk), "timeframe": "1Day", "start": start, "end": end,
                   "adjustment": adjustment, "feed": feed, "limit": 10000}
+        if asof:
+            params["asof"] = asof
         while True:
             r = sess.get(ALPACA_BARS_URL, params=params, headers=headers, timeout=30)
             r.raise_for_status()

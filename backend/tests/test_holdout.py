@@ -85,3 +85,23 @@ def test_final_test_refuses_stale_data_without_using_up_the_run(tmp_holdout):
     with pytest.raises(holdout.HoldoutViolation, match="NOT used up"):
         holdout.final_test(feats=stale, today=pd.Timestamp("2027-07-01"))
     assert not (tmp_holdout / "final_result.json").exists()
+
+
+def test_benching_a_judge_drops_its_inputs_and_logs_the_known_change(tmp_holdout, monkeypatch):
+    """Benched NLP judges are not in the tested set; the deliberate change is written to changes.csv once."""
+    from src.i_pipeline.registry import catalog
+    from src.l_nlp import judges as J
+    inputs = holdout.procedure()["inputs"]
+    assert not any(f.startswith("nlp_conviction.") for f in inputs)
+    assert any(f.startswith("nlp_conviction.") for f in catalog()["feature"])      # still registered (code kept)
+    monkeypatch.setattr(J, "BENCHED", ("zeroshot", "llm"))                           # the lock as it was before
+    holdout.check_lock()
+    monkeypatch.setattr(J, "BENCHED", ("zeroshot", "llm", "conviction"))
+    monkeypatch.setattr(pd.Timestamp, "now", classmethod(lambda cls, tz=None: pd.Timestamp("2026-12-10")))
+    holdout.check_lock("evening")
+    ch = pd.read_csv(tmp_holdout / "changes.csv")
+    assert ch["changed"].iloc[0] == "inputs (-8 +0)" and "conviction" in ch["note"].iloc[0]
+    monkeypatch.setattr(evaluate, "T_PASS", 1.5)
+    holdout.check_lock("evening")
+    ch = pd.read_csv(tmp_holdout / "changes.csv")
+    assert len(ch) == 2 and "conviction" not in ch["note"].iloc[1]                   # logged once

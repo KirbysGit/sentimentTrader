@@ -112,6 +112,16 @@ def _run_time(rid: str) -> Optional[str]:
         return None
 
 
+def health_section() -> Optional[dict]:
+    """Tonight's health check (src/n_dashboard/health.py): level + the rows that are not OK, for the site banner."""
+    from . import health
+    h = health.load_latest()
+    if not h:
+        return None
+    return {"level": h.get("level"), "generated_at": h.get("generated_at"), "posts": h.get("posts"),
+            "problems": h.get("problems", [])[:12]}
+
+
 def checks_section() -> List[dict]:
     from src.i_pipeline import checks
     return _rows(_read(checks.latest_path), ["check", "level", "detail"])
@@ -427,6 +437,7 @@ def build() -> dict:
             out[name] = empty
             out["meta"]["errors"][name] = f"{type(ex).__name__}: {str(ex)[:160]}"
 
+    sec("health", health_section, None)
     sec("runs", runs_section, {"recent": [], "collection": None})
     sec("checks", checks_section, [])
     sec("paper", paper_section, {"equity": [], "last_run": None, "decisions": []})

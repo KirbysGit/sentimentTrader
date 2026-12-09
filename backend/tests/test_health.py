@@ -1,0 +1,136 @@
+"""Nightly health (src/n_dashboard/health.py) and the watchdog (scripts/ci/watchdog.py): a missed or empty collection,
+a failed step or a run that never started is never silent. Synthetic data, no network."""
+import importlib.util
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from src.i_pipeline import checks, paths
+from src.n_dashboard import health as H
+
+backend = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    for name in ("reports_dir", "market_dir", "pipeline_dir"):
+        (tmp_path / name).mkdir()
+        monkeypatch.setattr(paths, name, tmp_path / name)
+    monkeypatch.setattr(paths, "data_dir", tmp_path)
+    monkeypatch.setattr(paths, "prices_path", tmp_path / "market_dir" / "prices.csv")
+    monkeypatch.setattr(paths, "reddit_daily_path", tmp_path / "reddit_daily_all.csv")
+    monkeypatch.setattr(paths, "news_dir", tmp_path / "news")
+    monkeypatch.setattr(checks, "latest_path", tmp_path / "checks.csv")
+    (tmp_path / "logs").mkdir()
+    pd.DataFrame({"run_id": ["20261208_081500"], "model": ["ok [10s]"], "paper": ["ok [2s]"]}).to_csv(
+        tmp_path / "reports_dir" / "evening_runs.csv", index=False)
+    return tmp_path
+
+
+GOOD_LOG = """=== stage 1 : reddit data collection ===
+r/wallstreetbets:
+  [1/1] new... we got 300 posts
+we got 512 total posts from our original 530 posts
+=== OK stage 1 done! ===
+"""
+LOGIN_FAIL_LOG = """=== stage 1 : reddit data collection ===
+r/wallstreetbets:
+  [1/1] new... issue w/ r/wallstreetbets: received 401 HTTP response
+we got no posts from r/wallstreetbets
+r/stocks:
+  [2/2] new... issue w/ r/stocks: received 401 HTTP response
+we got no posts from any subreddits
+=== no new reddit data collected. stopping pipeline (try again later). ===
+=== FAIL stage 1 failed! ===
+"""
+
+
+def levels(h):
+    return {r["check"]: r["level"] for r in h["rows"]}
+
+
+def test_reddit_login_failure_is_a_fail_with_the_reason(env):
+    h = H.assess(started="20261208_080000", log_text=LOGIN_FAIL_LOG)
+    assert h["level"] == "FAIL" and levels(h)["reddit posts"] == "FAIL" and levels(h)["collection"] == "FAIL"
+    detail = next(r["detail"] for r in h["rows"] if r["check"] == "reddit posts")
+    assert "0 posts" in detail and "2 subreddit(s) refused" in detail and "401" in detail
+
+
+def test_good_night_is_ok_and_low_count_warns(env):
+    h = H.assess(started="20261208_080000", log_text=GOOD_LOG)
+    assert levels(h)["reddit posts"] == "OK" and levels(h)["evening steps"] == "OK"
+    H.record(h)
+    for _ in range(5):
+        H.record({**h, "run_started": "x"})
+    low = H.assess(started="20261208_080000", log_text=GOOD_LOG.replace("512 total", "40 total"))
+    assert levels(low)["reddit posts"] == "WARN"
+
+
+def test_failed_step_and_missing_evening_row_fail(env):
+    pd.DataFrame({"run_id": ["20261208_081500"], "model": ["FAILED: KeyError: x [3s]"]}).to_csv(
+        env / "reports_dir" / "evening_runs.csv", index=False)
+    assert levels(H.assess(started="20261208_080000", log_text=GOOD_LOG))["step model"] == "FAIL"
+    assert levels(H.assess(started="20261209_080000", log_text=GOOD_LOG))["evening steps"] == "FAIL"   # stale row
+
+
+def test_alert_emails_only_on_fail(env, monkeypatch):
+    for k, v in {"ALERT_SMTP_USER": "a@x", "ALERT_SMTP_PASS": "p", "ALERT_EMAIL_TO": "b@x"}.items():
+        monkeypatch.setenv(k, v)
+    sent = []
+
+    class FakeSMTP:
+        def __init__(self, *a, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def login(self, *a): pass
+        def send_message(self, m): sent.append(m)
+    assert "emailed" in H.alert(H.assess(started="20261208_080000", log_text=LOGIN_FAIL_LOG), smtp_cls=FakeSMTP)
+    assert "reddit posts" in sent[0]["Subject"] or "collection" in sent[0]["Subject"]
+    assert "401" in sent[0].get_content()
+    ok = {"problems": [{"check": "x", "level": "WARN", "detail": "y"}]}
+    assert "no heads-up" in H.alert(ok, smtp_cls=FakeSMTP) and len(sent) == 1
+
+
+def test_dashboard_export_carries_health(env):
+    from src.n_dashboard import export as X
+    H.record(H.assess(started="20261208_080000", log_text=LOGIN_FAIL_LOG))
+    sec = X.health_section()
+    assert sec["level"] == "FAIL" and any(p["check"] == "reddit posts" for p in sec["problems"])
+
+
+def _watchdog():
+    spec = importlib.util.spec_from_file_location("watchdog", backend / "scripts" / "ci" / "watchdog.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def fake_api(runs, steps=None, state="active"):
+    def api(path):
+        if path.endswith("nightly.yml"):
+            return {"state": state}
+        if "/runs?" in path:
+            return {"workflow_runs": runs}
+        return {"jobs": [{"name": "nightly", "steps": [{"name": n, "conclusion": c} for n, c in (steps or {}).items()]}]}
+    return api
+
+
+NOW = datetime(2026, 12, 9, 17, 40, tzinfo=timezone.utc)
+
+
+def test_watchdog_flags_missing_hung_and_early_death():
+    W = _watchdog()
+    ok_run = {"id": 1, "created_at": "2026-12-09T04:10:00Z", "status": "completed", "conclusion": "success"}
+    assert W.assess(fake_api([ok_run], {"Pull data": "success", "Step results": "success"}), NOW) == []
+    # red run whose own checks ran: they already emailed, the watchdog stays quiet
+    assert W.assess(fake_api([{**ok_run, "conclusion": "failure"}], {"Step results": "failure"}), NOW) == []
+    old = {**ok_run, "created_at": "2026-12-08T04:10:00Z"}
+    assert "no nightly run has started" in W.assess(fake_api([old]), NOW)[0]
+    hung = {**ok_run, "status": "in_progress", "created_at": "2026-12-09T05:00:00Z"}
+    assert "still" in W.assess(fake_api([hung]), NOW)[0]
+    died = {**ok_run, "conclusion": "failure"}
+    p = W.assess(fake_api([died], {"Install": "success", "Pull data": "failure", "Step results": "skipped"}), NOW)
+    assert "before its own checks" in p[0] and "Pull data" in p[0]
+    assert "disabled" in W.assess(fake_api([ok_run], {"Step results": "success"}, state="disabled_inactivity"), NOW)[0]

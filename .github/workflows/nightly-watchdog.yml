@@ -1,0 +1,33 @@
+# Watchdog for the nightly run (backend/scripts/ci/watchdog.py): emails a heads-up (optional ALERT_* secrets) and
+# turns red when the nightly never started, hung, was disabled, or died before its own checks. Also keeps both
+# schedules alive through quiet stretches (GitHub disables schedules in a repo with no activity for 60 days).
+name: nightly-watchdog
+
+on:
+  schedule:
+    # 17:40 UTC = 12:40 PM New York in winter. Scheduled nightlies have been starting 5-13 h after 23:17 UTC, so by
+    # now last night's run should be done.
+    - cron: "40 17 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write    # read runs, and the "enable workflow" keepalive call
+  contents: read
+
+jobs:
+  watchdog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: backend/scripts/ci
+      - name: Check last night's run
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ALERT_SMTP_USER: ${{ secrets.ALERT_SMTP_USER }}
+          ALERT_SMTP_PASS: ${{ secrets.ALERT_SMTP_PASS }}
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+          ALERT_SMTP_HOST: ${{ secrets.ALERT_SMTP_HOST }}
+          ALERT_SMTP_PORT: ${{ secrets.ALERT_SMTP_PORT }}
+        run: python3 backend/scripts/ci/watchdog.py
