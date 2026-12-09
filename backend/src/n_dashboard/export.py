@@ -2,7 +2,7 @@
 already wrote. The static site in /dashboard (repo root) reads it.
 
     build()        -> dict with: meta, runs, checks, paper, shadow, ledger, inputs, confidence, picks, hype,
-                      discovery, leads, graph
+                      discovery, leads, graph, holdings, flow
     encrypt(d, pw) -> the same dict, encrypted for the public site (AES-256-GCM, key = PBKDF2-SHA256(pw)),
                       decrypted in the browser with the Web Crypto API after you type the passphrase once.
 
@@ -424,6 +424,190 @@ def holdings_section(out: dict, lookup: bool = True) -> dict:
     return h
 
 
+# ---- flow: the whole night in one row of stages --------------------------------------------------------
+# A bottleneck view, not a system map. Each stage says what it did tonight in plain words, one number for
+# what flowed out of it, and ok / warn / fail from the evening steps it covers and the nightly health rows.
+# The first stage that failed, or that let nothing through, is the "bottleneck" the Flow tab points at.
+
+FLOW_STAGES = [
+    # key, name, what it does, evening steps it covers
+    ("intake", "Collect", "Pull in tonight's raw data: Reddit posts, news headlines, prices, options, filings.",
+     ["snapshots", "altdata"]),
+    ("processing", "Read", "Find which stocks each post or headline is about, and judge its tone and hype.",
+     ["nlp", "graph"]),
+    ("features", "Inputs", "Turn everything into numbers per stock per day (the inputs), then sanity-check them.",
+     ["dictionary", "checks", "segments"]),
+    ("scoring", "Test", "Score every input on months it never saw. Only inputs above the bar get a vote.",
+     ["model", "ledger", "confidence"]),
+    ("picks", "Picks", "Rank the stocks with the passing inputs. Nothing passes = hold SPY. Small-cap leads on the side.",
+     ["discovery", "smallcap", "leads"]),
+    ("trades", "Trade", "Follow the picks in the $1,000 fake-money Alpaca book, with size limits and exits.",
+     ["paper", "shadow"]),
+    ("results", "Results", "Score it all against just holding SPY, and write the nightly report.",
+     ["report"]),
+]
+FLOW_HISTORY = 14
+_LEVEL = {"ok": 0, "skipped": 1, "missing": 1, "WARN": 1, "FAILED": 2, "FAIL": 2}
+_NAME = {0: "ok", 1: "warn", 2: "fail"}
+
+
+def _health_stage(check: str) -> Optional[str]:
+    c = str(check)
+    if c in ("collection", "reddit posts", "data feeds") or c.startswith("feed:"):
+        return "intake"
+    if c == "evening steps":
+        return "processing"
+    if c == "data checks" or c.startswith("check:"):
+        return "features"
+    if c.startswith("step "):
+        step = c[5:].strip()
+        for key, _, _, steps in FLOW_STAGES:
+            if step in steps:
+                return key
+    return None
+
+
+def _flow_extras() -> dict:
+    """The few counts the other sections don't already carry: tickers found in last night's posts, headlines in
+    the last day, the normal number of posts. Each is optional."""
+    ex: Dict[str, Any] = {}
+    try:
+        d = _reddit_daily()
+        if not d.empty:
+            last = d[d["date"] == d["date"].max()]
+            ex["tickers_found"] = int(last["ticker"].nunique())
+            ex["mentions"] = int(pd.to_numeric(last["mention_count"], errors="coerce").fillna(0).sum())
+            ex["reddit_day"] = d["date"].max().date().isoformat()
+    except Exception:
+        pass
+    try:
+        from src.i_pipeline.news import load_news
+        n = load_news(start=(pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=4)).isoformat())
+        if not n.empty:
+            last = n["created_at"].max()
+            ex["headlines_1d"] = int((n["created_at"] > last - pd.Timedelta(hours=24)).sum())
+    except Exception:
+        pass
+    try:
+        from . import health
+        h = pd.read_csv(health.history_path()) if health.history_path().exists() else pd.DataFrame()
+        if not h.empty:
+            ex["posts_normal"] = _clean(pd.to_numeric(h["posts"], errors="coerce").dropna().tail(FLOW_HISTORY + 1).iloc[:-1].median())
+    except Exception:
+        pass
+    return ex
+
+
+def _plural(n, word: str) -> str:
+    return f"{n:,} {word}" + ("" if n == 1 else "s") if isinstance(n, (int, float)) else f"? {word}s"
+
+
+def flow_section(out: dict, extras: Optional[dict] = None) -> dict:
+    """Seven stages from collect to results, built from the sections above (no new data is read except
+    _flow_extras). Each stage: {key, name, does, status ok/warn/fail, value, unit, said, problems, history}."""
+    ex = _flow_extras() if extras is None else extras
+    runs = (out.get("runs") or {}).get("recent") or []
+    r0 = runs[0] if runs else None
+    health = out.get("health") or {}
+    probs = health.get("problems") or []
+    coll = (out.get("runs") or {}).get("collection") or {}
+
+    def steps_level(run: Optional[dict], steps: List[str]) -> int:
+        if not run:
+            return 1
+        st = run.get("steps") or {}
+        lv = [(_LEVEL.get(st[s]["status"], 1) if s in st else None) for s in steps]
+        ran = [x for x in lv if x is not None]
+        return max(ran) if ran else 1   # none of this stage's steps ran at all
+
+    # what flowed out of each stage
+    posts = health.get("posts")
+    normal = ex.get("posts_normal")
+    news_n = ex.get("headlines_1d")
+    inputs = out.get("inputs") or {}
+    counts = inputs.get("counts") or {}
+    n_inputs = int(sum(counts.values())) if counts else None
+    n_pass = int(counts.get("PASS", 0)) if counts else None
+    picks = out.get("picks") or {}
+    n_picks = len(picks.get("picks") or [])
+    leads = len((out.get("leads") or {}).get("watchlist") or [])
+    disc = len((out.get("discovery") or {}).get("picks") or [])
+    paper = out.get("paper") or {}
+    lr = paper.get("last_run") or {}
+    orders = lr.get("orders")
+    eq = paper.get("equity") or []
+    last_eq = eq[-1] if eq else {}
+    vs = last_eq.get("book_vs_spy_%")
+    ledger = (out.get("ledger") or {}).get("counts") or {}
+
+    said = {}
+    bits = []
+    if posts is not None:
+        bits.append(_plural(posts, "Reddit post") + (f" (normal ~{normal:,.0f})" if isinstance(normal, (int, float)) else ""))
+    if news_n is not None:
+        bits.append(_plural(news_n, "headline"))
+    if out.get("meta", {}).get("prices_through"):
+        bits.append(f"prices through {out['meta']['prices_through']}")
+    said["intake"] = (", ".join(bits) + ".") if bits else "No collection numbers tonight."
+    tf = ex.get("tickers_found")
+    said["processing"] = (f"Found {_plural(tf, 'stock')} in last night's posts ({_plural(ex.get('mentions', 0), 'mention')}), "
+                          "tone and hype scored." if tf is not None else "No ticker counts tonight.")
+    n_scored = picks.get("n_scored")
+    warn_checks = len([c for c in out.get("checks") or [] if c.get("level") != "OK"])
+    said["features"] = (f"{_plural(n_inputs, 'input')} for {_plural(n_scored, 'stock')}" if n_inputs is not None else "Inputs not counted") + \
+                       (f"; {_plural(warn_checks, 'data check')} flagged." if warn_checks else "; data checks clean.")
+    said["scoring"] = (f"{n_pass} of {n_inputs:,} inputs pass the bar" + (f" (t ≥ {inputs['pass_bar']:.2f})" if isinstance(inputs.get("pass_bar"), (int, float)) else "") + "."
+                       if n_inputs else "No input scores tonight.")
+    said["picks"] = ((f"{_plural(n_picks, 'pick')}" if n_picks else "No picks: hold SPY") +
+                     (f", {_plural(leads, 'small-cap lead')}" if leads else "") + (f", {_plural(disc, 'discovery name')}" if disc else "") + ".")
+    said["trades"] = (f"{_plural(orders, 'order')}" + (f", book ${lr['book_value']:,.2f}" if isinstance(lr.get("book_value"), (int, float)) else "") + "."
+                      if orders is not None else "No paper trading run recorded.")
+    said["results"] = ((f"Book {vs:+.2f} pts vs SPY since the start" if isinstance(vs, (int, float)) else "No book history yet") +
+                       (f"; ledger: {ledger.get('ACTIVE', 0)} active, {ledger.get('WARMING_UP', 0)} warming up, "
+                        f"{ledger.get('DOWNWEIGHTED', 0) + ledger.get('PARKED', 0)} turned down." if ledger else "."))
+
+    value = {"intake": (posts, "posts"), "processing": (tf, "stocks"), "features": (n_inputs, "inputs"),
+             "scoring": (n_pass, "passing"), "picks": (n_picks if n_picks else ("SPY" if picks else None), "picks" if n_picks else "held"),
+             "trades": (orders, "orders"), "results": (vs, "vs SPY")}
+
+    stages = []
+    for key, name, does, steps in FLOW_STAGES:
+        lv = steps_level(r0, steps)
+        mine = [p for p in probs if _health_stage(p.get("check")) == key]
+        for p in mine:
+            lv = max(lv, _LEVEL.get(p.get("level"), 1))
+        if key == "intake" and coll.get("status") == "FAILED":
+            lv = 2
+        hist = [_NAME[steps_level(r, steps)] for r in runs[:FLOW_HISTORY]][::-1]
+        v, unit = value[key]
+        stages.append({"key": key, "name": name, "does": does, "steps": steps, "status": _NAME[lv],
+                       "value": _clean(v), "unit": unit, "said": said[key],
+                       "problems": [f"{p.get('check')}: {p.get('detail')}" for p in mine][:4]
+                                   + [f"step {s}: {r0['steps'][s]['detail']}" for s in steps
+                                      if r0 and s in (r0.get("steps") or {}) and r0["steps"][s]["status"] == "FAILED"
+                                      and not any(p.get("check") == f"step {s}" for p in mine)][:3],
+                       "history": hist})
+
+    # the bottleneck: first stage that broke; else first that let nothing through; else first warning
+    neck = next((s for s in stages if s["status"] == "fail"), None)
+    why = "broke tonight"
+    if neck is None:
+        dry = {"intake": posts == 0, "processing": tf == 0, "features": n_inputs == 0, "scoring": n_pass == 0}
+        neck = next((s for s in stages if dry.get(s["key"])), None)
+        why = "lets nothing through"
+    if neck is None:
+        neck = next((s for s in stages if s["status"] == "warn"), None)
+        why = "has a warning"
+    note = {"broke tonight": "Fix this first: everything after it is running on old or missing data.",
+            "lets nothing through": ("Nothing beats the bar yet, so everything after it just holds SPY. That's expected this early: "
+                                     "the freeze is about letting the record build up." if neck and neck["key"] == "scoring"
+                                     else "Everything after it has nothing to work with."),
+            "has a warning": "Worth a look, but the night still ran end to end."}[why]
+    return {"run_id": r0.get("run_id") if r0 else None, "when": r0.get("when") if r0 else None,
+            "level": health.get("level"), "stages": stages,
+            "bottleneck": {"stage": neck["key"], "name": neck["name"], "why": why, "note": note} if neck else None}
+
+
 # ---- assemble -------------------------------------------------------------------------------------
 
 def build() -> dict:
@@ -451,6 +635,7 @@ def build() -> dict:
     sec("leads", leads_section, {"watchlist": [], "viral_peaks": [], "weights": [], "adjustments": []})
     sec("graph", lambda: graph_section(out.get("hype"), out.get("picks"), out.get("leads")), {"nodes": [], "edges": [], "layers": []})
     sec("holdings", lambda: holdings_section(out), {})
+    sec("flow", lambda: flow_section(out), {"stages": [], "bottleneck": None})
     try:
         if paths.prices_path.exists():
             out["meta"]["prices_through"] = pd.read_csv(paths.prices_path, usecols=["date"])["date"].astype(str).str[:10].max()

@@ -255,6 +255,10 @@ def main() -> None:
                      "by_name": by_name[:25], "funds_looked_through": ["SCHD", "VOO"], "funds_not_looked_through": [],
                      "concentration_limit_%": 40.0, "alerts": halerts, "crypto": crypto},
     }
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from src.n_dashboard.export import flow_section
+    d["flow"] = flow_section(d, extras={"tickers_found": 214, "mentions": 1380, "headlines_1d": 236, "posts_normal": 488})
     out_path.write_text(json.dumps(d, separators=(",", ":")), encoding="utf-8")
     print(f"wrote {out_path} ({out_path.stat().st_size:,} bytes, synthetic)")
 

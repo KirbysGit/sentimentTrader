@@ -14,6 +14,13 @@ runs, paper book vs SPY, signals, hype and the stock relationship graph. Free: G
 
 No keys, account numbers, raw posts or logs are in the summary.
 
+## Start here: the Flow tab
+
+The site opens on **Flow**: the whole nightly run as one row of seven stages (Collect, Read, Inputs, Test, Picks,
+Trade, Results). Each stage shows one number for what came out of it, a sentence on what it did, ok / warning /
+broke, and a dot per night for the last 14 nights. A callout names the **bottleneck**: the first stage that broke,
+or else the first one that let nothing through. The other tabs are the detail behind each number.
+
 ## One-time setup
 
 1. **Settings > Pages > Build and deployment > Source: GitHub Actions.**

@@ -90,6 +90,39 @@ def test_build_all_sections(tmp_path, monkeypatch):
     assert any(e["layer"] == "corr" and {e["a"], e["b"]} == {"AAA", "BBB"} for e in g["edges"])
     assert next(n for n in g["nodes"] if n["ticker"] == "AAA")["pick"] is True
     json.loads(X.to_json(d))   # strict JSON: no NaN
+    f = d["flow"]   # snapshots FAILED on the last run -> Collect broke, and it is the bottleneck
+    assert [s["key"] for s in f["stages"]] == ["intake", "processing", "features", "scoring", "picks", "trades", "results"]
+    assert f["stages"][0]["status"] == "fail" and f["bottleneck"]["stage"] == "intake"
+    assert any("yahoo down" in p for p in f["stages"][0]["problems"])
+    assert f["stages"][3]["value"] == 1 and f["stages"][4]["value"] == 1   # 1 input passes, 1 pick
+
+
+def _flow_out(steps, problems=(), passing=0):
+    ok = {"status": "ok", "detail": "", "secs": 1}
+    run = {"run_id": "r1", "when": None, "steps": {k: dict(ok) for k in steps}}
+    return {"meta": {}, "runs": {"recent": [run, run], "collection": {"status": "ok"}},
+            "health": {"level": "WARN" if problems else "OK", "posts": 400, "problems": list(problems)},
+            "inputs": {"counts": {"PASS": passing, "FAIL": 80}}, "picks": {"n_scored": 500, "picks": [], "holding_spy": True},
+            "paper": {"last_run": {"orders": 0, "book_value": 1000.0}, "equity": []}, "ledger": {"counts": {}}, "checks": []}
+
+
+def test_flow_bottleneck_and_health_mapping():
+    all_steps = [s for *_, st in X.FLOW_STAGES for s in st]
+    ex = {"tickers_found": 120, "mentions": 900}
+    # everything ran, nothing passes: Test is the bottleneck, nothing is broken
+    f = X.flow_section(_flow_out(all_steps), ex)
+    assert all(s["status"] == "ok" for s in f["stages"])
+    assert f["bottleneck"]["stage"] == "scoring" and f["bottleneck"]["why"] == "lets nothing through"
+    assert f["stages"][0]["history"] == ["ok", "ok"]
+    # a health FAIL row lands on its stage; a data-check WARN on Inputs; a missing stage = warn
+    out = _flow_out([s for s in all_steps if s not in ("paper", "shadow")], passing=2,
+                    problems=[{"check": "reddit posts", "level": "FAIL", "detail": "0 posts"},
+                              {"check": "check: input quiet: wiki", "level": "WARN", "detail": "quiet"}])
+    f = X.flow_section(out, ex)
+    st = {s["key"]: s for s in f["stages"]}
+    assert st["intake"]["status"] == "fail" and st["features"]["status"] == "warn" and st["trades"]["status"] == "warn"
+    assert f["bottleneck"]["stage"] == "intake" and "0 posts" in st["intake"]["problems"][0]
+    assert X.flow_section({"meta": {}}, {})["stages"][0]["status"] == "warn"   # no run at all never crashes
 
 
 def test_broken_section_stays_empty(tmp_path, monkeypatch):
