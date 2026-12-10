@@ -25,6 +25,15 @@ def test_session_day_on_time_and_late_starts():
     assert fetch.session_day(datetime(2026, 12, 11, 11, 17)).isoformat() == "2026-12-10"
 
 
+def test_snapshot_after_the_open_is_not_backdated():
+    # Friday 6:30 AM ET (before the open): chains still show Thursday's close -> Thursday
+    assert fetch.snapshot_day(_utc("2026-12-11T11:30:00")).isoformat() == "2026-12-10"
+    # Friday 11 AM ET: chains carry Friday's trading -> Friday, never Thursday (its label enters at Friday's open)
+    assert fetch.snapshot_day(_utc("2026-12-11T16:00:00")).isoformat() == "2026-12-11"
+    # Saturday morning -> Friday
+    assert fetch.snapshot_day(_utc("2026-12-12T04:22:00")).isoformat() == "2026-12-11"
+
+
 def test_unfinished_bars_are_dropped():
     px = pd.DataFrame({"ticker": ["A", "A", "A"], "date": ["2026-12-09", "2026-12-10", "2026-12-11"],
                        "close": [1.0, 2.0, 2.5]})
@@ -40,7 +49,7 @@ def test_options_snapshot_filed_under_session_day(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "options_dir", tmp_path)
     monkeypatch.setattr(paths, "ensure_dirs", lambda: None)
     monkeypatch.setattr(fetch.time, "sleep", lambda s: None)
-    monkeypatch.setattr(fetch, "session_day", lambda now=None: pd.Timestamp("2026-12-10").date())
+    monkeypatch.setattr(fetch, "snapshot_day", lambda now=None: pd.Timestamp("2026-12-10").date())
 
     class _Chain:
         calls = pd.DataFrame({"strike": [100.0], "impliedVolatility": [0.3], "volume": [5], "openInterest": [7]})

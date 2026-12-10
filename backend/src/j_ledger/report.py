@@ -53,8 +53,8 @@ def input_status_changes() -> pd.DataFrame:
 
 
 def _session_day() -> str:
-    from src.i_pipeline.fetch import session_day
-    return session_day().isoformat()
+    from src.i_pipeline.fetch import snapshot_day
+    return snapshot_day().isoformat()
 
 
 def _snapshot_health(day: str) -> List[str]:
@@ -217,7 +217,7 @@ def _luck_section() -> List[str]:
 
 def build_report(steps: Optional[Dict[str, str]] = None, day: Optional[str] = None) -> str:
     paths.ensure_dirs()
-    # snapshots are filed under the market day they belong to (fetch.session_day), which for a run that
+    # snapshots are filed under the market day they belong to (fetch.snapshot_day), which for a run that
     # GitHub starts the next morning is yesterday, not the runner's date
     snap_day = day or _session_day()
     day = day or datetime.now().date().isoformat()

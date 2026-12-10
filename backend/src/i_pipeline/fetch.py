@@ -47,6 +47,18 @@ def session_day(now: Optional[datetime] = None):
     return day.date()
 
 
+def snapshot_day(now: Optional[datetime] = None):
+    """The day a snapshot (option chains, earnings calendar) is filed under. Before the 9:30 AM open it still
+    shows the last close, so it belongs to session_day(). From the open on it carries the live session's
+    trading, so it is filed under that (still running) day: filing it under the previous day would let the
+    previous day's 5-day label, which enters at this morning's open, see information from after its entry."""
+    ts = pd.Timestamp(now or datetime.now(timezone.utc))
+    ny = (ts if ts.tzinfo else ts.tz_localize("UTC")).tz_convert(NY_TZ)
+    if ny.weekday() < 5 and ny.hour + ny.minute / 60.0 >= 9.5:
+        return ny.normalize().tz_localize(None).date()
+    return session_day(now)
+
+
 def drop_unfinished_bars(px: pd.DataFrame, now: Optional[datetime] = None) -> pd.DataFrame:
     """Remove daily bars for a New York day whose session hasn't settled yet (a run that starts after the
     9:30 AM open would otherwise get a half-day "close" from Yahoo or Alpaca and file it as a full day)."""
@@ -341,12 +353,12 @@ def snapshot_options(min_days: int = 7, pause: float = 0.2, symbols=None) -> pd.
     the expiry closest to 30 days: iv_30d (ATM), put_iv_90 / call_iv_110 (IV at 90% / 110% strikes) and
     skew_30d = put_iv_90 - call_iv_110 (how much extra the crowd pays for crash protection).
 
-    Labeled with session_day(), not the runner's date (see there). snapshot_utc keeps the real fetch time.
+    Labeled with snapshot_day(), not the runner's date (see session_day / snapshot_day). snapshot_utc keeps the real fetch time.
     Resumable: names already in the session's file are skipped, so a re-run only fills the gaps."""
     paths.ensure_dirs()
     yf = _yf()
     today = datetime.now(timezone.utc).astimezone().date()   # real date: days to expiry
-    label = session_day()                                       # the market day this snapshot belongs to
+    label = snapshot_day()                                      # the market day this snapshot belongs to
     out_path = paths.options_dir / f"options_{label:%Y%m%d}.csv"
     have = pd.read_csv(out_path) if out_path.exists() else pd.DataFrame()
     done = set(have["ticker"]) if not have.empty else set()
@@ -421,7 +433,7 @@ def snapshot_earnings_calendar(days_ahead: int = 14) -> pd.DataFrame | None:
     Yahoo overwrites past schedules, so this record of when dates were announced or moved can't be
     rebuilt later. Written to data/market/earnings_calendar/earnings_cal_YYYYMMDD.csv."""
     paths.ensure_dirs()
-    asof = session_day()   # the market day this calendar is "as known" after (see session_day)
+    asof = snapshot_day()   # the market day this calendar is "as known" on (see snapshot_day)
     days = pd.bdate_range(asof + timedelta(days=1), periods=days_ahead)
     frames, src = [], "nasdaq"
     try:
@@ -465,7 +477,7 @@ def relabel_options_snapshots() -> int:
         if d.empty or "snapshot_utc" not in d.columns:
             continue
         ts = pd.to_datetime(d["snapshot_utc"], utc=True, errors="coerce")
-        want = ts.map(lambda t: session_day(t.to_pydatetime()).isoformat() if pd.notna(t) else None)
+        want = ts.map(lambda t: snapshot_day(t.to_pydatetime()).isoformat() if pd.notna(t) else None)
         wrong = want.notna() & (want != d["date"].astype(str).str[:10])
         if not wrong.any():
             continue
