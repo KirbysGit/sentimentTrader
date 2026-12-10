@@ -133,7 +133,7 @@ class GraphSource(Source):
             idio1 = r.sub(spy_r, axis=0)
         idio5 = idio1.rolling(5, min_periods=4).sum()
         idio20 = idio1.rolling(20, min_periods=16).sum()
-        size = np.log((c * ctx.volume).rolling(20, min_periods=15).mean())
+        size = np.log((c * ctx.volume).rolling(20, min_periods=15).mean().where(lambda x: x > 0))
         hype_parts = [h.reindex(index=c.index, columns=c.columns) for h in
                       (ctx.extras.get("reddit_mentions_z20"), ctx.extras.get("news_count_z20")) if h is not None]
         hype = pd.concat(hype_parts).groupby(level=0).mean().reindex(index=c.index, columns=c.columns) if hype_parts else None

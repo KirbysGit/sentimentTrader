@@ -68,6 +68,6 @@ class WikiSource(Source):
                 if title in g.columns:
                     wide[t] = g[title].to_numpy()
             out[k] = wide
-        dv = np.log((ctx.close * ctx.volume).rolling(20, min_periods=15).mean()).reindex(index=ctx.dates, columns=ctx.tickers)
+        dv = np.log((ctx.close * ctx.volume).rolling(20, min_periods=15).mean().where(lambda x: x > 0)).reindex(index=ctx.dates, columns=ctx.tickers)
         out["attention_per_dollar"] = out.pop("v30") - dv
         return ctx.to_long({f"{self.name}.{k}": w for k, w in out.items()})

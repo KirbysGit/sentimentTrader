@@ -60,7 +60,7 @@ class PriceSource(Source):
             "rel_ret_5d": ret(5).sub(spy5, axis=0),
             "vol_20d": r.rolling(20, min_periods=15).std(),
             "volume_z20": ts_zscore(logv, 20),
-            "dollar_volume_20d": np.log((c * v).rolling(20, min_periods=15).mean()),
+            "dollar_volume_20d": np.log((c * v).rolling(20, min_periods=15).mean().where(lambda x: x > 0)),
             "dist_52w_high": c / c.rolling(252, min_periods=120).max() - 1,
             "gap_1d": o / c.shift(1) - 1,
             "rsi_14": rsi,

@@ -206,3 +206,24 @@ def test_ledger_sparse_inputs_only_pick_stocks_with_events():
     ins = p[p["signal_id"] == "input.insider.buyers_60d"]
     assert set(ins["ticker"]) == {"T37", "T38", "T39"}
     assert (p["signal_id"] == "input.price.ret_5d").sum() == 10
+
+
+def test_dollar_volume_never_infinite_on_zero_volume():
+    """A name with no trades for 20 days (halted, or a fill with volume 0) must give a missing dollar volume, not -inf
+    (the nightly 'infinite values' data check failed on price.dollar_volume_20d on Dec 9 2026)."""
+    import numpy as np
+    import pandas as pd
+    from src.i_pipeline.registry import BuildContext
+    from src.i_pipeline.sources.price import PriceSource
+    dates = pd.bdate_range("2026-01-01", periods=300)
+    tickers = ["SPY", "AAA", "ZZZ"]
+    close = pd.DataFrame(100.0, index=dates, columns=tickers) * np.linspace(1, 1.2, len(dates))[:, None]
+    vol = pd.DataFrame(1e6, index=dates, columns=tickers)
+    vol.loc[dates[-30:], "ZZZ"] = 0.0
+    ctx = BuildContext(dates=dates, tickers=tickers, open=close, high=close, low=close, close=close, volume=vol,
+                       extras={"benchmark_close": close["SPY"]})
+    out = PriceSource().build(ctx)
+    dv = out["price.dollar_volume_20d"]
+    assert not np.isinf(dv).any()
+    assert out.loc[(out["ticker"] == "ZZZ") & (out["date"] == dates[-1]), "price.dollar_volume_20d"].isna().all()
+    assert out.loc[(out["ticker"] == "AAA") & (out["date"] == dates[-1]), "price.dollar_volume_20d"].notna().all()
