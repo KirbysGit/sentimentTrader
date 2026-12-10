@@ -203,6 +203,8 @@ normal number of rows; and no source "went quiet" (share of stocks with a value 
 20-day normal, e.g. a night when Reddit returned zero posts). Results: `data/pipeline/checks/latest.csv`;
 FAIL / WARN rows go to the top of the evening report. A check never stops the run (`RTSA_CHECKS=0` turns
 the step off). Weakness: it warns, it doesn't repair; a night flagged FAIL is still scored as usual.
+First catch (2026-12-09): `price.dollar_volume_20d` was -inf for a name with 20 days of zero volume (log of 0).
+Dollar-volume logs (price, graph size, wiki) now leave such names missing instead.
 
 ### 2a. Stock relationship graph (stocks don't move alone)
 
