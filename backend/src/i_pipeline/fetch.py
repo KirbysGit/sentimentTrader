@@ -25,6 +25,40 @@ from .universe import ALL_SYMBOLS, ETFS, current_stock_symbols, price_symbols
 
 UA = {"User-Agent": "Mozilla/5.0 (rtsa research script)"}
 
+NY_TZ = "America/New_York"
+SESSION_SETTLED_HOUR = 16.25   # 4:15 PM New York: a day's bar and option chains count as finished after this
+
+
+def session_day(now: Optional[datetime] = None):
+    """The market day a nightly run belongs to: the latest weekday whose 4:15 PM New York close has passed.
+
+    GitHub starts the 6:17 PM ET nightly anywhere from on time to ~13 h late (often 4-7 AM ET the next
+    morning), so "today's date" on the runner is usually the *next* day, and Friday's run lands on a
+    Saturday. Snapshot files are labeled with this day instead, so they line up with that day's prices no
+    matter when the run starts. Exchange holidays aren't known here; a holiday-labeled file is ignored by
+    the input builder like a weekend one (rare, and no worse than before)."""
+    ts = pd.Timestamp(now or datetime.now(timezone.utc))
+    ny = (ts if ts.tzinfo else ts.tz_localize("UTC")).tz_convert(NY_TZ)   # naive times are taken as UTC
+    day = ny.normalize().tz_localize(None)
+    if ny.hour + ny.minute / 60.0 < SESSION_SETTLED_HOUR:
+        day -= pd.Timedelta(days=1)
+    while day.weekday() >= 5:
+        day -= pd.Timedelta(days=1)
+    return day.date()
+
+
+def drop_unfinished_bars(px: pd.DataFrame, now: Optional[datetime] = None) -> pd.DataFrame:
+    """Remove daily bars for a New York day whose session hasn't settled yet (a run that starts after the
+    9:30 AM open would otherwise get a half-day "close" from Yahoo or Alpaca and file it as a full day)."""
+    if px is None or px.empty or "date" not in px.columns:
+        return px
+    settled = session_day(now).isoformat()
+    keep = px["date"].astype(str).str[:10] <= settled
+    n = int((~keep).sum())
+    if n:
+        print(f"  prices: dropped {n} unfinished bars dated after {settled} (market still open)")
+    return px[keep]
+
 
 def _yf():
     import yfinance as yf  # imported lazily so the rest of the package works without it
@@ -72,7 +106,7 @@ def _download_prices(symbols, start: str) -> pd.DataFrame:
         return pd.DataFrame()
     new = pd.concat(rows, ignore_index=True)
     new["date"] = pd.to_datetime(new["date"]).dt.strftime("%Y-%m-%d")
-    return new
+    return drop_unfinished_bars(new)
 
 
 # ---- Alpaca fallback for daily prices (free Basic plan; same paper keys as the news feed) -------------------
@@ -307,11 +341,13 @@ def snapshot_options(min_days: int = 7, pause: float = 0.2, symbols=None) -> pd.
     the expiry closest to 30 days: iv_30d (ATM), put_iv_90 / call_iv_110 (IV at 90% / 110% strikes) and
     skew_30d = put_iv_90 - call_iv_110 (how much extra the crowd pays for crash protection).
 
-    Resumable: names already in today's file are skipped, so a re-run only fills the gaps."""
+    Labeled with session_day(), not the runner's date (see there). snapshot_utc keeps the real fetch time.
+    Resumable: names already in the session's file are skipped, so a re-run only fills the gaps."""
     paths.ensure_dirs()
     yf = _yf()
-    today = datetime.now(timezone.utc).astimezone().date()
-    out_path = paths.options_dir / f"options_{today:%Y%m%d}.csv"
+    today = datetime.now(timezone.utc).astimezone().date()   # real date: days to expiry
+    label = session_day()                                       # the market day this snapshot belongs to
+    out_path = paths.options_dir / f"options_{label:%Y%m%d}.csv"
     have = pd.read_csv(out_path) if out_path.exists() else pd.DataFrame()
     done = set(have["ticker"]) if not have.empty else set()
     rows, failed = [], 0
@@ -327,7 +363,7 @@ def snapshot_options(min_days: int = 7, pause: float = 0.2, symbols=None) -> pd.
             ch = tk.option_chain(near)
             calls, puts = ch.calls, ch.puts
             row = {
-                "date": today.isoformat(), "ticker": t, "expiry": near, "spot": spot,
+                "date": label.isoformat(), "ticker": t, "expiry": near, "spot": spot,
                 "atm_iv": np.nanmean([_iv_near(calls, spot), _iv_near(puts, spot)]),
                 "call_volume": calls["volume"].fillna(0).sum(), "put_volume": puts["volume"].fillna(0).sum(),
                 "call_oi": calls["openInterest"].fillna(0).sum(), "put_oi": puts["openInterest"].fillna(0).sum(),
@@ -385,8 +421,8 @@ def snapshot_earnings_calendar(days_ahead: int = 14) -> pd.DataFrame | None:
     Yahoo overwrites past schedules, so this record of when dates were announced or moved can't be
     rebuilt later. Written to data/market/earnings_calendar/earnings_cal_YYYYMMDD.csv."""
     paths.ensure_dirs()
-    asof = datetime.now(timezone.utc).astimezone().date()
-    days = pd.bdate_range(asof, periods=days_ahead)
+    asof = session_day()   # the market day this calendar is "as known" after (see session_day)
+    days = pd.bdate_range(asof + timedelta(days=1), periods=days_ahead)
     frames, src = [], "nasdaq"
     try:
         for d in days:
@@ -409,6 +445,7 @@ def snapshot_earnings_calendar(days_ahead: int = 14) -> pd.DataFrame | None:
     if out.empty:
         return None
     out["asof_date"] = asof.isoformat()
+    out["snapshot_utc"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     out["source"] = src
     out = out.drop_duplicates(["ticker", "report_date"])
     p = paths.earnings_calendar_dir / f"earnings_cal_{asof:%Y%m%d}.csv"
@@ -417,9 +454,46 @@ def snapshot_earnings_calendar(days_ahead: int = 14) -> pd.DataFrame | None:
     return out
 
 
+def relabel_options_snapshots() -> int:
+    """One-off repair, safe to run every night: options files written before 2026-12-10 were named after the
+    runner's date, so a run GitHub started the next morning filed day X under X+1 (and Friday under Saturday,
+    which the input builder then ignored). Each row's snapshot_utc says when it was really fetched; rows are
+    moved to the file of the market day they belong to. Rows without snapshot_utc stay put. Returns rows moved."""
+    moved = 0
+    for f in sorted(paths.options_dir.glob("options_*.csv")):
+        d = pd.read_csv(f)
+        if d.empty or "snapshot_utc" not in d.columns:
+            continue
+        ts = pd.to_datetime(d["snapshot_utc"], utc=True, errors="coerce")
+        want = ts.map(lambda t: session_day(t.to_pydatetime()).isoformat() if pd.notna(t) else None)
+        wrong = want.notna() & (want != d["date"].astype(str).str[:10])
+        if not wrong.any():
+            continue
+        for day, g in d[wrong].assign(date=want[wrong]).groupby("date"):
+            tgt = paths.options_dir / f"options_{day.replace('-', '')}.csv"
+            both = pd.concat([pd.read_csv(tgt), g] if tgt.exists() else [g], ignore_index=True)
+            both = both.sort_values("snapshot_utc", na_position="first").drop_duplicates(["date", "ticker"], keep="first")
+            both.to_csv(tgt, index=False)   # the earliest fetch after the close is kept (closest to it)
+        moved += int(wrong.sum())
+        rest = d[~wrong]
+        if rest.empty:
+            f.unlink()
+        else:
+            rest.to_csv(f, index=False)
+    if moved:
+        print(f"  options: relabeled {moved} snapshot rows to the market day they were taken after")
+    return moved
+
+
 def snapshot_all() -> dict:
     """The daily snapshots that can't be backfilled for free. Each step is independent."""
     status = {}
+    try:
+        n = relabel_options_snapshots()
+        if n:
+            status["options_relabel"] = f"ok ({n} rows moved)"
+    except Exception as ex:
+        status["options_relabel"] = f"failed: {type(ex).__name__}: {str(ex)[:120]}"
     for name, fn in (("options", snapshot_options), ("earnings_calendar", snapshot_earnings_calendar)):
         try:
             res = fn()

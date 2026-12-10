@@ -30,7 +30,7 @@ class OptionsSource(Source):
     min_history_months = 4
     data_source = "Yahoo option chains, our own nightly snapshots"
     history = "since 2026-12 (no free history)"
-    timing = "snapshot taken at the 6 PM run"
+    timing = "snapshot taken at the nightly run, filed under the market day it follows (fetch.session_day)"
     cadence = "daily"
     features = {
         "atm_iv": "average ATM implied vol of the nearest expiry >= 7 days out",

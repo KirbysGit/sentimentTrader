@@ -52,6 +52,11 @@ def input_status_changes() -> pd.DataFrame:
     return ch.rename(columns={"status_prev": "was", "status": "now", "oos_t_12m": "t_12m"})[["feature", "was", "now", "t_12m"]]
 
 
+def _session_day() -> str:
+    from src.i_pipeline.fetch import session_day
+    return session_day().isoformat()
+
+
 def _snapshot_health(day: str) -> List[str]:
     out = []
     o = paths.options_dir / f"options_{day.replace('-', '')}.csv"
@@ -212,6 +217,9 @@ def _luck_section() -> List[str]:
 
 def build_report(steps: Optional[Dict[str, str]] = None, day: Optional[str] = None) -> str:
     paths.ensure_dirs()
+    # snapshots are filed under the market day they belong to (fetch.session_day), which for a run that
+    # GitHub starts the next morning is yesterday, not the runner's date
+    snap_day = day or _session_day()
     day = day or datetime.now().date().isoformat()
     preds = _read(L.predictions_path)
     outs = _read(L.outcomes_path)
@@ -344,7 +352,7 @@ def build_report(steps: Optional[Dict[str, str]] = None, day: Optional[str] = No
                   "C = active stop-losses. vs_spy_% is each book's return minus SPY's.", "",
                   _table(last, ["variant", "value", "return_%", "spy_return_%", "vs_spy_%", "mode", "names", "note"], 5)]
 
-    lines += ["## Data snapshots (can't be backfilled for free)", ""] + _snapshot_health(day) + [""]
+    lines += ["## Data snapshots (can't be backfilled for free)", ""] + _snapshot_health(snap_day) + [""]
     text = "\n".join(lines)
     out = paths.reports_dir / f"evening_{day.replace('-', '')}.md"
     out.write_text(text, encoding="utf-8")

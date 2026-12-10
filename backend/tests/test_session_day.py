@@ -1,0 +1,83 @@
+"""Late GitHub starts: snapshots are labeled with the market day they belong to, and half-day bars are dropped."""
+from datetime import datetime, timezone
+
+import pandas as pd
+
+from src.i_pipeline import fetch
+
+
+def _utc(s):
+    return datetime.fromisoformat(s).replace(tzinfo=timezone.utc)
+
+
+def test_session_day_on_time_and_late_starts():
+    # Thu Dec 10 2026, on time: 23:17 UTC = 6:17 PM ET -> Thursday
+    assert fetch.session_day(_utc("2026-12-10T23:17:00")).isoformat() == "2026-12-10"
+    # the same night's run started by GitHub at 11:17 UTC Friday (6:17 AM ET) -> still Thursday
+    assert fetch.session_day(_utc("2026-12-11T11:17:00")).isoformat() == "2026-12-10"
+    # Friday's run started Saturday morning -> Friday, not Saturday
+    assert fetch.session_day(_utc("2026-12-12T04:22:00")).isoformat() == "2026-12-11"
+    # a weekend slot run on Sunday or Monday morning -> Friday
+    assert fetch.session_day(_utc("2026-12-14T08:00:00")).isoformat() == "2026-12-11"
+    # Monday after 4:15 PM ET -> Monday
+    assert fetch.session_day(_utc("2026-12-14T21:30:00")).isoformat() == "2026-12-14"
+    # naive times are UTC
+    assert fetch.session_day(datetime(2026, 12, 11, 11, 17)).isoformat() == "2026-12-10"
+
+
+def test_unfinished_bars_are_dropped():
+    px = pd.DataFrame({"ticker": ["A", "A", "A"], "date": ["2026-12-09", "2026-12-10", "2026-12-11"],
+                       "close": [1.0, 2.0, 2.5]})
+    # 11 AM ET Friday: Friday's bar is half a day -> dropped; Thursday's stays
+    out = fetch.drop_unfinished_bars(px, _utc("2026-12-11T16:00:00"))
+    assert list(out["date"]) == ["2026-12-09", "2026-12-10"]
+    # after the close it's kept
+    assert len(fetch.drop_unfinished_bars(px, _utc("2026-12-11T21:30:00"))) == 3
+
+
+def test_options_snapshot_filed_under_session_day(tmp_path, monkeypatch):
+    from src.i_pipeline import paths
+    monkeypatch.setattr(paths, "options_dir", tmp_path)
+    monkeypatch.setattr(paths, "ensure_dirs", lambda: None)
+    monkeypatch.setattr(fetch.time, "sleep", lambda s: None)
+    monkeypatch.setattr(fetch, "session_day", lambda now=None: pd.Timestamp("2026-12-10").date())
+
+    class _Chain:
+        calls = pd.DataFrame({"strike": [100.0], "impliedVolatility": [0.3], "volume": [5], "openInterest": [7]})
+        puts = calls
+
+    class _Tk:
+        options = [(pd.Timestamp.now() + pd.Timedelta(days=d)).strftime("%Y-%m-%d") for d in (10, 30)]
+        fast_info = {"lastPrice": 100.0}
+
+        def option_chain(self, e):
+            return _Chain()
+
+    class _YF:
+        def Ticker(self, t):
+            return _Tk()
+
+    monkeypatch.setattr(fetch, "_yf", lambda: _YF())
+    out = fetch.snapshot_options(symbols=["AAA"])
+    assert (tmp_path / "options_20261210.csv").exists()
+    assert out["date"].iloc[0] == "2026-12-10" and "snapshot_utc" in out.columns
+
+
+def test_old_snapshots_relabeled_by_fetch_time(tmp_path, monkeypatch):
+    from src.i_pipeline import paths
+    monkeypatch.setattr(paths, "options_dir", tmp_path)
+    # Friday Dec 11's evening, fetched Saturday 04:30 UTC, filed under Saturday by the old code
+    pd.DataFrame({"date": ["2026-12-12"] * 2, "ticker": ["A", "B"], "atm_iv": [0.2, 0.3],
+                  "snapshot_utc": ["2026-12-12T04:30:00Z"] * 2}).to_csv(tmp_path / "options_20261212.csv", index=False)
+    # Thursday's file already holds A from an on-time run (earlier fetch wins)
+    pd.DataFrame({"date": ["2026-12-10"], "ticker": ["A"], "atm_iv": [0.9],
+                  "snapshot_utc": ["2026-12-10T23:30:00Z"]}).to_csv(tmp_path / "options_20261210.csv", index=False)
+    pd.DataFrame({"date": ["2026-12-11"], "ticker": ["A"], "atm_iv": [0.5],
+                  "snapshot_utc": ["2026-12-11T10:00:00Z"]}).to_csv(tmp_path / "options_20261211.csv", index=False)
+    assert fetch.relabel_options_snapshots() == 3
+    assert not (tmp_path / "options_20261212.csv").exists()
+    fri = pd.read_csv(tmp_path / "options_20261211.csv")
+    assert sorted(fri["ticker"]) == ["A", "B"] and set(fri["date"]) == {"2026-12-11"}
+    thu = pd.read_csv(tmp_path / "options_20261210.csv")
+    assert list(thu["atm_iv"]) == [0.9]          # the earlier, on-time fetch is kept
+    assert fetch.relabel_options_snapshots() == 0   # idempotent
