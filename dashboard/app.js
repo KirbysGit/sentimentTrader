@@ -349,7 +349,7 @@ function flowBox(n, live, neck) {
   const st = live?.status && live.status !== "none" ? live.status : "";
   const v = flowValue(live);
   const light = st ? `<span class="pill ${FLOW_TONE[st]}">${FLOW_WORD[st]}</span>` : "";
-  const tonight = live && (v || live.said || live.problems?.length) ? `<div class="ftonight">
+  const tonight = live && (v || live.said || live.problems?.length || live.history?.length) ? `<div class="ftonight">
       ${v ? `<div class="fval"><span class="${live.key === "results" ? tone(live.value) : ""}">${v}</span><small>${esc(live.unit)}</small></div>` : ""}
       ${live.said ? `<p class="fsaid">${esc(live.said)}</p>` : ""}
       ${live.problems?.length ? `<ul class="fprobs">${live.problems.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}
