@@ -171,7 +171,8 @@ function healthBanner() {
   const H = DATA.health;
   const probs = (H?.problems || []);
   if (H && probs.length) {
-    const bad = probs.filter((p) => p.level === "FAIL");
+    // a data check flagging one input is a heads-up, not a broken night: only crashes and empty feeds read as a problem
+    const bad = probs.filter((p) => p.level === "FAIL" && !String(p.check).startsWith("check:") && p.check !== "data checks");
     const shown = (bad.length ? bad : probs).slice(0, 3).map((p) => `${esc(p.check)}: ${esc(p.detail)}`).join(" · ");
     const more = probs.length > 3 ? ` (+${probs.length - 3} more)` : "";
     out.push(`<a class="banner" href="#runs" style="text-decoration:none;color:inherit"><span class="pill ${bad.length ? "bad" : "warn"}">nightly ${bad.length ? "problem" : "warning"}</span> ${shown}${more} →</a>`);
@@ -305,38 +306,51 @@ function head(title, sub, right = "") { return `<div class="page-head"><div><h1>
 const tkCell = (v) => `<span class="tk">${esc(v)}</span>`;
 
 // ---------------------------------------------------------------- Flow
-// The whole night as one row of stages, left to right (built in backend/src/n_dashboard/export.py flow_section):
-// what each stage did, one number for what flowed out, ok / warn / fail, and the last 14 nights as dots.
-// The callout names the bottleneck: the first stage that broke, or the first that let nothing through.
-const FLOW_TONE = { ok: "good", warn: "warn", fail: "bad" };
-const FLOW_WORD = { ok: "ok", warn: "warning", fail: "broke" };
+// The night as a vertical flow chart (backend/src/n_dashboard/export.py flow_section). Steps carry the same numbers as
+// docs/ARCHITECTURE.md, top to bottom in the order data moves; steps on one row run side by side and all feed the row
+// below. Each box: what it did tonight, one count, ok / warning / failed, and the last 14 nights as dots.
+const FLOW_TONE = { ok: "good", warn: "warn", fail: "bad", none: "" };
+const FLOW_WORD = { ok: "ok", warn: "warning", fail: "failed", none: "" };
 function flowValue(s) {
-  if (s.value === null || s.value === undefined) return "–";
+  if (s.value === null || s.value === undefined) return "";
   if (typeof s.value === "string") return esc(s.value);
   return s.key === "results" ? sgn(s.value, 2, "") : int(s.value);
 }
+function flowBox(s, neck) {
+  const v = flowValue(s);
+  const tag = s.status === "warn" || s.status === "fail" ? `<span class="pill ${FLOW_TONE[s.status]}">${FLOW_WORD[s.status]}</span>`
+    : neck ? `<span class="pill info">bottleneck</span>` : s.status === "ok" ? `<span class="fdot" title="ok"></span>` : "";
+  return `<div class="fbox ${s.status} ${s.lane}${neck ? " neck" : ""}" id="step-${esc(s.num)}">
+    <div class="fbox-top"><span class="fnum">${esc(s.num)}</span><h2>${esc(s.name)}</h2>${tag}</div>
+    ${v ? `<div class="fval"><span class="${s.key === "results" ? tone(s.value) : ""}">${v}</span><small>${esc(s.unit)}</small></div>` : ""}
+    ${s.said ? `<p class="fsaid">${esc(s.said)}</p>` : ""}
+    ${s.problems?.length ? `<ul class="fprobs">${s.problems.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}
+    <p class="fdoes">${esc(s.does)}</p>
+    ${s.history?.length ? `<div class="fhist" title="Last ${s.history.length} nights, oldest first">${s.history.map((h) => `<i class="${h}"></i>`).join("")}</div>` : ""}
+  </div>`;
+}
 function pageFlow(root) {
   const F = DATA.flow || {};
-  const st = F.stages || [];
-  if (!st.length) { root.innerHTML = head("Flow", "") + `<div class="empty">No flow summary in tonight's data yet. It fills in after the next nightly run.</div>`; return; }
+  const st = F.steps || F.stages || [];
+  if (!st.length || st[0].row === undefined) { root.innerHTML = head("Flow", "") + `<div class="empty">The flow chart fills in after the next nightly run.</div>`; return; }
   const b = F.bottleneck;
-  const neckTone = !b ? "good" : b.why === "broke tonight" ? "bad" : b.why === "has a warning" ? "warn" : "info";
-  const callout = b
-    ? `<div class="flow-call ${neckTone}"><span class="pill ${neckTone}">${b.why === "broke tonight" ? "broken" : b.why === "has a warning" ? "warning" : "bottleneck"}</span>
-        <div><b>${esc(b.name)}</b> ${esc(b.why)}. ${esc(b.note)}</div></div>`
-    : `<div class="flow-call good"><span class="pill good">all clear</span><div>Every stage ran and passed something along.</div></div>`;
-  root.innerHTML = head("Flow", `What the last nightly run did, left to right${F.when ? " (" + esc(when(F.when)) + ")" : ""}. One number per stage for what came out of it.`) + callout + `
-    <ol class="flow">${st.map((s, i) => `
-      <li class="flow-stage ${s.status}${b && b.stage === s.key ? " neck" : ""}">
-        <div class="flow-top"><span class="flow-n">${i + 1}</span><h2>${esc(s.name)}</h2>${s.status !== "ok" ? `<span class="pill ${FLOW_TONE[s.status]}">${FLOW_WORD[s.status]}</span>` : b && b.stage === s.key ? `<span class="pill info">bottleneck</span>` : ""}</div>
-        <div class="flow-val"><span class="${s.key === "results" ? tone(s.value) : ""}">${flowValue(s)}</span><small>${esc(s.unit)}</small></div>
-        <p class="flow-said">${esc(s.said)}</p>
-        ${s.problems?.length ? `<ul class="flow-probs">${s.problems.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}
-        <div class="flow-hist" title="Last ${s.history.length} nights, oldest first">${s.history.map((h) => `<i class="${h}"></i>`).join("")}</div>
-        <p class="flow-does">${esc(s.does)}</p>
-      </li>`).join("")}
-    </ol>
-    <p class="note">Dots = this stage on each of the last ${Math.max(...st.map((s) => s.history.length), 0)} nights (green ok, yellow warning, red broke). A stage turns yellow or red from its evening steps (Runs tab) and tonight's health check. The other tabs have the detail behind each number.</p>`;
+  const tone_ = !b ? "good" : b.why === "broke" ? "bad" : b.why === "warn" ? "warn" : "info";
+  const word = !b ? "all clear" : b.why === "broke" ? "failed" : b.why === "warn" ? "warning" : "bottleneck";
+  const callout = `<div class="flow-call ${tone_}"><span class="pill ${tone_}">${word}</span><div>${b ? esc(b.note) : "Every step ran and passed something along."}</div></div>`;
+  const rows = [...new Set(st.map((s) => s.row))].sort((x, y) => x - y);
+  const body = rows.map((r, i) => {
+    const here = st.filter((s) => s.row === r);
+    const main = here.filter((s) => s.lane !== "side"), side = here.filter((s) => s.lane === "side");
+    const nextFirst = rows[i + 1] !== undefined ? st.find((s) => s.row === rows[i + 1]) : null;
+    const lastHere = main[main.length - 1];
+    const join = nextFirst ? `<div class="fjoin" title="A new step here would sit between ${esc(lastHere?.num)} and ${esc(nextFirst.num)}"><span class="fline"></span><span class="farrow">▼</span><span class="fslot">between ${esc(lastHere?.num)} and ${esc(nextFirst.num)}</span></div>` : "";
+    return `<div class="frow${side.length ? " has-side" : ""}" style="--n:${main.length}">
+        <div class="fmain">${main.map((s) => flowBox(s, b && b.stage === s.key)).join("")}</div>
+        ${side.length ? `<div class="fside"><div class="fside-label">side lanes, off the main line</div>${side.map((s) => flowBox(s, false)).join("")}</div>` : ""}
+      </div>${join}`;
+  }).join("");
+  root.innerHTML = head("Flow", `What the last nightly run did${F.when ? " (" + esc(when(F.when)) + ")" : ""}, top to bottom in the order data moves. Numbers match the architecture doc, so you can say "add a step between 2a and 2" or "strengthen 2b".`) + callout + `<div class="fchart">${body}</div>
+    <p class="note">Boxes on one row run side by side and all feed the row below. Green dot = ok, yellow = warning (it ran, but something looks off), red = the step failed. Dots under a box = that step on each of the last nights, oldest first. Boxes with no dots have no evening step of their own (they run inside the model step).</p>`;
 }
 
 // ---------------------------------------------------------------- Overview

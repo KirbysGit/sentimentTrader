@@ -16,10 +16,10 @@ No keys, account numbers, raw posts or logs are in the summary.
 
 ## Start here: the Flow tab
 
-The site opens on **Flow**: the whole nightly run as one row of seven stages (Collect, Read, Inputs, Test, Picks,
-Trade, Results). Each stage shows one number for what came out of it, a sentence on what it did, ok / warning /
-broke, and a dot per night for the last 14 nights. A callout names the **bottleneck**: the first stage that broke,
-or else the first one that let nothing through. The other tabs are the detail behind each number.
+The site opens on **Flow**: the nightly run as a vertical flow chart, top to bottom in the order data moves, numbered
+like `docs/ARCHITECTURE.md` (1, 1b, 2a, 2b, 2c, 2, 3 ... 10, plus the D and L side lanes). Each box shows one count,
+a sentence on what it did, ok / warning / failed, and a dot per night. A callout names the **bottleneck**: the first
+step that failed, else the first that let nothing through. One flagged input is a warning, not a failure.
 
 ## One-time setup
 
