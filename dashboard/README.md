@@ -14,12 +14,13 @@ runs, paper book vs SPY, signals, hype and the stock relationship graph. Free: G
 
 No keys, account numbers, raw posts or logs are in the summary.
 
-## Start here: the Flow tab
+## The Flow tab: how it all fits
 
-The site opens on **Flow**: the nightly run as a vertical flow chart, top to bottom in the order data moves, numbered
-like `docs/ARCHITECTURE.md` (1, 1b, 2a, 2b, 2c, 2, 3 ... 10, plus the D and L side lanes). Each box shows one count,
-a sentence on what it did, ok / warning / failed, and a dot per night. A callout names the **bottleneck**: the first
-step that failed, else the first that let nothing through. One flagged input is a warning, not a failure.
+**Flow** ("How it flows") is a map of the whole project, always there even with no data: every step top to bottom
+in the order data moves, numbered like `docs/ARCHITECTURE.md` (1, 1b, 2a, 2b, 2c, 2, 3 ... 11, plus the D and L side
+lanes), each with what it does and its parts. When the nightly summary has numbers, each box also shows tonight's
+count, ok / warning / failed, and a dot per night, and a callout names the bottleneck. The map lives in `FLOW_MAP`
+in `app.js`; tonight's numbers come from `export.flow_section()`, matched by step number.
 
 ## One-time setup
 

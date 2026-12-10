@@ -49,6 +49,12 @@ def main(argv=None) -> int:
         shutil.rmtree(out)
     shutil.copytree(site_src, out, ignore=shutil.ignore_patterns("*.md"))
     (out / ".nojekyll").write_text("")
+    # cache-busting: index.html asks for app.js?v=dev / style.css?v=dev; stamp a hash of the two files so a browser
+    # never runs yesterday's app.js against tonight's data (it happened once: an empty Flow tab).
+    import hashlib
+    ver = hashlib.sha256((out / "app.js").read_bytes() + (out / "style.css").read_bytes()).hexdigest()[:10]
+    idx = out / "index.html"
+    idx.write_text(idx.read_text(encoding="utf-8").replace("?v=dev", f"?v={ver}"), encoding="utf-8")
 
     d = export.build()
     sizes = {k: len(json.dumps(v, default=str)) for k, v in d.items()}
