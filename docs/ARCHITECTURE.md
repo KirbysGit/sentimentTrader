@@ -6,7 +6,7 @@ explain the flow to someone else in a few minutes, and so the weak spots are eas
 **Keep this file current.** Any change to a stage (new input, new rule, new threshold, new step) updates
 the matching section here in the same pull request.
 
-Last updated: 2026-12-09 (Reddit archive **fold-in in chunks**: `reddit-archive` workflow folds downloaded archive days into the cloud data a few at a time (13:40 and 17:40 UTC), resumable via `data/reddit_archive_folded.json`, never running alongside the nightly; earlier the same day: dashboard **Flow** tab, now the landing page: the night as seven stages, Collect, Read, Inputs, Test, Picks, Trade, Results, each with one count, ok / warning / broke and 14 nights of dots, plus a **bottleneck** callout; earlier the same day: reliability before the feature freeze: the `conviction` NLP judge **benched** (its 8 inputs out of the tested set, logged in the holdout change log); a nightly **health check** (0 Reddit posts, a crashed stage or step, a stale feed) that emails a heads-up and shows a dashboard banner, plus an afternoon **watchdog** for runs that never started or died early; **delisted companies** added back into the small-cap universe (Tiingo list + Alpaca prices; 913 joined it) and the viral-peak lead re-tested on it: unchanged, -1.6% vs SPY over 5 days, t -3.6; earlier, 2026-12-08: My holdings: **funds looked through** (VOO/QQQ sectors and top holdings count toward your names), a **too concentrated** heads-up (one sector or theme above 40%), and **Coinbase balances** from a View-only key, display only; earlier: dashboard **My holdings** tab: your own long-term positions (watch only) with sector exposure on the graph and nightly heads-ups, optional email; earlier: **SentimentTrader dashboard** (stage 11): a static site on GitHub Pages fed by an encrypted nightly summary; earlier the same day: two WSB-trained NLP judges, `wsb` and `conviction` (stage 2b); reused free tools: **luck tests** next to the pass bar (false discovery rate with
+Last updated: 2026-12-10 (dashboard Flow tab redrawn as a **vertical flow chart** numbered like this doc (1, 1b, 2a ... 10), one-input data checks shown as warnings, not failures; earlier the same day: dollar-volume inputs no longer -inf for names with no trades, the first FAIL the nightly data checks caught; earlier, 2026-12-09: Reddit archive **fold-in in chunks**: `reddit-archive` workflow folds downloaded archive days into the cloud data a few at a time (13:40 and 17:40 UTC), resumable via `data/reddit_archive_folded.json`, never running alongside the nightly; earlier the same day: dashboard **Flow** tab, now the landing page: the night as seven stages, Collect, Read, Inputs, Test, Picks, Trade, Results, each with one count, ok / warning / broke and 14 nights of dots, plus a **bottleneck** callout; earlier the same day: reliability before the feature freeze: the `conviction` NLP judge **benched** (its 8 inputs out of the tested set, logged in the holdout change log); a nightly **health check** (0 Reddit posts, a crashed stage or step, a stale feed) that emails a heads-up and shows a dashboard banner, plus an afternoon **watchdog** for runs that never started or died early; **delisted companies** added back into the small-cap universe (Tiingo list + Alpaca prices; 913 joined it) and the viral-peak lead re-tested on it: unchanged, -1.6% vs SPY over 5 days, t -3.6; earlier, 2026-12-08: My holdings: **funds looked through** (VOO/QQQ sectors and top holdings count toward your names), a **too concentrated** heads-up (one sector or theme above 40%), and **Coinbase balances** from a View-only key, display only; earlier: dashboard **My holdings** tab: your own long-term positions (watch only) with sector exposure on the graph and nightly heads-ups, optional email; earlier: **SentimentTrader dashboard** (stage 11): a static site on GitHub Pages fed by an encrypted nightly summary; earlier the same day: two WSB-trained NLP judges, `wsb` and `conviction` (stage 2b); reused free tools: **luck tests** next to the pass bar (false discovery rate with
 statsmodels, data-snooping test with arch) plus a research re-rank of every near-miss; nightly **data checks** with
 pandera; **Alpaca daily bars** fill prices Yahoo fails to return; earlier the same day: stock relationship **graph**: industry, co-movement, 10-K supply-chain and shared-director
 layers, turned into 22 neighbor inputs, plus 14 **domain** inputs (sector and sub-industry as their own series); earlier: small-cap test universe: point-in-time Russell 2000 from free iShares files; nightly
@@ -85,9 +85,8 @@ If the diagram doesn't render where you're reading this, the same flow in words:
 9. **Paper trading** follows the picks with a $1,000 book in a fake-money Alpaca account, with sizing
    limits, stops for small names and time-based exits.
 10. The **evening report** says what was predicted, what happened, and what changed.
-11. The **dashboard** (SentimentTrader site) shows the same night at a glance. Its first tab, **Flow**, squeezes
-    steps 1-10 into seven stages (Collect, Read, Inputs, Test, Picks, Trade, Results) with one count each and
-    names the bottleneck. The other tabs show run status per step, the paper
+11. The **dashboard** (SentimentTrader site) shows the same night at a glance. Its first tab, **Flow**, draws
+    steps 1-10 top to bottom with these same numbers, one count and a health light each, and names the bottleneck. The other tabs show run status per step, the paper
     book vs SPY, every input's verdict and live record, the hype lists, and the stock graph.
 
 Off to the side, the **discovery watchlist** looks for lesser-known names outside the S&P 500 whose
@@ -696,18 +695,21 @@ and data snapshot health.
 -> GitHub Pages, published by `.github/workflows/nightly.yml` every night and by `.github/workflows/dashboard.yml`
 when the site changes (or by hand).
 
-- **Flow (the landing tab, 2026-12-09).** The night as one row of seven stages, the simple version of the flow
-  above: **Collect** (Reddit posts vs normal, headlines, prices date; steps snapshots, altdata), **Read** (stocks
-  found in posts; nlp, graph), **Inputs** (inputs x stocks, data checks; dictionary, checks, segments), **Test**
-  (inputs passing the bar; model, ledger, confidence), **Picks** (picks or hold SPY, small-cap leads, discovery;
-  discovery, smallcap, leads), **Trade** (paper orders, book value; paper, shadow), **Results** (book vs SPY, ledger
-  counts; report). A stage is "broke" if one of its steps FAILED or a health-check FAIL row belongs to it, a
-  "warning" on a WARN row or when none of its steps ran. Dots = the same stage on each of the last 14 runs (from
-  the step log). The **bottleneck** callout names the first broken stage, else the first stage whose count is 0
-  (today that's Test: 0 inputs pass, so everything after it holds SPY), else the first warning.
-  `export.flow_section()` builds it from the other sections plus three small counts (tickers in the last Reddit
-  day, headlines in the last 24 h, the normal post count from `collection_history.csv`). Any new source should get
-  its own count on this row (or its own stage) when it goes live, so a dried-up feed shows here first.
+- **Flow (the landing tab; vertical flow chart since 2026-12-10).** The night drawn top to bottom in the order data
+  moves, with the **same step numbers as this doc**, so a change can be pointed at ("add a step between 2a and 2",
+  "strengthen 2b"). Rows: 1 Collect + 1b Alt data -> 2a Stock graph, 2b NLP judges, 2c Crowd language (side by side,
+  all feeding) -> 2 Feature store -> 3 Label -> 4 Input scoring -> 5 Combine -> 6 Picks (with the D Discovery and
+  L Small-cap leads side lanes beside it) -> 7 Signal ledger + 8 Confidence -> 9 Paper trading -> 10 Report and
+  results. Each box: one count (posts, stocks found, inputs, inputs passing, picks, orders, book vs SPY), a sentence on
+  what it did tonight, ok / warning / failed, and dots for the last 14 runs. Status comes from the evening steps a box
+  covers (`export.FLOW_STEPS`) and from tonight's health rows. **Only a failed step, a crashed collection or an empty
+  feed is "failed"**; a data check that flags one input (an infinite value, a source gone quiet) is a **warning** on
+  step 2, even when the health check calls it FAIL, and the page-wide banner reads "nightly warning" for it. 2c, 3
+  and 6 have no evening step of their own (they run inside `model`), so they have no dots. The callout names the
+  bottleneck: the first failed step, else the first that let nothing through (today step 4: 0 inputs pass, so
+  everything after holds SPY), else the first warning. `export.flow_section()` builds it from the other sections plus
+  three small counts (tickers in the last Reddit day, headlines in the last 24 h, the normal post count from
+  `collection_history.csv`). A new step or source gets its own row entry in `FLOW_STEPS` with the next free number.
 - **What it shows.** Overview (book vs SPY, last run, inputs passing, tonight's call, leads, Reddit top, ledger
   counts); Runs (live GitHub Actions history from the public API + an evening-step matrix with each step's
   message and time, data checks); Performance (book and SPY, book minus SPY, A/B/C shadow books, discovery
@@ -749,8 +751,9 @@ Weaknesses and bottlenecks:
 - **Flow counts are a summary, not a funnel.** Each stage's number is a different unit (posts, stocks, inputs,
   orders), so the row shows where things stop, not an exact drop-off rate. The dots come from the evening steps only;
   past nights' health rows aren't kept, so a night with a WARN data check but no failed step shows green there.
-  Stage-to-step mapping lives in `export.FLOW_STAGES`: a new evening step must be added to it or it won't color
-  any stage.
+  Box-to-step mapping lives in `export.FLOW_STEPS`: a new evening step must be added to it or it won't color
+  any box. A nightly that started before a merge republishes the site from its older checkout; re-run
+  Actions > dashboard after merging a site change if a nightly is running.
 - **Graph = S&P names only.** Nodes come from `industries.csv` (GICS list); discovery and small-cap names have
   no sector there, so they show in the Hype tab but not on the graph. Edges are capped (4 per company per
   layer, 3 for co-movement at rho >= 0.5) to keep the page fast, so it is a view, not the full graph.
