@@ -6,7 +6,9 @@ failed). This runs separately, once a day in the early afternoon New York time, 
 GitHub's API:
 
   * the scheduled nightly is disabled                    -> FAIL (and it tries to re-enable it)
-  * no nightly run started since the last scheduled time -> FAIL
+  * no nightly run started for a scheduled time that is more than START_GRACE_HOURS old -> FAIL
+    (GitHub often starts scheduled runs 5-13 h late, and can start this watchdog late too, so a younger slot
+    is not judged yet; the next day's watchdog covers it)
   * the newest run is still going after MAX_RUN_HOURS    -> FAIL
   * the newest run ended before its "Step results" step  -> FAIL (the run's own checks never ran)
 Anything else (including a red run whose own checks DID run and already emailed) is left alone.
@@ -32,6 +34,7 @@ WORKFLOW = "nightly.yml"
 KEEPALIVE = ("nightly.yml", "nightly-watchdog.yml")
 CRON_UTC = (23, 17)          # nightly.yml's schedule
 MAX_RUN_HOURS = 6
+START_GRACE_HOURS = 14       # GitHub starts the 23:17 schedule up to ~13 h late; a slot isn't "missed" before this
 CHECK_STEP = "Step results"
 
 
@@ -52,7 +55,7 @@ def assess(api: Callable[[str], dict], now: Optional[datetime] = None) -> List[s
     if wf.get("state") != "active":
         problems.append(f"the nightly workflow is {wf.get('state')} on GitHub (no runs will start until it is enabled)")
     runs = [r for r in api(f"actions/workflows/{WORKFLOW}/runs?per_page=10").get("workflow_runs", [])]
-    due = last_scheduled(now)
+    due = last_scheduled(now - timedelta(hours=START_GRACE_HOURS))
     if not runs:
         return problems + ["no nightly run has ever started"]
     newest = max(runs, key=lambda r: r["created_at"])

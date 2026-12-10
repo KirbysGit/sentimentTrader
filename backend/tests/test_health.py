@@ -134,3 +134,15 @@ def test_watchdog_flags_missing_hung_and_early_death():
     p = W.assess(fake_api([died], {"Install": "success", "Pull data": "failure", "Step results": "skipped"}), NOW)
     assert "before its own checks" in p[0] and "Pull data" in p[0]
     assert "disabled" in W.assess(fake_api([ok_run], {"Step results": "success"}, state="disabled_inactivity"), NOW)[0]
+
+
+def test_watchdog_waits_for_a_late_github_start():
+    """Dec 10 2026: GitHub ran the 17:40 watchdog at 07:07 UTC, 8 h after the 23:17 slot, before the (late) nightly
+    had started. That is normal GitHub lateness, not a missed night."""
+    W = _watchdog()
+    early = datetime(2026, 12, 10, 7, 7, tzinfo=timezone.utc)
+    prev = {"id": 1, "created_at": "2026-12-09T07:41:00Z", "status": "completed", "conclusion": "failure"}
+    assert W.assess(fake_api([prev], {"Step results": "failure"}), early) == []
+    # a full day later with still nothing new: that IS a missed night
+    late = datetime(2026, 12, 10, 17, 40, tzinfo=timezone.utc)
+    assert "no nightly run has started" in W.assess(fake_api([prev]), late)[0]
