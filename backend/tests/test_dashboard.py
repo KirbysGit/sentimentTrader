@@ -1,6 +1,7 @@
 """Dashboard export: every section builds from synthetic files, a broken section stays empty, the encrypted
 blob round-trips, and the published site never gets unencrypted data."""
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -171,6 +172,8 @@ def test_site_without_passphrase_has_no_data(tmp_path, monkeypatch):
     assert build_dashboard.main(["--site", str(tmp_path / "site")]) == 0
     site = tmp_path / "site"
     assert (site / "index.html").exists() and (site / "app.js").exists()
+    html = (site / "index.html").read_text(encoding="utf-8")
+    assert "?v=dev" not in html and re.search(r"app\.js\?v=[0-9a-f]{10}", html)   # cache-busting stamp
     assert not (site / "data.json").exists() and not (site / "data.enc.json").exists()
     monkeypatch.setenv("DASHBOARD_PASSPHRASE", "a long enough passphrase")
     assert build_dashboard.main(["--site", str(site)]) == 0
@@ -334,3 +337,15 @@ def test_coinbase_fetch_sums_and_refuses_trade_keys(monkeypatch):
     perms["can_trade"] = True
     seen.clear()
     assert "View-only" in C.fetch(http=http)["error"] and len(seen) == 1   # stopped after the permission check
+
+
+def test_flow_map_in_site_matches_export_steps():
+    """The site draws the map from FLOW_MAP in dashboard/app.js and lays tonight's numbers on it by step number, so every
+    step export.flow_section() reports must have a box on the map (else its light would never show)."""
+    import re
+    js = (backend.parent / "dashboard" / "app.js").read_text(encoding="utf-8")
+    block = js[js.index("const FLOW_MAP"):js.index("const FLOW_TONE")]
+    on_map = set(re.findall(r'num: "([0-9A-Za-z]+)"', block))
+    assert {num for num, *_ in X.FLOW_STEPS} <= on_map
+    html = (backend.parent / "dashboard" / "index.html").read_text(encoding="utf-8")
+    assert "app.js?v=dev" in html and "style.css?v=dev" in html   # build_dashboard.py stamps these (cache-busting)
