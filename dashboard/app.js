@@ -182,7 +182,7 @@ function healthBanner() {
   const out = [];
   const gen = Date.parse(DATA.meta?.generated_at || "");
   const ageH = isFinite(gen) ? (Date.now() - gen) / 3.6e6 : NaN;
-  if (ageH > 36) out.push(`<a class="banner" href="#runs" style="text-decoration:none;color:inherit"><span class="pill bad">stale</span> No nightly run has updated this page for ${Math.floor(ageH / 24)} day${ageH >= 48 ? "s" : ""} ${Math.round(ageH % 24)} h. Check Actions &gt; nightly. →</a>`);
+  if (ageH > STALE_HOURS) out.push(`<a class="banner" href="#runs" style="text-decoration:none;color:inherit"><span class="pill bad">stale</span> No nightly run has updated this page for ${Math.floor(ageH / 24)} day${ageH >= 48 ? "s" : ""} ${Math.round(ageH % 24)} h. Check Actions &gt; nightly. →</a>`);
   const H = DATA.health;
   const probs = (H?.problems || []);
   if (H && probs.length) {
@@ -428,6 +428,9 @@ function itemRow(it) {
 }
 /* buy or sell, from paper_trader.py's action and side: open/buy/would_open/would_buy are buys; sell/would_sell sells;
    close/exit/would_close follow their side (closing a short is a buy) */
+// stale = longer than the watchdog allows between two summaries: a daily 23:17 UTC schedule (24 h) that GitHub may
+// start up to 14 h late (watchdog.START_GRACE_HOURS), plus up to 2 h of run time
+const STALE_HOURS = 24 + 14 + 2;
 const isBuy = (d) => /^(would_)?(open|buy)$/.test(d.action || "") || (!/^(would_)?sell$/.test(d.action || "") && d.side === "buy");
 const cleanSignal = (id) => esc(String(id || "").replace(/^input\./, "").replace(/_/g, " "));
 
@@ -436,7 +439,7 @@ function attentionItems() {
   const out = [];
   const gen = Date.parse(DATA.meta?.generated_at || "");
   const ageH = isFinite(gen) ? (Date.now() - gen) / 3.6e6 : NaN;
-  if (MODE !== "demo" && ageH > 36) out.push({ tone: "bad", text: `No nightly update for ${Math.floor(ageH / 24)} day${ageH >= 48 ? "s" : ""}`, why: "Numbers below are from the last run that finished. Check Actions › nightly.", href: "#runs" });
+  if (MODE !== "demo" && ageH > STALE_HOURS) out.push({ tone: "bad", text: `No nightly update for ${Math.floor(ageH / 24)} day${ageH >= 48 ? "s" : ""}`, why: "Numbers below are from the last run that finished. Check Actions › nightly.", href: "#runs" });
   const probs = DATA.health?.problems || [];
   const isDataCheck = (p) => String(p.check).startsWith("check:") || p.check === "data checks";
   // crashes, empty feeds, stale feeds: problems. Health warnings that aren't data checks (fewer posts, a refused
@@ -490,8 +493,8 @@ function tonightItems() {
   const session = String(DATA.meta?.prices_through || "").slice(0, 10);
   const recent = session ? ev.filter((e) => String(e.date || "").slice(0, 10) === session) : [];
   if (recent.length) {
-    const verb = (e) => ({ ACTIVE: "now counts", DOWNWEIGHTED: "turned down", PARKED: "parked", WARMING_UP: "warming up" }[e.to] || String(e.to || "").toLowerCase());
-    out.push({ tone: "info", text: recent.length === 1 ? `Signal <b>${cleanSignal(recent[0].signal_id)}</b> ${verb(recent[0])}` : `${recent.length} signals changed status`,
+    const verb = (e) => ({ ACTIVE: "now counts", DOWNWEIGHTED: "turned down", PARKED: "parked", WARMING_UP: "warming up" }[e.to] || esc(String(e.to || "").toLowerCase()));
+    out.push({ tone: "info", text: (recent.length === 1 ? `Signal <b>${cleanSignal(recent[0].signal_id)}</b> ${verb(recent[0])}` : `${recent.length} signals changed status`) + ` <span class="muted small">(${esc(shortDate(session))} session)</span>`,
       why: recent.length === 1 ? esc(recent[0].reason || "") : recent.slice(0, 3).map((e) => `${cleanSignal(e.signal_id)} ${verb(e)}`).join("; ") + (recent.length > 3 ? "; …" : ""), href: "#signals" });
   }
   const W = [...(DATA.leads?.watchlist || [])].sort((a, b) => (b.confidence || 0) - (a.confidence || 0));
@@ -514,11 +517,13 @@ function pageOverview(root) {
   const H = DATA.holdings || {};
   const vs = last["book_vs_spy_%"];
   const dec = DATA.paper?.decisions || [];
-  // the summary has tonight's targets, not a position snapshot: call it "Holding" only when every target row is a
-  // "hold" (already at target); otherwise it's what the book is aiming for (a skipped or failed order isn't held)
-  const tgtRows = dec.filter((d) => isNum(d.target_usd) && d.target_usd > 0 && !["skip", "order_failed", "note"].includes(d.action));
-  const held = tgtRows.sort((a, b) => b.target_usd - a.target_usd);
-  const atTarget = held.length && held.every((d) => d.action === "hold");
+  // the summary has tonight's targets, not a position snapshot. Targets come from the order actions only
+  // (paper_trader.py: hold / open / buy / sell, or would_* in a dry run); "Holding" only when every row that carries
+  // a target (skipped and failed orders too) is a "hold", i.e. the broker's position was already at target
+  const TARGET_ACTIONS = new Set(["hold", "open", "buy", "sell", "would_open", "would_buy", "would_sell"]);
+  const withTarget = dec.filter((d) => isNum(d.target_usd) && d.target_usd > 0);
+  const held = withTarget.filter((d) => TARGET_ACTIONS.has(d.action)).sort((a, b) => b.target_usd - a.target_usd);
+  const atTarget = held.length > 0 && withTarget.every((d) => d.action === "hold");
   const bookVal = isNum(last.book_value) ? last.book_value : DATA.paper?.last_run?.book_value;   // $0 is a real value
   const heldTxt = held.length ? held.slice(0, 3).map((d) => esc(d.ticker)).join(", ") + (held.length > 3 ? ` +${held.length - 3}` : "") : "–";
   const heldFoot = !held.length ? "" : atTarget ? "at target in tonight's run" : "tonight's target, not confirmed fills";
@@ -546,7 +551,7 @@ function pageOverview(root) {
     <section class="card hero" aria-label="Paper book vs SPY">
       <div class="hero-top">
         <div class="hero-nums">
-          <div><div class="k-label">Paper book</div><div class="k-big">${money(bookVal)}</div><div class="k-foot"><span class="${tone(last["book_return_%"])}">${sgn(last["book_return_%"])}</span> since ${esc(shortDate(start))}</div></div>
+          <div><div class="k-label">Paper book</div><div class="k-big">${money(bookVal)}</div>${start ? `<div class="k-foot"><span class="${tone(last["book_return_%"])}">${sgn(last["book_return_%"])}</span> since ${esc(shortDate(start))}</div>` : ""}</div>
           <div><div class="k-label">vs SPY, since start</div><div class="k-mid ${tone(vs)}">${sgn(vs, 2, " pts")}</div><div class="k-foot">SPY ${sgn(last["spy_return_%"])}</div></div>
           ${held.length ? `<div><div class="k-label">${atTarget ? "Holding" : "Target"}</div><div class="k-mid">${heldTxt}</div><div class="k-foot">${heldFoot}</div></div>` : ""}
         </div>
