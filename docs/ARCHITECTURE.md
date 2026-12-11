@@ -542,10 +542,23 @@ the author's *earlier* posts (expanding mean, shrunk toward everyone's earlier a
 earlier posts), so nothing looks ahead. The report also shows how much of the data each variant can use (share of
 mentions with a known author, per platform) and how alike the variants are (rank correlation).
 
+First run (2026-12-11, Actions run 48723708905, Reddit posts Jan 14 to Dec 6 2026, labels to Nov 24; authors
+backfilled for 32,493 of 32,555 posts, 99.8%; 45 tests per universe, bar t 2.84):
+- **S&P 500: nothing passes, no variant beats plain mentions.** Best: author-relative tone (`sarcasm_adj_tone_5d`,
+  `tone_dev_5d`) at 2 days, t -2.3 / -2.1, about the same as plain tone (-2.0). Reading tone against the author's
+  habit did not add information here; only ~68 names a day have enough authored posts.
+- **Small caps: one attention feature clears the bar.** `author_spread_5d` (talk spread over many different people
+  rather than a few voices) is followed by *lower* returns: t -3.5 at 2 days, -3.3 at 5 days, -2.9 at 1 day, all
+  Benjamini-Hochberg passes, and it survives removing mention counts (resid t -3.6). Walk-forward PASS at 1 and 2
+  days. It rhymes with the viral-peak lead (crowded talk marks a top), but it is one 10-month sample on ~127 mentioned
+  names a day, so a lead to watch, not an input (freeze). Hype (`hype_5d`, t -2.7 at 5 days) points the same way.
+- **New authors (attention shifting to a stock) showed nothing** in either universe (|t| <= 1.5).
+
 Weaknesses and bottlenecks:
 - **Pre-holdout data only** (see 1b): ~10 months of Reddit (+ Bluesky if backfilled). Most authors have few earlier
   posts, so author habits are shrunk heavily toward the crowd at first.
-- 17 features x 3 horizons = 51 tests, so the bar is ~t 3.0: only a strong effect can pass this early.
+- 15 features x 3 horizons = 45 tests (16 x 3 once Stocktwits labels have history), bar t 2.84: only a strong
+  effect can pass this early.
 - Tone is VADER + hand rules (cheap and consistent across platforms); a learned author-specific model would be the
   next step only if the simple author variant shows anything.
 
