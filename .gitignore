@@ -19,3 +19,6 @@ data/
 _site/
 # synthetic demo data for the dashboard (?demo)
 !dashboard/demo.json
+
+# Scrip brand kit tokens ship with the site
+!dashboard/brand/*.json

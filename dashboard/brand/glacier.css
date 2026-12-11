@@ -1,0 +1,20 @@
+:root {
+  --scrip-brand-gradientStart: #5268E8;
+  --scrip-brand-gradientEnd: #A5D8F3;
+  --scrip-brand-upperBarLight: #85A6F4;
+  --scrip-brand-lowerBarDark: #669CF0;
+  --scrip-dark-background: #0B1220;
+  --scrip-dark-surface: #101827;
+  --scrip-dark-raised: #1A2436;
+  --scrip-dark-border: #2B3A50;
+  --scrip-dark-text: #F5F7FC;
+  --scrip-dark-muted: #94A3B8;
+  --scrip-dark-ice: #E5EEF8;
+  --scrip-semantic-info: #4E8BF7;
+  --scrip-semantic-research: #8B7CFF;
+  --scrip-semantic-positive: #22C55E;
+  --scrip-semantic-negative: #EF4444;
+  --scrip-semantic-neutral: #94A3B8;
+  --scrip-gradient: linear-gradient(110deg, #5268E8, #A5D8F3);
+  --scrip-font: Inter, system-ui, sans-serif;
+}

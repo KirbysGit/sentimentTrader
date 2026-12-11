@@ -174,6 +174,11 @@ def test_site_without_passphrase_has_no_data(tmp_path, monkeypatch):
     assert (site / "index.html").exists() and (site / "app.js").exists()
     html = (site / "index.html").read_text(encoding="utf-8")
     assert "?v=dev" not in html and re.search(r"app\.js\?v=[0-9a-f]{10}", html)   # cache-busting stamp
+    # Scrip brand kit files ship with the site unchanged, and the token stylesheet is cache-busted too
+    for f in ("scrip-horizontal-dark.svg", "scrip-horizontal-light.svg", "scrip-symbol-dark.svg", "favicon.ico",
+              "glacier.css", "glacier.json"):
+        assert (site / "brand" / f).read_bytes() == (backend.parent / "dashboard" / "brand" / f).read_bytes()
+    assert re.search(r"brand/glacier\.css\?v=[0-9a-f]{10}", html)
     assert not (site / "data.json").exists() and not (site / "data.enc.json").exists()
     monkeypatch.setenv("DASHBOARD_PASSPHRASE", "a long enough passphrase")
     assert build_dashboard.main(["--site", str(site)]) == 0
