@@ -11,6 +11,10 @@
 # minutes of 10-K mining, resumable) and runs scripts/eval/graph_eval.py (report: data/pipeline/graph/latest.md).
 # task=luck_eval runs scripts/eval/luck_eval.py: every S&P 500 input, small-cap input and lead re-ranked with
 # Benjamini-Hochberg q-values and arch's SPA/StepM test (report: data/pipeline/luck/latest.md).
+# task=social_variants backfills Reddit author ids (Arctic Shift, budget_min minutes, resumable) and runs the social
+# variant bake-off (mentions vs attention vs tone vs author-relative tone, src/l_nlp/variants.py; report:
+# data/pipeline/social_variants/). task=social_backfill walks Bluesky's history for the S&P 500 + small caps
+# (budget_min minutes, resumable) into the social archive, then runs the same bake-off.
 # Research only: it never looks at the locked holdout window.
 name: nlp-bakeoff
 
@@ -18,9 +22,9 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: "bakeoff = score + compare judges; meme_eval = meme language + crowd spread report (1/2/5 days); smallcap_eval = Russell 2000 universe + leads re-test; graph_eval = stock graph (budget_min = minutes of 10-K mining); luck_eval = every near-miss re-ranked with false-discovery + data-snooping tests"
+        description: "bakeoff = score + compare judges; meme_eval = meme language + crowd spread report (1/2/5 days); smallcap_eval = Russell 2000 universe + leads re-test; graph_eval = stock graph (budget_min = minutes of 10-K mining); luck_eval = every near-miss re-ranked with false-discovery + data-snooping tests; social_variants = social variant bake-off (budget_min = minutes of author backfill); social_backfill = Bluesky history (budget_min) + bake-off"
         type: choice
-        options: [bakeoff, meme_eval, smallcap_eval, graph_eval, luck_eval]
+        options: [bakeoff, meme_eval, smallcap_eval, graph_eval, luck_eval, social_variants, social_backfill]
         default: bakeoff
       budget_min:
         description: "Minutes of model scoring (all judges together)"
@@ -56,6 +60,9 @@ jobs:
       # smallcap_eval: delisted companies' prices come from Alpaca's free bars (survivorship fix, src/i_pipeline/delisted.py)
       ALPACA_PAPER_API_KEY: ${{ secrets.ALPACA_PAPER_API_KEY }}
       ALPACA_PAPER_SECRET_KEY: ${{ secrets.ALPACA_PAPER_SECRET_KEY }}
+      # social_backfill: only used if Bluesky refuses logged-out search
+      BSKY_HANDLE: ${{ secrets.BSKY_HANDLE }}
+      BSKY_APP_PASSWORD: ${{ secrets.BSKY_APP_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
 
@@ -101,6 +108,34 @@ jobs:
         if: inputs.task == 'luck_eval'
         timeout-minutes: 200
         run: python scripts/eval/luck_eval.py --public
+
+      - name: Pull social archive (every month)
+        if: inputs.task == 'social_variants' || inputs.task == 'social_backfill'
+        id: social_pull
+        run: python scripts/ci/data_store.py social-pull --months all
+
+      - name: Social variant bake-off
+        if: inputs.task == 'social_variants'
+        timeout-minutes: 240
+        run: |
+          budget="${{ inputs.budget_min }}"
+          python scripts/eval/social_variants.py --public --universe both --authors-min "${budget:-30}"
+
+      - name: Bluesky history backfill + bake-off
+        if: inputs.task == 'social_backfill'
+        timeout-minutes: 320
+        run: |
+          budget="${{ inputs.budget_min }}"
+          python scripts/eval/social_variants.py --public --universe both --authors-min 20 --bluesky-backfill-min "${budget:-180}"
+
+      - name: Push social archive
+        id: social_push
+        if: always() && steps.social_pull.outcome == 'success'
+        run: python scripts/ci/data_store.py social-push
+
+      - name: Social archive not saved -> backfill progress back to the start
+        if: always() && steps.social_pull.outcome == 'success' && steps.social_push.outcome != 'success'
+        run: python scripts/ci/data_store.py social-restore-state
 
       - name: Score + compare
         if: inputs.task == 'bakeoff'

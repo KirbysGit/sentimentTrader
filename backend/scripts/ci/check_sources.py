@@ -96,10 +96,36 @@ def _pageviews():
     return f"HTTP {r.status_code}" if r.ok else None
 
 
+def _stocktwits():
+    # free public endpoint, no key; Stocktwits closed new developer sign-ups, so this may be blocked (Cloudflare).
+    from src.a_social.stocktwits import probe
+    return probe()
+
+
+def _bluesky():
+    from src.a_social.bluesky import probe
+    return probe()
+
+
+def _arctic_shift():
+    # Reddit author backfill (src/a_social/reddit_authors.py) asks posts/ids; the gap backfill asks posts/search
+    h = {"User-Agent": "rtsa-research/1.0"}
+    r = requests.get("https://arctic-shift.photon-reddit.com/api/posts/ids", params={"ids": "1h1a8bq,1h1a7xx",
+                     "fields": "id,author,author_fullname"}, headers=h, timeout=30)
+    r2 = requests.get("https://arctic-shift.photon-reddit.com/api/posts/search",
+                      params={"subreddit": "stocks", "after": "2026-11-01", "before": "2026-11-02", "limit": 5},
+                      headers=h, timeout=30)
+    detail = f"ids HTTP {r.status_code}, search HTTP {r2.status_code}"
+    if not (r.ok and r2.ok):
+        raise RuntimeError(detail + f" ({r2.text[:80]!r})")
+    return f"{detail}, {len((r2.json() or {}).get('data') or [])} posts"
+
+
 CHECKS = [("Yahoo prices", _yahoo), ("Yahoo options", _yahoo_options), ("Nasdaq earnings", _nasdaq),
           ("FRED", _fred), ("Wikipedia S&P list", _wikipedia), ("Reddit API", _reddit), ("Alpaca paper", _alpaca),
           ("SEC EDGAR (insider)", _sec), ("FINRA short interest", _finra), ("House disclosures (congress)", _house),
-          ("Wikipedia page views", _pageviews)]
+          ("Wikipedia page views", _pageviews),
+          ("Stocktwits (public)", _stocktwits), ("Bluesky search", _bluesky), ("Arctic Shift (Reddit archive)", _arctic_shift)]
 
 
 def main() -> None:

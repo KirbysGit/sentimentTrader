@@ -21,6 +21,9 @@
     8. shadow      exit-rule options A / B / C simulated on the same picks (src/h_trade/shadow.py)
     9. report      data/reports/evening_YYYYMMDD.md: predicted / happened / changed
 
+The storage-only social archive (Stocktwits, Bluesky, wide Reddit) is NOT an evening step: it runs as its own
+workflow step after this whole job (scripts/pipeline/run_social.py), so it can never delay or break it.
+
 The full picture, in plain language: docs/ARCHITECTURE.md (repo root).
 
 Each step is wrapped on its own: one failing never stops the next, and none of them can break the data

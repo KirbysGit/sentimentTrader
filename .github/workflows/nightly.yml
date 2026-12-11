@@ -40,7 +40,7 @@ concurrency:
 jobs:
   nightly:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 210     # 150 collect + up to 30 social archive + health, dashboard and the data push
     defaults:
       run:
         working-directory: backend
@@ -61,6 +61,9 @@ jobs:
       # SEC asks every script for a contact in its User-Agent ("Name email"); kept as a secret because the repo is public.
       RTSA_SEC_USER_AGENT: ${{ secrets.RTSA_SEC_USER_AGENT }}
       RTSA_RUNNER: github-actions
+      # optional: only used if Bluesky ever refuses logged-out search (a free account + an app password)
+      BSKY_HANDLE: ${{ secrets.BSKY_HANDLE }}
+      BSKY_APP_PASSWORD: ${{ secrets.BSKY_APP_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
 
@@ -96,7 +99,9 @@ jobs:
 
       - name: Pull data
         id: pull
-        run: python scripts/ci/data_store.py pull
+        run: |
+          echo "JOB_T0=$(date +%s)" >> "$GITHUB_ENV"
+          python scripts/ci/data_store.py pull
 
       - name: Collect + evening steps
         id: run
@@ -113,6 +118,38 @@ jobs:
           echo "log: $log ($(wc -l < "$log") lines, kept in the encrypted snapshot)"
           grep -o -E "=== (OK|FAIL)[^=]*===" "$log" || true
           find data/logs -name 'nightly_*.log' -mtime +90 -delete || true
+
+      # Storage-only social archive (src/a_social/: wide Reddit posts + comments with author ids, Stocktwits, Bluesky).
+      # Its own step AFTER collection and the evening steps, so it can never delay or break them; feeds nothing live.
+      # Rows go to monthly encrypted assets (social-YYYY-MM), not the snapshot. Cursors (data/social_state, in the
+      # snapshot) are put back to tonight's start unless the rows were uploaded, so a failure means "redo next night",
+      # never "skipped forever".
+      - name: Social archive (storage only)
+        id: social
+        if: always() && steps.pull.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 30
+        run: |
+          # One hard deadline measured from job start keeps 35 of the job's 210 minutes for health, dashboard and
+          # the data push: pull, collectors and push each get only what is left before it (`timeout` kills a hung
+          # request too). The collectors get at most 22 min, less if collection ran long; under 3 -> skip tonight.
+          t0=${JOB_T0:-$(date +%s)}
+          deadline=$(( t0 + (210 - 35) * 60 ))
+          left() { echo $(( deadline - $(date +%s) )); }
+          used=$(( ( $(date +%s) - t0 ) / 60 ))
+          budget=$(( ( $(left) / 60 ) - 8 ))
+          [ "$budget" -gt 22 ] && budget=22
+          if [ "$budget" -lt 3 ]; then echo "social: skipped tonight, the job has run ${used} min"; exit 0; fi
+          export RTSA_SOCIAL_BUDGET_MIN=$budget
+          echo "social: ${budget} min for the collectors"
+          timeout "$(left)" python scripts/ci/data_store.py social-pull
+          timeout "$(( $(left) - 240 ))" python scripts/pipeline/run_social.py
+          timeout "$(left)" python scripts/ci/data_store.py social-push
+
+      - name: Social archive not saved -> cursors back to tonight's start
+        if: always() && steps.pull.outcome == 'success' && steps.social.outcome != 'success' && steps.social.outcome != 'skipped'
+        continue-on-error: true
+        run: python scripts/ci/data_store.py social-restore-state
 
       # Did tonight actually collect and process data? (src/n_dashboard/health.py) Written into the snapshot for the
       # dashboard banner; any FAIL (0 Reddit posts, a crashed stage or step, a stale feed) emails a heads-up when the

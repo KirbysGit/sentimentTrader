@@ -96,16 +96,18 @@ class EvalResult:
 
 def walk_forward_eval(feats: pd.DataFrame, features: Optional[List[str]] = None, first_test: str = "2020-01-01",
                       verbose: bool = True, live: bool = False, label: str = LABEL, horizon: int = HORIZON,
-                      n_tested: Optional[int] = None) -> EvalResult:
+                      n_tested: Optional[int] = None, meta: Optional[pd.DataFrame] = None) -> EvalResult:
     """live=True only for the evening job, which must use every day to make tonight's picks. Anything else
     (research, notebooks, scripts) is refused labels from the locked holdout window: see holdout.py.
     label/horizon: research can score another horizon (e.g. y_excess_1d, horizon=1); the embargo and the
     non-overlapping blocks follow the horizon. n_tested: count for the pass bar when several horizons or
-    feature sets are tested together (default: the number of features)."""
+    feature sets are tested together (default: the number of features). meta: research features that are not
+    registered sources (e.g. src/l_nlp/variants.py) pass their own catalog rows (feature, source, kind,
+    min_history_months, cross_sectional, description); registered inputs never need it."""
     if not live:
         from . import holdout
         holdout.assert_research_safe(feats[["date"] + sorted({LABEL, label} & set(feats.columns))], "walk_forward_eval")
-    cat = catalog().set_index("feature")
+    cat = (meta if meta is not None else catalog()).set_index("feature")
     if features is None:
         features = [f for f in cat.index if f in feats.columns and bool(cat.loc[f, "cross_sectional"])]
     y = to_wide(feats, label)
