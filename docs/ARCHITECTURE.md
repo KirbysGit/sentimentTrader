@@ -6,7 +6,7 @@ explain the flow to someone else in a few minutes, and so the weak spots are eas
 **Keep this file current.** Any change to a stage (new input, new rule, new threshold, new step) updates
 the matching section here in the same pull request.
 
-Last updated: 2026-12-11 (**dashboard rebranded as Scrip and simplified**: Glacier brand kit (logos, tokens) in `dashboard/brand/`; five top-level sections (Overview, Portfolio, Paper book, Research, System); the Overview answers only how the money is doing against SPY, what needs attention, what changed tonight and what you hold, with everything else one click away; green and red reserved for returns; data pipelines untouched; earlier, 2026-12-10: **design review panel**: `.github/workflows/design-review.yml` has Gemini and a skeptic model review any PR labeled `design-review`, and a GPT judge (free gpt-oss-120b on Groq, or OpenAI if a key is set) approves or lists must-fix items, up to 3 rounds, plus a weekly whole-design issue; `AGENTS.md` gives Codex and Cursor the review rules; earlier the same day: **late-start timing fix**: GitHub starts the 6:17 PM ET nightly 4-13 h late, usually the next morning, so options and earnings-calendar snapshots were filed under the next day (Friday's under Saturday, which the input builder skipped); they are now filed under the market day they follow (`fetch.session_day`, or the live day if fetched after the open), old options rows are moved by their real fetch time, and price bars for a session that hasn't closed yet are dropped so a run that starts after the 9:30 AM open can't file a half-day "close"; earlier: watchdog no longer cries wolf when GitHub starts it, and the nightly, many hours late: a schedule only counts as missed once it is 14 h old; earlier: dashboard Flow tab is now an **always-there map of the whole project** ("How it flows", second tab; Overview is the landing page again), numbered like this doc with tonight's lights laid on top when there is data, plus cache-busting so an old app.js can't blank it; earlier: one-input data checks shown as warnings, not failures; earlier the same day: dollar-volume inputs no longer -inf for names with no trades, the first FAIL the nightly data checks caught; earlier, 2026-12-09: Reddit archive **fold-in in chunks**: `reddit-archive` workflow folds downloaded archive days into the cloud data a few at a time (13:40 and 17:40 UTC), resumable via `data/reddit_archive_folded.json`, never running alongside the nightly; earlier the same day: dashboard **Flow** tab, now the landing page: the night as seven stages, Collect, Read, Inputs, Test, Picks, Trade, Results, each with one count, ok / warning / broke and 14 nights of dots, plus a **bottleneck** callout; earlier the same day: reliability before the feature freeze: the `conviction` NLP judge **benched** (its 8 inputs out of the tested set, logged in the holdout change log); a nightly **health check** (0 Reddit posts, a crashed stage or step, a stale feed) that emails a heads-up and shows a dashboard banner, plus an afternoon **watchdog** for runs that never started or died early; **delisted companies** added back into the small-cap universe (Tiingo list + Alpaca prices; 913 joined it) and the viral-peak lead re-tested on it: unchanged, -1.6% vs SPY over 5 days, t -3.6; earlier, 2026-12-08: My holdings: **funds looked through** (VOO/QQQ sectors and top holdings count toward your names), a **too concentrated** heads-up (one sector or theme above 40%), and **Coinbase balances** from a View-only key, display only; earlier: dashboard **My holdings** tab: your own long-term positions (watch only) with sector exposure on the graph and nightly heads-ups, optional email; earlier: **SentimentTrader dashboard** (stage 11): a static site on GitHub Pages fed by an encrypted nightly summary; earlier the same day: two WSB-trained NLP judges, `wsb` and `conviction` (stage 2b); reused free tools: **luck tests** next to the pass bar (false discovery rate with
+Last updated: 2026-12-11 (**Pipeline Explorer** replaces the static Flow map on System > Pipeline: a pannable, zoomable canvas drawn from one definition file (`dashboard/pipeline.js`), four tinted stages, node shapes by type, a right-hand inspector (overview, data, history, code), search, minimap, collapsible stages and a labeled Replay of the last run (the only place anything moves); `docs/DESIGN_STANDARDS.md` lists the visual anti-patterns to avoid and the design review panel now checks dashboard changes against it; data pipelines untouched; earlier the same day: **dashboard rebranded as Scrip and simplified**: Glacier brand kit (logos, tokens) in `dashboard/brand/`; five top-level sections (Overview, Portfolio, Paper book, Research, System); the Overview answers only how the money is doing against SPY, what needs attention, what changed tonight and what you hold, with everything else one click away; green and red reserved for returns; data pipelines untouched; earlier, 2026-12-10: **design review panel**: `.github/workflows/design-review.yml` has Gemini and a skeptic model review any PR labeled `design-review`, and a GPT judge (free gpt-oss-120b on Groq, or OpenAI if a key is set) approves or lists must-fix items, up to 3 rounds, plus a weekly whole-design issue; `AGENTS.md` gives Codex and Cursor the review rules; earlier the same day: **late-start timing fix**: GitHub starts the 6:17 PM ET nightly 4-13 h late, usually the next morning, so options and earnings-calendar snapshots were filed under the next day (Friday's under Saturday, which the input builder skipped); they are now filed under the market day they follow (`fetch.session_day`, or the live day if fetched after the open), old options rows are moved by their real fetch time, and price bars for a session that hasn't closed yet are dropped so a run that starts after the 9:30 AM open can't file a half-day "close"; earlier: watchdog no longer cries wolf when GitHub starts it, and the nightly, many hours late: a schedule only counts as missed once it is 14 h old; earlier: dashboard Flow tab is now an **always-there map of the whole project** ("How it flows", second tab; Overview is the landing page again), numbered like this doc with tonight's lights laid on top when there is data, plus cache-busting so an old app.js can't blank it; earlier: one-input data checks shown as warnings, not failures; earlier the same day: dollar-volume inputs no longer -inf for names with no trades, the first FAIL the nightly data checks caught; earlier, 2026-12-09: Reddit archive **fold-in in chunks**: `reddit-archive` workflow folds downloaded archive days into the cloud data a few at a time (13:40 and 17:40 UTC), resumable via `data/reddit_archive_folded.json`, never running alongside the nightly; earlier the same day: dashboard **Flow** tab, now the landing page: the night as seven stages, Collect, Read, Inputs, Test, Picks, Trade, Results, each with one count, ok / warning / broke and 14 nights of dots, plus a **bottleneck** callout; earlier the same day: reliability before the feature freeze: the `conviction` NLP judge **benched** (its 8 inputs out of the tested set, logged in the holdout change log); a nightly **health check** (0 Reddit posts, a crashed stage or step, a stale feed) that emails a heads-up and shows a dashboard banner, plus an afternoon **watchdog** for runs that never started or died early; **delisted companies** added back into the small-cap universe (Tiingo list + Alpaca prices; 913 joined it) and the viral-peak lead re-tested on it: unchanged, -1.6% vs SPY over 5 days, t -3.6; earlier, 2026-12-08: My holdings: **funds looked through** (VOO/QQQ sectors and top holdings count toward your names), a **too concentrated** heads-up (one sector or theme above 40%), and **Coinbase balances** from a View-only key, display only; earlier: dashboard **My holdings** tab: your own long-term positions (watch only) with sector exposure on the graph and nightly heads-ups, optional email; earlier: **SentimentTrader dashboard** (stage 11): a static site on GitHub Pages fed by an encrypted nightly summary; earlier the same day: two WSB-trained NLP judges, `wsb` and `conviction` (stage 2b); reused free tools: **luck tests** next to the pass bar (false discovery rate with
 statsmodels, data-snooping test with arch) plus a research re-rank of every near-miss; nightly **data checks** with
 pandera; **Alpaca daily bars** fill prices Yahoo fails to return; earlier the same day: stock relationship **graph**: industry, co-movement, 10-K supply-chain and shared-director
 layers, turned into 22 neighbor inputs, plus 14 **domain** inputs (sector and sub-industry as their own series); earlier: small-cap test universe: point-in-time Russell 2000 from free iShares files; nightly
@@ -85,9 +85,9 @@ If the diagram doesn't render where you're reading this, the same flow in words:
 9. **Paper trading** follows the picks with a $1,000 book in a fake-money Alpaca account, with sizing
    limits, stops for small names and time-based exits.
 10. The **evening report** says what was predicted, what happened, and what changed.
-11. The **dashboard** (SentimentTrader site) shows the same night at a glance. Its **Flow** tab draws
-    steps 1-11 top to bottom with these same numbers (always, data or not), adds tonight's count and a health light
-    to each when there is data, and names the bottleneck. The other tabs show run status per step, the paper
+11. The **dashboard** (Scrip) shows the same night at a glance. Its **Pipeline Explorer** (System > Pipeline) is a
+    pannable map of every component with these same step numbers (always, data or not), adds last night's count
+    and a health light when there is data, can replay the run, and names the bottleneck. The other tabs show run status per step, the paper
     book vs SPY, every input's verdict and live record, the hype lists, and the stock graph.
 
 Off to the side, the **discovery watchlist** looks for lesser-known names outside the S&P 500 whose
@@ -725,19 +725,35 @@ and data snapshot health.
 -> GitHub Pages, published by `.github/workflows/nightly.yml` every night and by `.github/workflows/dashboard.yml`
 when the site changes (or by hand).
 
-- **Flow ("How it flows", second tab, 2026-12-10).** A map of the whole project that is **always there, with or
-  without data**: drawn from the static `FLOW_MAP` in `dashboard/app.js`, top to bottom in the order data moves,
-  grouped in four phases (Collect, Process, Decide, Act and learn) and numbered exactly like this doc (1, 1b, 2a, 2b,
-  2c, 2, 3 ... 11, plus D and L side lanes), so a change can be pointed at ("add a step between 2a and 2",
-  "strengthen 2b"). Each box says what the step does and lists its parts. When the nightly summary has a `flow`
-  section, each box also gets tonight's count, an ok / warning / failed light and dots for the last 14 runs, matched
-  by step number from `export.FLOW_STEPS` (which maps each step to its evening steps and health rows). **Only a failed
-  step, a crashed collection or an empty feed is "failed"**; a data check that flags one input is a **warning** on
-  step 2 (the page-wide banner too). The callout names the bottleneck: first failed step, else the first that let
-  nothing through (today step 4: 0 inputs pass, so everything after holds SPY), else the first warning. A new step
-  goes in three places with the same number: `FLOW_MAP`, `FLOW_STEPS` and this doc (a test checks the first two
-  agree). `build_dashboard.py` copies all of `dashboard/` (including the `brand/` kit files) and stamps `app.js?v=<hash>` / `style.css?v=<hash>` / `brand/glacier.css?v=<hash>` (one hash over the three) into index.html so a browser never runs
-  an old app.js against new data (that once left the tab blank).
+- **Pipeline Explorer (System > Pipeline, 2026-12-11; replaced the static Flow map).** A pannable, zoomable canvas
+  of the whole system that is **always there, with or without data**. Inputs sit at the top and feed down a vertical
+  conveyor through four tinted stage regions (Collect `#A5D8F3`, Process `#729FF5`, Decide `#5268E8`, Act and learn
+  `#A49AD6`). Node shape tells the type: source (small rounded), processor (rectangle with a stage rail), storage
+  (cylinder), decision gate (outlined, cut corners), output (wide, top rule); feedback is a dashed return line
+  (ledger -> combine). A component feeding three or more below it gets one trunk and a bus, like a conveyor. A
+  persistent, collapsible inspector on the right shows the selected component, connection or stage in four tabs:
+  **Overview** (what it does, parts, last night), **Data** (receives, sends, produces; each a link to that
+  component), **History** (last 14 nights) and **Code** (the files that implement it and its section of this doc).
+  Also: search by name or step number (`/`), collapsible stages, a minimap, stage headings pinned to the left edge
+  while panning, semantic zoom (far out, only the four stages), keyboard access, and deep links (`#flow/2b`).
+  **Nothing moves unless Replay is on**: Replay is a labeled reconstruction of the last nightly run from its step
+  results (components light up in dependency order, dots travel along the connections, a failed step stops its
+  dots; real timings aren't recorded, so the banner says so; off under reduced motion). Status lights come from the
+  last run only (`export.FLOW_STEPS`, matched by step number): only a failed step, a crashed collection or an empty
+  feed is "failed"; a data check that flags one input is a warning. The system panel names the bottleneck: first
+  failed step, else the first that let nothing through, else the first warning.
+  **One definition file:** `dashboard/pipeline.js` lists every stage, component (id, step number, stage, type, what
+  it does, parts, outputs, code paths, doc heading, position) and connection (what passes along it, data or
+  feedback); `dashboard/explorer.js` only draws it. A new component or step goes in `pipeline.js`, `FLOW_STEPS` and
+  this doc with the same number; a test checks that every `FLOW_STEPS` number has a node, that every code path and
+  doc heading exists, and that nothing is unconnected. **Why no library:** the site has no build step and holds
+  decrypted private data, so it loads no third-party script; React Flow needs React and a bundler, and Cytoscape or
+  JointJS would add a CDN dependency and still need custom shapes and an HTML inspector. The layout is a fixed
+  conveyor (stage, row, x) rather than an auto-layout, so ~900 lines of plain SVG cover it; ELK.js (standalone
+  bundle) is the drop-in if the graph outgrows hand positions. Visual rules: `docs/DESIGN_STANDARDS.md`.
+  `build_dashboard.py` copies all of `dashboard/` (including `brand/`) and stamps one hash over `app.js`,
+  `style.css`, `brand/glacier.css`, `pipeline.js`, `explorer.js` and `explorer.css` into index.html (`?v=<hash>`)
+  so a browser never runs an old script against new data (that once left the tab blank).
 - **What it shows (Scrip, 2026-12-11).** Five sections. **Overview** answers four questions only: how the paper
   book is doing against SPY (value, lead or gap in one sentence, what it holds, chart with 1M / 3M / All), what
   **needs attention** (failed or stale runs, unbuilt sections, heads-ups on your holdings; the page-wide banners
@@ -748,7 +764,7 @@ when the site changes (or by hand).
   tests, ledger scorecard, confidence ranges, status changes); Crowd and news (was Hype: Reddit attention with
   sparklines, news counts, small-cap leads, discovery, viral-peak avoid list, each lead's record); Graph (every
   company with a GICS sector; links: co-movement, supply chain, shared directors, competitors, 10-K mentions;
-  color = last 5 days vs SPY, size = Reddit mentions). **System** (sub-nav): How it flows and Nightly runs (live
+  color = last 5 days vs SPY, size = Reddit mentions). **System** (sub-nav): Pipeline (the explorer above) and Nightly runs (live
   GitHub Actions history + evening-step matrix, health, data checks). Old hash links still work.
 - **Brand.** The Scrip Glacier kit's own SVGs, icons and tokens live in `dashboard/brand/` (not redrawn);
   `style.css` maps the tokens to the site's names. Dark by default. Green and red mean returns only; "ok" is a
@@ -786,6 +802,10 @@ Weaknesses and bottlenecks:
 - **Overview sentences are rules, not judgment.** "Needs attention" and "Tonight" are built in the browser from
   fields already in the summary (health, run steps, holdings alerts, ledger events, decisions); a new kind of
   event shows up there only if `pageOverview` in `app.js` is taught about it.
+- **Pipeline positions are hand-set.** Each component's x and row live in `pipeline.js`; a new component needs a
+  free spot, and edges route around nodes with a simple clear-lane search, not a layout engine. Fine at ~30
+  components; past ~60, switch to ELK.js. Replay order is reconstructed (dependency order), not timed: the
+  nightly doesn't record per-step start and end times yet.
 - **Flow counts are a summary, not a funnel.** Each stage's number is a different unit (posts, stocks, inputs,
   orders), so the row shows where things stop, not an exact drop-off rate. The dots come from the evening steps only;
   past nights' health rows aren't kept, so a night with a WARN data check but no failed step shows green there.

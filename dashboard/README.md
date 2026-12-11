@@ -7,7 +7,7 @@ the system did each night. Free: GitHub Pages + GitHub Actions. The repository, 
 ## Layout: simple first, detail one click away
 
 Five sections in the top bar: **Overview**, **Portfolio** (your holdings), **Paper book**, **Research** (Signals,
-Crowd and news, Graph) and **System** (How it flows, Nightly runs). Research and System pages sit behind a small
+Crowd and news, Graph) and **System** (Pipeline, Nightly runs). Research and System pages sit behind a small
 sub-nav; the old `#signals`, `#hype`, `#graph`, `#flow` and `#runs` links still work.
 
 The **Overview** answers four questions and nothing else:
@@ -41,13 +41,18 @@ or text; replace the SVGs from a newer kit instead.
 
 No keys, account numbers, raw posts or logs are in the summary.
 
-## The Flow tab: how it all fits
+## The Pipeline Explorer: how it all fits
 
-**Flow** ("How it flows") is a map of the whole project, always there even with no data: every step top to bottom
-in the order data moves, numbered like `docs/ARCHITECTURE.md` (1, 1b, 2a, 2b, 2c, 2, 3 ... 11, plus the D and L side
-lanes), each with what it does and its parts. When the nightly summary has numbers, each box also shows tonight's
-count, ok / warning / failed, and a dot per night, and a callout names the bottleneck. The map lives in `FLOW_MAP`
-in `app.js`; tonight's numbers come from `export.flow_section()`, matched by step number.
+**System > Pipeline** is a pannable, zoomable map of the whole system, always there even with no data. Inputs sit
+at the top and feed down through four stages (Collect, Process, Decide, Act and learn). Click any component,
+connection or stage heading and the inspector on the right says what it does, what it receives and sends, how it did
+on the last 14 nights, and which files implement it. `/` searches by name or step number (`2b`), `F` fits the
+whole map, `H` goes back to the top, `#flow/2b` links straight to a component. **Replay** reconstructs the last
+nightly run (dots move only there); the normal view never animates.
+
+Everything is drawn from `pipeline.js` (one definition of every component and connection); `explorer.js` only draws
+it. To add a component, add it there with its step number, code paths and position; a test checks the step numbers
+match `export.FLOW_STEPS` and that every code path exists. Visual rules: `docs/DESIGN_STANDARDS.md`.
 
 ## One-time setup
 

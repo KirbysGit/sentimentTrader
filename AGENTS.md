@@ -23,3 +23,6 @@ Look hardest for (P1):
 - Silent failures: a step that can return empty or stale data without the health check noticing.
 - Secrets: anything that could print or commit keys, or the decrypted data snapshot (the repo is public).
 - Multiple testing: a new comparison that isn't counted toward the pass bar.
+- Dashboard (`dashboard/`) changes: hold them to `docs/DESIGN_STANDARDS.md`. Flag any listed anti-pattern (glows,
+  gradients everywhere, giant icons, emoji, generic card grids, decorative or fake-live animation, color-only
+  status) with file and line. Nothing may animate as if running unless it is a user-started, labeled replay.

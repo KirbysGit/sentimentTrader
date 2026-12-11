@@ -93,3 +93,20 @@ def test_only_the_panels_own_comments_count_as_rounds():
                 {"body": "quoting " + panel.MARKER, "user": {"login": "someone"}},
                 {"body": "unrelated", "user": bot}]
     assert panel.count_rounds(comments) == 1
+
+
+def test_design_standards_go_to_the_panel_only_for_dashboard_changes(monkeypatch):
+    ui = "diff --git a/dashboard/app.js b/dashboard/app.js\n+glow"
+    assert panel.touches_ui(ui) and not panel.touches_ui("diff --git a/backend/x.py b/backend/x.py\n+dashboard/")
+    ctx = panel.design_context(ui)
+    assert "Anti-patterns" in ctx and "Glows" in ctx
+    assert panel.design_context("diff --git a/backend/x.py b/backend/x.py") == ""
+    for k in ("GROQ_API_KEY", "CURSOR_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+    monkeypatch.setenv("OPENAI_API_KEY", "z")
+    seen = []
+    monkeypatch.setattr(panel, "ask_gemini", lambda p: seen.append(p) or "*(Gemini, m)*\n\n### Must fix\n- glow")
+    monkeypatch.setattr(panel, "ask_openai", lambda p: seen.append(p) or '{"verdict": "revise", "must_fix": ["glow"]}')
+    panel.run_panel("note", ui, ctx)
+    assert all("Anti-patterns" in p for p in seen)   # both reviewers and the judge see the standards
