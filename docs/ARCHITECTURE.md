@@ -736,7 +736,7 @@ when the site changes (or by hand).
   step 2 (the page-wide banner too). The callout names the bottleneck: first failed step, else the first that let
   nothing through (today step 4: 0 inputs pass, so everything after holds SPY), else the first warning. A new step
   goes in three places with the same number: `FLOW_MAP`, `FLOW_STEPS` and this doc (a test checks the first two
-  agree). `build_dashboard.py` stamps `app.js?v=<hash>` / `style.css?v=<hash>` into index.html so a browser never runs
+  agree). `build_dashboard.py` copies all of `dashboard/` (including the `brand/` kit files) and stamps `app.js?v=<hash>` / `style.css?v=<hash>` / `brand/glacier.css?v=<hash>` (one hash over the three) into index.html so a browser never runs
   an old app.js against new data (that once left the tab blank).
 - **What it shows (Scrip, 2026-12-11).** Five sections. **Overview** answers four questions only: how the paper
   book is doing against SPY (value, lead or gap in one sentence, what it holds, chart with 1M / 3M / All), what
