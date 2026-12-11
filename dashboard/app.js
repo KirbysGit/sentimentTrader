@@ -118,6 +118,7 @@ function runFailures(r) {
   const coll = DATA.runs?.collection;
   return r.failed + (coll && coll.status === "FAILED" && r === DATA.runs.recent[0] ? 1 : 0);
 }
+document.querySelector(".skip")?.addEventListener("click", (ev) => { ev.preventDefault(); app.focus(); });
 function fatal(msg) { app.innerHTML = `<div class="loading">${esc(msg)}</div>`; }
 
 function start() {
@@ -435,9 +436,19 @@ function attentionItems() {
   if (MODE !== "demo" && ageH > 36) out.push({ tone: "bad", text: `No nightly update for ${Math.floor(ageH / 24)} day${ageH >= 48 ? "s" : ""}`, why: "Numbers below are from the last run that finished. Check Actions › nightly.", href: "#runs" });
   const probs = DATA.health?.problems || [];
   const isDataCheck = (p) => String(p.check).startsWith("check:") || p.check === "data checks";
+  // crashes, empty feeds, stale feeds: problems. Health warnings that aren't data checks (fewer posts, a refused
+  // subreddit) and failed data checks: heads-ups. Data-check warnings are routine and stay in "Tonight".
   probs.filter((p) => p.level === "FAIL" && !isDataCheck(p)).forEach((p) => out.push({ tone: "bad", text: `Nightly run: ${esc(p.check)}`, why: esc(p.detail), href: "#runs" }));
+  probs.filter((p) => p.level !== "FAIL" && p.level !== "OK" && !isDataCheck(p)).forEach((p) => out.push({ tone: "warn", text: `Nightly run: ${esc(p.check)}`, why: esc(p.detail), href: "#runs" }));
+  const coll = DATA.runs?.collection;
+  if (coll && coll.status === "FAILED" && !probs.some((p) => p.level === "FAIL" && /collect/i.test(p.check))) out.push({ tone: "bad", text: "The 6 PM Reddit and price collection failed", why: esc(coll.log || ""), href: "#runs" });
+  const failedChecks = [...(DATA.checks || []).filter((c) => c.level === "FAIL").map((c) => ({ check: c.check, detail: c.detail })),
+    ...probs.filter((p) => p.level === "FAIL" && isDataCheck(p))];
+  const seenChk = new Set();
+  failedChecks.filter((c) => { const k = String(c.check).replace(/^check:\s*/, ""); if (seenChk.has(k)) return false; seenChk.add(k); return true; })
+    .slice(0, 3).forEach((c) => out.push({ tone: "warn", text: `Data check failed: ${esc(String(c.check).replace(/^check:\s*/, ""))}`, why: esc(c.detail || ""), href: "#runs" }));
   if (!probs.some((p) => p.level === "FAIL" && !isDataCheck(p))) {
-    const nBad = runFailures(DATA.runs?.recent?.[0]);
+    const nBad = (DATA.runs?.recent?.[0]?.failed) || 0;
     if (nBad) out.push({ tone: "bad", text: `${nBad} nightly step${nBad > 1 ? "s" : ""} failed`, why: "The rest of the run carried on.", href: "#runs" });
   }
   const errs = Object.keys(DATA.meta?.errors || {});
@@ -449,7 +460,8 @@ function attentionItems() {
     text: al.ticker === "ACCOUNT" ? `Your account: ${esc(ALERT_NAME[al.kind] || al.kind)}` : `<span class="tk">${esc(al.ticker)}</span> · ${esc(ALERT_NAME[al.kind] || al.kind)}`,
     why: esc(al.detail), href: "#holdings" }));
   if (sorted.length > 4) out.push({ tone: "info", text: `${sorted.length - 4} more heads-up${sorted.length > 5 ? "s" : ""} on your holdings`, href: "#holdings" });
-  return out;
+  const rank = { bad: 0, warn: 1, info: 2 };
+  return out.map((x, i) => [x, i]).sort((x, y) => (rank[x[0].tone] - rank[y[0].tone]) || (x[1] - y[1])).map((x) => x[0]);
 }
 
 /* What changed tonight, in sentences: trades, the model's call, signals that moved, new leads, the run itself. */
@@ -461,36 +473,36 @@ function tonightItems() {
   const dry = dec.filter((d) => /^would_/.test(d.action || ""));
   const failed = dec.filter((d) => /_failed$/.test(d.action || ""));
   const verb = (d) => (d.action === "open" || d.action === "would_open" || d.side === "buy" ? "Bought" : "Sold");
-  done.slice(0, 3).forEach((d) => out.push({ tone: "info", icon: "trade", text: `${verb(d)} <span class="tk">${esc(d.ticker)}</span> ${isNum(d.usd) && d.usd ? money(Math.abs(d.usd)) : ""} <span class="muted small">(order sent)</span>`, why: esc(d.reason || ""), href: "#performance" }));
+  done.slice(0, 3).forEach((d) => out.push({ tone: "info", icon: "trade", text: `Order sent to ${verb(d) === "Bought" ? "buy" : "sell"} <span class="tk">${esc(d.ticker)}</span> ${isNum(d.usd) && d.usd ? money(Math.abs(d.usd)) : ""}`, why: esc(d.reason || ""), href: "#performance" }));
   dry.slice(0, 3).forEach((d) => out.push({ tone: "info", icon: "trade", text: `Would have ${verb(d).toLowerCase()} <span class="tk">${esc(d.ticker)}</span> ${isNum(d.usd) && d.usd ? money(Math.abs(d.usd)) : ""}`, why: "Dry run: no order was sent.", href: "#performance" }));
   failed.slice(0, 3).forEach((d) => out.push({ tone: "bad", text: `Order for <span class="tk">${esc(d.ticker)}</span> failed`, why: esc(d.reason || ""), href: "#performance" }));
-  if (!done.length && !dry.length && !failed.length && (dec.length || DATA.paper?.last_run)) out.push({ tone: "ok", text: "No trades in the paper book", why: "Positions unchanged.", href: "#performance" });
-  const P = DATA.picks || {}, counts = DATA.inputs?.counts || {};
-  const tested = Object.values(counts).reduce((a, b) => a + b, 0);
-  if (P.holding_spy !== false) out.push({ tone: "info", text: "No stock picks tonight, holding SPY", why: tested ? `${int(counts.PASS || 0)} of ${int(tested)} inputs beat SPY on months they never saw. Picks start once one does.` : "Nothing passes its test yet.", href: "#signals" });
+  if (!done.length && !dry.length && !failed.length && (dec.length || DATA.paper?.last_run)) out.push({ tone: "ok", text: "No orders sent from the paper book", why: "Tonight's run left the book as it was.", href: "#performance" });
+  const P = DATA.picks || {};
+  if (!DATA.picks || P.holding_spy === undefined) out.push({ tone: "warn", text: "Tonight's model call is unavailable", why: "The picks file wasn't in this summary.", href: "#signals" });
+  else if (P.holding_spy) out.push({ tone: "info", text: "No stock picks tonight, holding SPY", why: "No signal has passed its out-of-sample test yet. Picks start once one does.", href: "#signals" });
   else out.push({ tone: "info", text: `${int((P.picks || []).length)} stock picks: ${(P.picks || []).slice(0, 5).map((p) => `<span class="tk">${esc(p.ticker)}</span>`).join(", ")}`, href: "#signals" });
-  // status changes from this run only: the export keeps the last 30 events, so anchor on tonight's session date
+  // status changes from this run only: ledger.update() stamps each event with the run's last feature date (the
+  // session it scored), and the export keeps the last 30, so keep only events dated exactly that session
   const ev = DATA.ledger?.events || [];
-  const anchor = Date.parse(DATA.meta?.prices_through || String(DATA.meta?.generated_at || "").slice(0, 10));
-  const recent = isFinite(anchor) ? ev.filter((e) => { const d = Date.parse(e.date); return isFinite(d) && anchor - d <= 864e5 && d - anchor <= 2 * 864e5; }) : [];
+  const session = String(DATA.meta?.prices_through || "").slice(0, 10);
+  const recent = session ? ev.filter((e) => String(e.date || "").slice(0, 10) === session) : [];
   recent.slice(0, 2).forEach((e) => {
     const verb = { ACTIVE: "now counts", DOWNWEIGHTED: "turned down", PARKED: "parked", WARMING_UP: "warming up" }[e.to] || String(e.to || "").toLowerCase();
-    out.push({ tone: "info", text: `Signal <b>${cleanSignal(e.signal_id)}</b> ${verb}`, why: `${esc(shortDate(e.date))}: ${esc(e.reason || "")}`, href: "#signals" });
+    out.push({ tone: "info", text: `Signal <b>${cleanSignal(e.signal_id)}</b> ${verb}`, why: esc(e.reason || ""), href: "#signals" });
   });
   const W = [...(DATA.leads?.watchlist || [])].sort((a, b) => (b.confidence || 0) - (a.confidence || 0));
   if (W.length) out.push({ tone: "info", text: `${W.length} small-cap lead${W.length > 1 ? "s" : ""} on the watchlist`, why: `Strongest: ${esc(W[0].ticker)} at ${pctOf(W[0].confidence)} confidence. Research only, not bought.`, href: "#hype" });
   const probs = DATA.health?.problems || [];
   const isDataCheck = (p) => String(p.check).startsWith("check:") || p.check === "data checks";
-  const quiet = probs.filter((p) => p.level !== "FAIL" || isDataCheck(p));
+  const quiet = probs.filter((p) => isDataCheck(p) && p.level !== "FAIL");
   if (quiet.length) out.push({ tone: "info", text: `${quiet.length} data note${quiet.length > 1 ? "s" : ""} from tonight's checks`, why: esc(quiet[0].detail ? `${String(quiet[0].check).replace(/^check:\s*/, "")}: ${quiet[0].detail}` : quiet[0].check), href: "#runs" });
   const r0 = DATA.runs?.recent?.[0];
   if (r0) { const nBad = runFailures(r0), n = Object.keys(r0.steps || {}).length; out.push({ tone: nBad ? "bad" : "ok", text: nBad ? `Nightly run finished with ${nBad} failed step${nBad > 1 ? "s" : ""}` : "Nightly run finished cleanly", why: `${n} steps in ${Math.round((r0.secs || 0) / 60)} min, ${esc(when(r0.when))}`, href: "#runs" }); }
   return out;
 }
 
-function rebase(vals, i0) {
-  const b = vals[i0];
-  return vals.map((v, i) => (i < i0 || !isNum(v) || !isNum(b) ? null : 100 * ((1 + v / 100) / (1 + b / 100) - 1)));
+function rebase(vals, b) {
+  return vals.map((v) => (isNum(v) && isNum(b) ? 100 * ((1 + v / 100) / (1 + b / 100) - 1) : null));
 }
 
 function pageOverview(root) {
@@ -505,13 +517,13 @@ function pageOverview(root) {
   const atTarget = held.length && held.every((d) => d.action === "hold");
   const bookVal = last.book_value || DATA.paper?.last_run?.book_value;
   const heldTxt = held.length ? held.slice(0, 3).map((d) => esc(d.ticker)).join(", ") + (held.length > 3 ? ` +${held.length - 3}` : "") : "–";
-  const heldFoot = !held.length ? "" : atTarget ? (held.length === 1 ? "100% of the book" : `${held.length} positions`) : "tonight's target mix";
+  const heldFoot = !held.length ? "" : atTarget ? "at target in tonight's run" : "tonight's target, not confirmed fills";
   const start = e.dates[0];
   const verdict = !isNum(vs) ? "The paper book has no history yet. It starts with the first nightly run that trades."
     : Math.abs(vs) < 0.25 ? `Level with SPY since ${esc(shortDate(start))}.`
     : vs > 0 ? `<b class="up">Ahead of SPY</b> by ${fx(vs)} points since ${esc(shortDate(start))}.`
     : `<b class="down">Behind SPY</b> by ${fx(Math.abs(vs))} points since ${esc(shortDate(start))}.`;
-  const why = DATA.picks?.holding_spy !== false && atTarget && held.length === 1 && held[0].ticker === "SPY"
+  const why = DATA.picks?.holding_spy === true && atTarget && held.length === 1 && held[0].ticker === "SPY"
     ? ` <span class="muted">It now holds SPY and will keep doing so until a signal proves itself.</span>` : "";
   const att = attentionItems(), ton = tonightItems();
   const thru = DATA.meta?.prices_through;
@@ -534,7 +546,7 @@ function pageOverview(root) {
         <div class="hero-nums">
           <div><div class="k-label">Paper book</div><div class="k-big">${money(bookVal)}</div><div class="k-foot"><span class="${tone(last["book_return_%"])}">${sgn(last["book_return_%"])}</span> since ${esc(shortDate(start))}</div></div>
           <div><div class="k-label">vs SPY</div><div class="k-mid ${tone(vs)}">${sgn(vs, 2, " pts")}</div><div class="k-foot">SPY ${sgn(last["spy_return_%"])}</div></div>
-          <div><div class="k-label">${atTarget ? "Holding" : "Target"}</div><div class="k-mid">${heldTxt}</div><div class="k-foot">${heldFoot}</div></div>
+          ${held.length ? `<div><div class="k-label">${atTarget ? "Holding" : "Target"}</div><div class="k-mid">${heldTxt}</div><div class="k-foot">${heldFoot}</div></div>` : ""}
         </div>
         <div class="seg small" role="group" aria-label="Chart range">${RANGES.map(([k, l]) => `<button data-r="${k}" class="${OV_RANGE === k ? "on" : ""}" aria-pressed="${OV_RANGE === k}">${l}</button>`).join("")}</div>
       </div>
@@ -559,10 +571,13 @@ function pageOverview(root) {
   </div>`;
   const draw = () => {
     const n = e.dates.length, days = RANGES.find((r) => r[0] === OV_RANGE)[2];
-    const i0 = Math.max(0, n - 1 - Math.min(days, n - 1));
+    let i0 = Math.max(0, n - 1 - Math.min(days, n - 1));
+    // both lines start from the same day: the first day in the range where book and SPY both have a value
+    while (i0 < n && !(isNum(e.book[i0]) && isNum(e.spy[i0]))) i0++;
+    if (n - i0 < 2) { $("#eq").innerHTML = `<div class="empty">Not enough nights with both a book and an SPY value to draw this range.</div>`; return; }
     lineChart($("#eq"), { dates: e.dates.slice(i0), series: [
-      { name: "Book", color: cssVar("--s1"), values: rebase(e.book, i0).slice(i0) },
-      { name: "SPY", color: cssVar("--neutral"), values: rebase(e.spy, i0).slice(i0) }], height: 220 });
+      { name: "Book", color: cssVar("--s1"), values: rebase(e.book.slice(i0), e.book[i0]) },
+      { name: "SPY", color: cssVar("--neutral"), values: rebase(e.spy.slice(i0), e.spy[i0]) }], height: 220 });
   };
   root.querySelectorAll(".seg [data-r]").forEach((btn) => btn.addEventListener("click", () => {
     OV_RANGE = btn.dataset.r;
