@@ -528,3 +528,26 @@ def test_mentions_mix_naive_and_aware_times(monkeypatch):
     m = V.load_mentions().sort_values("created_at")
     assert list(m["post_id"]) == ["st:1", "t3_a"]
     assert (m["created_at"] < pd.Timestamp("2026-06-01", tz="UTC")).all()
+
+
+def test_bluesky_logs_in_again_when_the_token_expires(store, monkeypatch):
+    monkeypatch.setenv("BSKY_HANDLE", "me.bsky.social")
+    monkeypatch.setenv("BSKY_APP_PASSWORD", "app-pass")
+
+    class Expiring(BskySession):
+        logins = 0
+
+        def post(self, url, json=None, headers=None, timeout=None):
+            self.logins += 1
+            return Resp(data={"accessJwt": f"jwt{self.logins}"})
+
+        def get(self, url, params=None, headers=None, timeout=None):
+            if url.startswith(B.PUBLIC):
+                return Resp(403)
+            if headers.get("Authorization") == "Bearer jwt1" and len(self.calls) > 0:
+                self.calls.append((url, dict(params or {}), dict(headers or {})))
+                return Resp(400, data={"error": "ExpiredToken"})
+            return super().get(url, params, headers, timeout)
+    s = Expiring(403)
+    r = B.collect(session=s, pause=0, max_tickers=2)
+    assert r["status"] == "ok" and s.logins == 2

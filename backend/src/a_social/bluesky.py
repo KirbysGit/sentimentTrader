@@ -82,6 +82,10 @@ class Client:
                 if self._login():
                     continue
                 raise Blocked(f"HTTP {r.status_code} on public search (set BSKY_HANDLE + BSKY_APP_PASSWORD)")
+            # the account's access token lasts ~2 hours (a long backfill outlives it: HTTP 400 ExpiredToken): log in again
+            if self.mode == "account" and (r.status_code == 401 or (r.status_code == 400 and "xpired" in r.text)):
+                self._login()
+                continue
             if r.status_code == 429:
                 time.sleep(10 * (attempt + 1))
                 continue

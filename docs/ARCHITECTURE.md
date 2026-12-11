@@ -581,6 +581,14 @@ backfilled for 32,493 of 32,555 posts, 99.8%; 45 tests per universe, bar t 2.84)
   names a day, so a lead to watch, not an input (freeze). Hype (`hype_5d`, t -2.7 at 5 days) points the same way.
 - **New authors (attention shifting to a stock) showed nothing** in either universe (|t| <= 1.5).
 
+Second run with Bluesky history mixed in (2026-12-11, Actions run 48734032968; one family, bar t 3.06; Bluesky
+backfill 5% done, 120k S&P / 30k small-cap Bluesky mentions from Feb 2026 next to 33k / 14k Reddit ones):
+- **Nothing clears the bar in either universe.** The small-cap `author_spread_5d` lead drops to t -2.1 (5 days,
+  resid t -1.0): pooling Bluesky's counts with Reddit's washed it out. Either the effect is Reddit-specific or it was
+  luck; the next run should score each platform separately before pooling (a one-line split by `platform`).
+- **The Bluesky backfill stopped after 2 hours** on HTTP 400: the account token expires after ~2 h. The client now
+  logs in again on an expired token; the backfill resumes where it stopped (110k ticker-weeks left, ~5% done).
+
 Weaknesses and bottlenecks:
 - **Pre-holdout data only** (see 1b): ~10 months of Reddit (+ Bluesky if backfilled). Most authors have few earlier
   posts, so author habits are shrunk heavily toward the crowd at first.
