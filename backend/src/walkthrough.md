@@ -500,3 +500,31 @@ weighted_sentiment_roll5_mean   ->      5 day rolling mean of weighted sentiment
 had_reddit                      ->      1 if mention_count >= 1, 0 otherwise
 ```
 - return the path to the merged features csv.
+
+---
+
+## step 6 - `f_train` - train the baseline model.
+
+---
+
+### step 6.1 - `train_baseline` - train the baseline model.
+
+---
+
+we accept the following arguments :
+    ```
+    merged_features_path -> path to the merged features csv.
+    test_frac            -> fraction of the data to use for testing.
+    ```
+
+it works in this order :
+
+- create the metrics directory.
+- grab the merged features csv.
+- prepare the merged features for training :
+    - dropping bad rows.
+    - building labels.
+    - filling features.
+    - sorting.
+    - trimming old dates.
+- split the dataframe into train and test sets.

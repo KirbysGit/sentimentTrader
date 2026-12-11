@@ -54,11 +54,13 @@ def main() -> None:
     )
     args = parser.parse_args()
 
+    # set up the run id and by_ticker_dir.
     run_id = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     by_ticker_dir = raw_stocks_dir / "by_ticker"
 
     print(f"{Fore.CYAN}=== pipeline tail (no reddit) run_id={run_id} ==={Style.RESET_ALL}\n")
 
+    # refresh the stocks if the user wants to.
     if args.refresh_stocks:
         tickers = _tickers_from_existing_stock_files()
         if not tickers:
@@ -68,29 +70,35 @@ def main() -> None:
         StockCollector().collect_stock_data(tickers, run_id=run_id, apply_topn_limit=False)
         print(f"{Fore.GREEN}=== stock refresh done ==={Style.RESET_ALL}\n")
 
+    # check if we have any stock files.
     if not by_ticker_dir.is_dir() or not any(by_ticker_dir.glob("raw_*.csv")):
         print(f"{Fore.RED}missing stock files under {by_ticker_dir}.{Style.RESET_ALL}")
         sys.exit(1)
 
+    # build the merged dataset.
     fb = FeatureBuilder()
     merged_path = fb.build_dataset(stocks_by_ticker_dir=by_ticker_dir, run_id=run_id, tickers=None)
     if not merged_path.exists():
         print(f"{Fore.RED}merge failed: {merged_path}{Style.RESET_ALL}")
         sys.exit(1)
 
+    # print the number of rows in the merged dataset.
     n = len(pd.read_csv(merged_path))
     print(f"{Fore.GREEN}=== merge done ({n:,} rows in {merged_path.name}) ==={Style.RESET_ALL}\n")
 
+    # check if we should train the model.
     do_train = run_baseline_training_after_merge and not args.no_train
     if not do_train:
         if args.no_train:
             print(f"{Fore.CYAN}skipped training (--no-train).{Style.RESET_ALL}")
         sys.exit(0)
 
+    # check if we have enough rows to train the model.
     if n < 20:
         print(f"{Fore.YELLOW}skip training: need >= 20 merged rows, got {n}.{Style.RESET_ALL}")
         sys.exit(0)
 
+    # train the model.
     result = train_baseline(merged_path)
     if result.ok:
         print(f"{Fore.GREEN}=== training done ==={Style.RESET_ALL}")
