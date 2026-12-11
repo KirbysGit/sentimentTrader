@@ -151,6 +151,8 @@ def load_mentions(universe: Optional[List[str]] = None) -> pd.DataFrame:
     hist = reddit_history_mentions(universe)
     arch = archive_mentions(set(hist["post_id"]), universe)
     m = pd.concat([hist, arch], ignore_index=True)
+    # one type for both sources (tz-aware UTC), so sorting and the holdout cutoff can't mix naive and aware times
+    m["created_at"] = pd.to_datetime(m["created_at"], utc=True, errors="coerce", format="mixed")
     m = m.dropna(subset=["created_at"])
     return m.drop_duplicates(["post_id", "ticker"]).reset_index(drop=True)
 

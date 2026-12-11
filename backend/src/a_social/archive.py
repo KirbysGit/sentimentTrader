@@ -130,8 +130,9 @@ def known_ids(kind: str) -> set:
 
 
 def write_rows(kind: str, rows: Iterable[Dict], collected: Optional[datetime] = None, tag: bool = True) -> int:
-    """Append rows to today's file for `kind`; ids already in that file (or the last 3 days) are skipped, so the
-    first-seen version wins. Returns the number of new rows written."""
+    """Append rows to today's file for `kind`; ids already stored in any month on disk are skipped, so the
+    first-seen version wins (read_kind also keeps only the earliest copy, which covers months not on disk).
+    Returns the number of new rows written."""
     if kind not in KINDS:
         raise ValueError(f"unknown archive kind {kind}")
     df = pd.DataFrame(list(rows))
@@ -166,13 +167,34 @@ def write_rows(kind: str, rows: Iterable[Dict], collected: Optional[datetime] = 
     tmp = path.with_name(path.name + ".tmp")
     df.to_csv(tmp, index=False, compression="gzip")
     tmp.replace(path)
+    _note_rows(path, len(df))
     seen |= set(df["id"])
     return int(len(df) - n_old)
 
 
+MANIFEST = "manifest.json"
+
+
+def _note_rows(path: Path, n: int) -> None:
+    """Row count per day file in <month>/manifest.json: data_store.py social-push refuses to upload a month in
+    which any file has fewer rows than when it was pulled (a size check alone can let rows go missing)."""
+    month = path.parent.parent
+    mf = month / MANIFEST
+    try:
+        d = json.loads(mf.read_text()) if mf.exists() else {}
+    except Exception:
+        d = {}
+    d[f"{path.parent.name}/{path.name}"] = int(n)
+    tmp = mf.with_name(MANIFEST + ".tmp")
+    tmp.write_text(json.dumps(d, sort_keys=True))
+    tmp.replace(mf)
+
+
 def read_kind(kind: str, start: Optional[str] = None, end: Optional[str] = None,
               columns: Optional[List[str]] = None) -> pd.DataFrame:
-    """Every stored row of one kind with collected day in [start, end] (strings YYYY-MM-DD, inclusive)."""
+    """Every stored row of one kind with collected day in [start, end] (strings YYYY-MM-DD, inclusive). Files are
+    read oldest first and only the first copy of an id is kept, so first-seen holds across months even though the
+    nightly only has this and last month on disk when it writes."""
     if not archive_dir.exists():
         return pd.DataFrame(columns=columns or COLUMNS)
     parts = []

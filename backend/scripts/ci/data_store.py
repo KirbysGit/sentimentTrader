@@ -331,6 +331,33 @@ def _month_fingerprint(folder: Path) -> str:
     return f"{len(files)}:{sum(p.stat().st_size for p in files)}:{max((p.stat().st_mtime_ns for p in files), default=0)}"
 
 
+def _month_rows(folder: Path) -> dict:
+    """{"<kind>/<day>.csv.gz": rows} for one month folder: from its manifest.json (kept by archive.write_rows),
+    counting with the csv module (multi-line texts are fine) for any file the manifest doesn't list."""
+    import csv
+    import gzip
+    import json
+    try:
+        man = json.loads((folder / "manifest.json").read_text())
+    except Exception:
+        man = {}
+    out = {}
+    for p in sorted(folder.glob("*/*.csv.gz")):
+        key = f"{p.parent.name}/{p.name}"
+        if key in man:
+            out[key] = int(man[key])
+            continue
+        csv.field_size_limit(1 << 30)
+        with gzip.open(p, "rt", newline="", encoding="utf-8", errors="replace") as fh:
+            out[key] = max(sum(1 for _ in csv.reader(fh)) - 1, 0)
+    return out
+
+
+def lost_rows(before: dict, after: dict) -> List[str]:
+    """Files that disappeared or hold fewer rows than when pulled."""
+    return [f"{k} ({n} -> {after.get(k, 0)})" for k, n in sorted(before.items()) if after.get(k, 0) < n]
+
+
 def social_month_assets(assets: List[dict]) -> dict:
     """{YYYY-MM: the asset that holds that month}. Normally social-YYYY-MM; if a replacement was interrupted, the
     newest leftover wins: tmp-YYYY-MM-<ts> (the new upload) before old-YYYY-MM-<ts> (the previous one)."""
@@ -379,7 +406,8 @@ def cmd_social_pull(dest: Path, months: str = "recent") -> int:
         if want is not None and m not in want:
             continue
         unpack(decrypt(download(a), _passphrase()), dest / m)
-        got[m] = {"fingerprint": _month_fingerprint(dest / m), "asset_id": a["id"], "name": a["name"]}
+        got[m] = {"fingerprint": _month_fingerprint(dest / m), "asset_id": a["id"], "name": a["name"],
+                  "rows": _month_rows(dest / m)}
         print(f"social: pulled {a['name']} ({a['size'] / 1e6:.1f} MB)")
     (dest / SOCIAL_PULLED).write_text(json.dumps({"months": got, "complete": True}))
     if not got:
@@ -438,6 +466,11 @@ def cmd_social_push(src: Path) -> int:
         cur = current.get(m)
         if cur and (not was or cur["id"] != was["asset_id"]):
             print(f"social: REFUSING to replace {m}: its asset changed since this run pulled it (or was not pulled)")
+            rc = 4
+            continue
+        lost = lost_rows(was.get("rows", {}), _month_rows(folder)) if was else []
+        if lost:
+            print(f"social: REFUSING to replace {m}: rows would go missing: {', '.join(lost[:5])}")
             rc = 4
             continue
         blob = encrypt(pack(folder), passphrase)

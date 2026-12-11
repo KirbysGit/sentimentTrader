@@ -40,7 +40,7 @@ concurrency:
 jobs:
   nightly:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 210     # 150 collect + up to 30 social archive + health, dashboard and the data push
     defaults:
       run:
         working-directory: backend
@@ -99,7 +99,9 @@ jobs:
 
       - name: Pull data
         id: pull
-        run: python scripts/ci/data_store.py pull
+        run: |
+          echo "JOB_T0=$(date +%s)" >> "$GITHUB_ENV"
+          python scripts/ci/data_store.py pull
 
       - name: Collect + evening steps
         id: run
@@ -126,8 +128,16 @@ jobs:
         id: social
         if: always() && steps.pull.outcome == 'success'
         continue-on-error: true
-        timeout-minutes: 40
+        timeout-minutes: 30
         run: |
+          # Leave the job time it needs afterwards (health, dashboard, data push: 35 min reserved of the 210): the
+          # collectors get at most 22 min, less if collection ran long, and none if under 3 min would be left.
+          used=$(( ( $(date +%s) - ${JOB_T0:-$(date +%s)} ) / 60 ))
+          budget=$(( 210 - 35 - 8 - used ))
+          [ "$budget" -gt 22 ] && budget=22
+          if [ "$budget" -lt 3 ]; then echo "social: skipped tonight, the job has run ${used} min"; exit 0; fi
+          export RTSA_SOCIAL_BUDGET_MIN=$budget
+          echo "social: ${budget} min for the collectors"
           python scripts/ci/data_store.py social-pull
           python scripts/pipeline/run_social.py
           python scripts/ci/data_store.py social-push

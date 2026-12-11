@@ -66,7 +66,7 @@ class Client:
         return True
 
     def search(self, q: str, since: Optional[str] = None, until: Optional[str] = None, cursor: Optional[str] = None,
-               limit: int = PAGE) -> dict:
+               limit: int = PAGE, deadline: Optional[float] = None) -> dict:
         params = {"q": q, "sort": "latest", "limit": limit}
         if since:
             params["since"] = since
@@ -75,6 +75,8 @@ class Client:
         if cursor:
             params["cursor"] = cursor
         for attempt in range(3):
+            if deadline is not None and attempt and time.time() > deadline:
+                raise Blocked("deadline reached while retrying")
             r = self.s.get(f"{self.base}/app.bsky.feed.searchPosts", params=params, headers=self.headers, timeout=30)
             if r.status_code in (401, 403) and self.mode == "public":
                 if self._login():
@@ -124,12 +126,15 @@ def _keep(row: Dict, query: str) -> bool:
     return True
 
 
-def _run_query(cl: Client, q: str, since: str, until: Optional[str], max_pages: int, backfill: bool = False):
-    """-> rows, newest time seen, and the oldest time seen IF the page cap stopped us early (else None): the
-    window [since, that time) is still unread."""
+def _run_query(cl: Client, q: str, since: str, until: Optional[str], max_pages: int, backfill: bool = False,
+               deadline: Optional[float] = None):
+    """-> rows, newest time seen, and the oldest time seen IF the page cap or the deadline stopped us early (else
+    None): the window [since, that time) is still unread."""
     rows, newest, oldest, cursor = [], None, None, None
-    for _ in range(max_pages):
-        d = cl.search(q, since=since, until=until, cursor=cursor)
+    for i in range(max_pages):
+        if i and deadline is not None and time.time() > deadline:
+            break
+        d = cl.search(q, since=since, until=until, cursor=cursor, deadline=deadline)
         posts = d.get("posts") or []
         for p in posts:
             r = post_row(p, q, backfill)
@@ -161,7 +166,7 @@ def collect(budget_s: float = 600, max_tickers: int = 120, session=None, pause: 
         for q, (g_since, g_until) in sorted(gaps.items(), key=lambda kv: kv[1][0]):
             if time.time() - t0 > budget_s / 3:
                 break
-            got, _, still = _run_query(cl, q, g_since, g_until, MAX_PAGES)
+            got, _, still = _run_query(cl, q, g_since, g_until, MAX_PAGES, deadline=t0 + budget_s)
             n_q += 1
             rows += got
             if still:
@@ -176,7 +181,7 @@ def collect(budget_s: float = 600, max_tickers: int = 120, session=None, pause: 
                 detail = "budget used"
                 break
             since = since_map.get(q, default_since)
-            got, newest, unread_until = _run_query(cl, q, since, None, MAX_PAGES)
+            got, newest, unread_until = _run_query(cl, q, since, None, MAX_PAGES, deadline=t0 + budget_s)
             n_q += 1
             rows += got
             if newest:
@@ -201,12 +206,15 @@ def collect(budget_s: float = 600, max_tickers: int = 120, session=None, pause: 
 
 def backfill(start: str, end: str, tickers: List[str], budget_s: float = 3600, pages_per_week: int = 5,
              session=None) -> Dict:
-    """Research history: for each ticker, week by week from start to end, up to pages_per_week pages. Resumable
-    (data/social_state/bluesky_backfill.json remembers finished ticker-weeks). Rows are marked backfill=True."""
+    """Research history: for each ticker, week by week from start to end, up to pages_per_week pages a run.
+    Resumable (data/social_state/bluesky_backfill.json): finished ticker-weeks are in "done"; a week the page cap
+    or the budget cut short is in "partial" with the time down to which it was read, and the next run reads the
+    rest of it (newest-first search, so the unread part is [week start, that time)). Rows are marked backfill=True."""
     import pandas as pd
     t0 = time.time()
     st = A.load_state("bluesky_backfill")
     done = set(st.get("done", []))
+    partial: Dict[str, str] = dict(st.get("partial", {}))
     cl = Client(session)
     rows: List[Dict] = []
     status, detail, n_w = "ok", "", 0
@@ -220,22 +228,27 @@ def backfill(start: str, end: str, tickers: List[str], budget_s: float = 3600, p
                 if time.time() - t0 > budget_s:
                     raise TimeoutError
                 w1 = min(w0 + pd.Timedelta(days=7), pd.Timestamp(end) + pd.Timedelta(days=1))
-                got, _, _unread = _run_query(cl, f"${t}", w0.strftime("%Y-%m-%dT00:00:00Z"), w1.strftime("%Y-%m-%dT00:00:00Z"),
-                                    pages_per_week, backfill=True)
+                upper = partial.get(key) or w1.strftime("%Y-%m-%dT00:00:00Z")
+                got, _, unread = _run_query(cl, f"${t}", w0.strftime("%Y-%m-%dT00:00:00Z"), upper,
+                                            pages_per_week, backfill=True, deadline=t0 + budget_s)
                 rows += got
-                done.add(key)
+                if unread and unread < upper:
+                    partial[key] = unread          # resume this week below `unread` next run
+                else:
+                    partial.pop(key, None)
+                    done.add(key)
                 n_w += 1
                 if len(rows) > 20000:     # write in chunks so a crash loses little
                     A.write_rows("bluesky", rows)
                     rows = []
-                    st["done"] = sorted(done)
+                    st["done"], st["partial"] = sorted(done), partial
                     A.save_state("bluesky_backfill", st)
     except TimeoutError:
         detail = "budget used (resume next run)"
     except Blocked as ex:
         status, detail = "blocked", str(ex)
     n = A.write_rows("bluesky", rows) if rows else 0
-    st["done"] = sorted(done)
+    st["done"], st["partial"] = sorted(done), partial
     A.save_state("bluesky_backfill", st)
     left = len(tickers) * len(weeks) - len(done)
     A.log_run("bluesky_backfill", n, status, time.time() - t0, f"{n_w} ticker-weeks, {left} left; {detail}")

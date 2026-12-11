@@ -244,10 +244,14 @@ into an input is decided later, on months of data, by the variant bake-off (2d).
    open: the new copy is uploaded under a temporary name, the current one renamed `old-...`, the new one renamed into
    place, and only then is the old copy deleted, so a failure at any point leaves a full copy (`social-pull` picks
    `social-` first, then a leftover temporary or old copy). The push is refused if the month would shrink, if the pull
-   was incomplete, or if the asset changed since this run pulled it (another job wrote it).
-7. **Budget.** 25 minutes for the whole step with one shared deadline (`RTSA_SOCIAL_BUDGET_MIN`): Reddit 60% (a
-   quarter posts, the rest comments), Bluesky 25%, Stocktwits 15%. The step runs only after the 6 PM collection and
-   the evening steps, so it can never delay or break them (`continue-on-error`, 40-minute hard timeout). `RTSA_SOCIAL=0` turns it off; `RTSA_SOCIAL_SOURCES` picks collectors.
+   was incomplete, if the asset changed since this run pulled it (another job wrote it), or if any day file would
+   hold fewer rows than when it was pulled (row counts per file in each month's `manifest.json`).
+7. **Budget.** At most 22 minutes for the collectors with one shared deadline that is also checked inside Reddit
+   listings and Bluesky pagination and retries (`RTSA_SOCIAL_BUDGET_MIN`): Reddit 60% (a quarter posts, the rest
+   comments), Bluesky 25%, Stocktwits 15%. The step runs only after the 6 PM collection and the evening steps, so it
+   can never delay or break them (`continue-on-error`, 30-minute hard timeout). It keeps 35 minutes of the job's 210
+   for the health check, dashboard and data push: if collection ran long it gets less, and it skips itself when
+   under 3 minutes would be left. `RTSA_SOCIAL=0` turns it off; `RTSA_SOCIAL_SOURCES` picks collectors.
 8. **Reddit authors for the past** (`reddit_authors.py`, research jobs only): the live collector never kept authors,
    so the ~10 months of stored posts get theirs from the free Arctic Shift archive (500 ids a request, resumable) into
    `data/nlp/reddit_post_authors.csv.gz`. That makes the author variants testable on the pre-holdout period now.
@@ -277,8 +281,11 @@ Weaknesses and bottlenecks:
   the same window instead of skipping it.
 - **Holes are remembered, not skipped.** If Reddit's 1,000-post listing or a Bluesky search page cap ends before the
   last night's cursor, the unread window is stored (`gaps`) and read first the next night (Bluesky) or reported in the
-  run log (Reddit, whose listing can't go back further; the Arctic Shift fold-in fills those later). Threads that had
-  0 comments when first seen are still checked the next night. First-seen dedupe covers every month on disk.
+  run log (Reddit, whose listing can't go back further; the Arctic Shift fold-in fills those later). A Reddit listing
+  cut off by the deadline keeps that subreddit's cursor. Threads that had 0 comments when first seen are still checked
+  the next night; the 60 kept comments are the highest-scored of the thread. First-seen dedupe covers every month on
+  disk when writing (the nightly has this and last month), and `read_kind` keeps only the earliest copy of an id
+  across all months. The Bluesky history backfill remembers a page-capped week and reads the rest next run.
 - **The digest is written even when email is off** (`--no-email`), to `data/reports/digest_latest.md`.
 
 ### 2. Feature store (organizing the inputs)

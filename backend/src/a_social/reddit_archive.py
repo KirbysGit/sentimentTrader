@@ -105,8 +105,12 @@ def collect_posts(reddit, budget_s: float, st: dict, subs: List[str] = SUBS) -> 
         since = float(cursor.get(sub) or floor)
         newest, oldest, reached, n = since, None, False, 0
         got, got_pending = [], {}
+        late = False
         try:
             for p in reddit.subreddit(sub).new(limit=LISTING_MAX):
+                if time.time() - t0 > budget_s:      # deadline inside the listing too (it pages 100 at a time)
+                    late = True
+                    break
                 n += 1
                 cu = float(getattr(p, "created_utc", 0) or 0)
                 if cu <= since:
@@ -119,6 +123,10 @@ def collect_posts(reddit, budget_s: float, st: dict, subs: List[str] = SUBS) -> 
                 got_pending[f"t3_{p.id}"] = [time.time(), sub, int(getattr(p, "num_comments", 0) or 0)]
         except Exception as ex:
             failed.append(f"{sub} ({type(ex).__name__})")
+            continue
+        if late:
+            # cut off mid-listing: keep nothing from this sub tonight so its cursor doesn't jump over the unread part
+            failed.append(f"{sub} (budget)")
             continue
         if not reached and n >= LISTING_MAX and oldest is not None:
             holes.append(sub)
@@ -149,7 +157,10 @@ def collect_comments(reddit, budget_s: float, st: dict) -> Dict:
             s = reddit.submission(id=pid[3:])
             s.comment_sort = "top"
             s.comments.replace_more(limit=0)
-            for c in s.comments.list()[:MAX_COMMENTS]:
+            # list() flattens the tree in tree order, so rank by score ourselves before keeping the top 60
+            flat = [c for c in s.comments.list() if hasattr(c, "body")]
+            flat.sort(key=lambda c: -int(getattr(c, "score", 0) or 0))
+            for c in flat[:MAX_COMMENTS]:
                 r = comment_row(c, sub, pid)
                 if r:
                     rows.append(r)

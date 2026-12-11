@@ -454,3 +454,77 @@ def test_bluesky_page_cap_queues_the_unread_window(store):
     s2 = Busy()
     B.collect(session=s2, pause=0, max_tickers=1)
     assert any(p.get("until") for _, p, _ in s2.calls)                          # next night reads the debt first
+
+
+def test_push_refuses_a_month_that_lost_rows(store, tmp_path, monkeypatch):
+    ds = _ds()
+    from datetime import datetime, timezone
+    A.write_rows("stocktwits", [{"platform": "stocktwits", "id": f"st:{i}", "text": "x\ny"} for i in range(5)],
+                 collected=datetime(2026, 12, 11, tzinfo=timezone.utc))
+    month = A.archive_dir / "2026-12"
+    assert ds._month_rows(month) == {"stocktwits/2026-12-11.csv.gz": 5}
+    (month / "manifest.json").unlink()                                          # fallback count handles multi-line texts
+    assert ds._month_rows(month) == {"stocktwits/2026-12-11.csv.gz": 5}
+    assert ds.lost_rows({"stocktwits/2026-12-11.csv.gz": 5}, {"stocktwits/2026-12-11.csv.gz": 5}) == []
+    assert ds.lost_rows({"stocktwits/2026-12-11.csv.gz": 5, "bluesky/2026-12-10.csv.gz": 2},
+                        {"stocktwits/2026-12-11.csv.gz": 4}) == ["bluesky/2026-12-10.csv.gz (2 -> 0)",
+                                                                  "stocktwits/2026-12-11.csv.gz (5 -> 4)"]
+
+
+def test_bluesky_backfill_resumes_a_page_capped_week(store):
+    class Busy(BskySession):
+        def get(self, url, params=None, headers=None, timeout=None):
+            self.calls.append((url, dict(params or {}), {}))
+            top = params.get("until", "2026-11-08T00:00:00Z")
+            posts = [_bsky_post(f"at://p/{top}/{i}", "$GME") for i in range(B.PAGE)]
+            for i, p in enumerate(posts):          # newest first, all just below the window's top
+                p["indexedAt"] = f"2026-11-0{2 + len(self.calls) % 5}T12:{59 - i % 60:02d}:00Z"
+            return Resp(data={"posts": posts, "cursor": "more"})
+    r = B.backfill("2026-11-01", "2026-11-07", ["GME"], pages_per_week=1, session=Busy())
+    st = A.load_state("bluesky_backfill")
+    assert r["left"] == 1 and "GME:2026-11-01" in st["partial"] and not st["done"]
+    s2 = Busy()
+    B.backfill("2026-11-01", "2026-11-07", ["GME"], pages_per_week=1, session=s2)
+    assert s2.calls[0][1]["until"] == st["partial"]["GME:2026-11-01"]           # picks up below where it stopped
+
+
+def test_reddit_listing_cut_by_deadline_keeps_the_cursor(store):
+    now = time.time()
+
+    class Slow(FakeReddit):
+        def subreddit(self, name):
+            def gen(limit):
+                yield _post(f"{name}a", now - 60)
+                time.sleep(0.05)
+                yield _post(f"{name}b", now - 120)
+            return SimpleNamespace(new=gen)
+    st = {"cursor": {"stocks": now - 3600}}
+    r = RA.collect_posts(Slow(now), budget_s=0.01, st=st, subs=["stocks"])
+    assert r["rows"] == 0 and st["cursor"]["stocks"] == now - 3600 and "stocks (budget)" in r["failed"]
+
+
+def test_reddit_comments_keep_the_highest_scored(store, monkeypatch):
+    monkeypatch.setattr(RA, "MAX_COMMENTS", 2)
+    now = time.time()
+
+    class Many(FakeReddit):
+        def submission(self, id):
+            cs = [SimpleNamespace(id=f"c{i}", body="hi", author=None, author_fullname="", created_utc=now - 30,
+                                  parent_id=f"t3_{id}", score=s, depth=0) for i, s in enumerate([1, 50, 3, 40])]
+            return SimpleNamespace(comment_sort=None, comments=FakeComments(cs))
+    st = {"pending": {"t3_x": [now - 30 * 3600, "stocks", 4]}}
+    RA.collect_comments(Many(now), budget_s=60, st=st)
+    d = A.read_kind("reddit_comments")
+    assert sorted(d["score"]) == [40, 50]
+
+
+def test_mentions_mix_naive_and_aware_times(monkeypatch):
+    from src.l_nlp import variants as V
+    hist = pd.DataFrame({"platform": "reddit", "post_id": ["t3_a"], "author_id": ["u"], "created_at": ["2026-01-02 10:00:00"],
+                         "community": ["stocks"], "ticker": ["GME"], "text": ["x"], "sentiment": [""]})
+    arch = hist.assign(post_id="st:1", created_at=pd.to_datetime(["2026-01-01T10:00:00Z"], utc=True))
+    monkeypatch.setattr(V, "reddit_history_mentions", lambda universe=None: hist)
+    monkeypatch.setattr(V, "archive_mentions", lambda skip, universe=None: arch)
+    m = V.load_mentions().sort_values("created_at")
+    assert list(m["post_id"]) == ["st:1", "t3_a"]
+    assert (m["created_at"] < pd.Timestamp("2026-06-01", tz="UTC")).all()
