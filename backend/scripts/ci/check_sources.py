@@ -96,10 +96,29 @@ def _pageviews():
     return f"HTTP {r.status_code}" if r.ok else None
 
 
+def _stocktwits():
+    # free public endpoint, no key; Stocktwits closed new developer sign-ups, so this may be blocked (Cloudflare).
+    from src.a_social.stocktwits import probe
+    return probe()
+
+
+def _bluesky():
+    from src.a_social.bluesky import probe
+    return probe()
+
+
+def _arctic_shift():
+    r = requests.get("https://arctic-shift.photon-reddit.com/api/posts/search",
+                     params={"subreddit": "stocks", "limit": 5}, headers={"User-Agent": "rtsa-research/1.0"}, timeout=30)
+    n = len((r.json() or {}).get("data") or []) if r.ok else 0
+    return f"{n} posts" if n else None
+
+
 CHECKS = [("Yahoo prices", _yahoo), ("Yahoo options", _yahoo_options), ("Nasdaq earnings", _nasdaq),
           ("FRED", _fred), ("Wikipedia S&P list", _wikipedia), ("Reddit API", _reddit), ("Alpaca paper", _alpaca),
           ("SEC EDGAR (insider)", _sec), ("FINRA short interest", _finra), ("House disclosures (congress)", _house),
-          ("Wikipedia page views", _pageviews)]
+          ("Wikipedia page views", _pageviews),
+          ("Stocktwits (public)", _stocktwits), ("Bluesky search", _bluesky), ("Arctic Shift (Reddit archive)", _arctic_shift)]
 
 
 def main() -> None:

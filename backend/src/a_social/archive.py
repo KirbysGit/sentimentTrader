@@ -1,0 +1,201 @@
+"""Raw social archive: store everything we collect, decide later what it means.
+
+Storage only. Nothing here feeds the live model, the ledger or the paper book (feature freeze, locked holdout
+2026-12-07 .. 2027-06-07). Research reads it through src/l_nlp/variants.py.
+
+Layout (one folder per month, so each month can live in its own encrypted release asset and the nightly data
+snapshot does not grow with it; scripts/ci/data_store.py social-pull / social-push):
+
+    data/social_archive/<YYYY-MM>/<kind>/<YYYY-MM-DD>.csv.gz     day = the UTC day WE collected the rows
+    data/social_state/<name>.json                                cursors (in the normal nightly snapshot)
+    data/social_state/collection_log.csv                         one row per collector per night (weekly digest)
+
+kinds: reddit_posts, reddit_comments, stocktwits, bluesky. Every row has the same core columns (COLUMNS), so a
+post from any platform reads the same way downstream:
+
+    platform, id, author_id, author_name, created_utc, collected_utc, community, text, tickers, tags, tag_version
+
+created_utc is when the platform says it was posted; collected_utc is when we first saw it (the honest
+"known at" time for anything that can be edited or back-dated). Engagement numbers (likes, score) are as of
+collected_utc only: never the later, bigger number. A row is written once: if a later night sees the same id
+again it is skipped, so the first-seen version is what stays.
+"""
+from __future__ import annotations
+
+import json
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Dict, Iterable, List, Optional
+
+import pandas as pd
+
+from src.i_pipeline import paths as P
+
+archive_dir = P.data_dir / "social_archive"
+state_dir = P.data_dir / "social_state"
+log_path = state_dir / "collection_log.csv"
+
+KINDS = ("reddit_posts", "reddit_comments", "stocktwits", "bluesky")
+COLUMNS = ["platform", "id", "author_id", "author_name", "created_utc", "collected_utc", "community", "text",
+           "tickers", "tags", "tag_version"]
+
+CASHTAG_RX = re.compile(r"(?<![A-Za-z0-9$])\$([A-Za-z]{1,5}(?:\.[A-Za-z])?)(?![A-Za-z0-9])")
+
+
+def now_utc() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def iso(ts) -> str:
+    """Any timestamp (datetime, epoch seconds, ISO string) -> ISO 8601 UTC string, '' if unknown."""
+    if ts is None or ts == "":
+        return ""
+    try:
+        if isinstance(ts, (int, float)):
+            return datetime.fromtimestamp(float(ts), tz=timezone.utc).isoformat()
+        t = pd.Timestamp(ts)
+        t = t.tz_localize("UTC") if t.tzinfo is None else t.tz_convert("UTC")
+        return t.isoformat()
+    except Exception:
+        return ""
+
+
+def cashtags(text: str) -> List[str]:
+    """$AAPL / $brk.b style tags in a text, upper-case, de-duplicated in order."""
+    out: List[str] = []
+    for m in CASHTAG_RX.findall(text or ""):
+        t = m.upper().replace(".", "-")
+        if t not in out:
+            out.append(t)
+    return out
+
+
+# ---- state -------------------------------------------------------------------------------------------------
+
+def load_state(name: str) -> dict:
+    p = state_dir / f"{name}.json"
+    if not p.exists():
+        return {}
+    try:
+        return json.loads(p.read_text(encoding="utf-8")) or {}
+    except Exception:
+        return {}
+
+
+def save_state(name: str, state: dict) -> None:
+    state_dir.mkdir(parents=True, exist_ok=True)
+    p = state_dir / f"{name}.json"
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state, indent=1, sort_keys=True), encoding="utf-8")
+    tmp.replace(p)
+
+
+def log_run(platform: str, rows: int, status: str, seconds: float, detail: str = "",
+            when: Optional[datetime] = None) -> None:
+    state_dir.mkdir(parents=True, exist_ok=True)
+    row = pd.DataFrame([{"run_utc": (when or now_utc()).isoformat(), "platform": platform, "rows": int(rows),
+                         "status": status, "seconds": round(float(seconds), 1), "detail": str(detail)[:300]}])
+    if log_path.exists():
+        try:
+            row = pd.concat([pd.read_csv(log_path), row], ignore_index=True)
+        except Exception:
+            pass
+    row.to_csv(log_path, index=False)
+
+
+# ---- writing / reading -------------------------------------------------------------------------------------
+
+def day_path(kind: str, day: str) -> Path:
+    return archive_dir / day[:7] / kind / f"{day}.csv.gz"
+
+
+def known_ids(kind: str, days: int = 3, today: Optional[str] = None) -> set:
+    """ids already stored in the last few collected days (to skip re-writing a post seen last night)."""
+    end = pd.Timestamp(today or now_utc().date().isoformat())
+    out: set = set()
+    for i in range(days + 1):
+        d = (end - pd.Timedelta(days=i)).date().isoformat()
+        p = day_path(kind, d)
+        if p.exists():
+            try:
+                out |= set(pd.read_csv(p, usecols=["id"], dtype={"id": str})["id"])
+            except Exception:
+                pass
+    return out
+
+
+def write_rows(kind: str, rows: Iterable[Dict], collected: Optional[datetime] = None, tag: bool = True) -> int:
+    """Append rows to today's file for `kind`; ids already in that file (or the last 3 days) are skipped, so the
+    first-seen version wins. Returns the number of new rows written."""
+    if kind not in KINDS:
+        raise ValueError(f"unknown archive kind {kind}")
+    df = pd.DataFrame(list(rows))
+    if df.empty:
+        return 0
+    collected = collected or now_utc()
+    day = collected.date().isoformat()
+    if "collected_utc" not in df.columns:
+        df["collected_utc"] = collected.isoformat()
+    for c in COLUMNS:
+        if c not in df.columns:
+            df[c] = ""
+    df["id"] = df["id"].astype(str)
+    df = df.drop_duplicates("id", keep="first")
+    df = df[~df["id"].isin(known_ids(kind, today=day))]
+    if df.empty:
+        return 0
+    if tag:
+        from .tags import TAG_VERSION, tag_text
+        df["tags"] = [tag_text(t) for t in df["text"].fillna("").astype(str)]
+        df["tag_version"] = TAG_VERSION
+    path = day_path(kind, day)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    cols = COLUMNS + [c for c in df.columns if c not in COLUMNS]
+    df = df[cols]
+    n_old = 0
+    if path.exists():
+        old = pd.read_csv(path, dtype={"id": str})
+        n_old = len(old)
+        df = pd.concat([old, df], ignore_index=True).drop_duplicates("id", keep="first")
+    tmp = path.with_name(path.name + ".tmp")
+    df.to_csv(tmp, index=False, compression="gzip")
+    tmp.replace(path)
+    return int(len(df) - n_old)
+
+
+def read_kind(kind: str, start: Optional[str] = None, end: Optional[str] = None,
+              columns: Optional[List[str]] = None) -> pd.DataFrame:
+    """Every stored row of one kind with collected day in [start, end] (strings YYYY-MM-DD, inclusive)."""
+    if not archive_dir.exists():
+        return pd.DataFrame(columns=columns or COLUMNS)
+    parts = []
+    for p in sorted(archive_dir.glob(f"*/{kind}/*.csv.gz")):
+        d = p.name[:10]
+        if (start and d < start) or (end and d > end):
+            continue
+        try:
+            parts.append(pd.read_csv(p, dtype={"id": str, "author_id": str}, usecols=columns))
+        except Exception:
+            continue
+    if not parts:
+        return pd.DataFrame(columns=columns or COLUMNS)
+    return pd.concat(parts, ignore_index=True).drop_duplicates("id", keep="first")
+
+
+def volume(days: int = 7, today: Optional[str] = None) -> pd.DataFrame:
+    """Rows stored per kind per collected day for the last `days` days (weekly digest)."""
+    end = pd.Timestamp(today or now_utc().date().isoformat())
+    rows = []
+    for i in range(days):
+        d = (end - pd.Timedelta(days=i)).date().isoformat()
+        for k in KINDS:
+            p = day_path(k, d)
+            n = 0
+            if p.exists():
+                try:
+                    n = len(pd.read_csv(p, usecols=["id"]))
+                except Exception:
+                    n = 0
+            rows.append({"day": d, "kind": k, "rows": n})
+    return pd.DataFrame(rows)

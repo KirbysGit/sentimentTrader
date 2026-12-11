@@ -61,6 +61,9 @@ jobs:
       # SEC asks every script for a contact in its User-Agent ("Name email"); kept as a secret because the repo is public.
       RTSA_SEC_USER_AGENT: ${{ secrets.RTSA_SEC_USER_AGENT }}
       RTSA_RUNNER: github-actions
+      # optional: only used if Bluesky ever refuses logged-out search (a free account + an app password)
+      BSKY_HANDLE: ${{ secrets.BSKY_HANDLE }}
+      BSKY_APP_PASSWORD: ${{ secrets.BSKY_APP_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
 
@@ -97,6 +100,14 @@ jobs:
       - name: Pull data
         id: pull
         run: python scripts/ci/data_store.py pull
+
+      # Storage-only social archive (src/a_social/: wide Reddit, Stocktwits, Bluesky) lives in its own monthly
+      # encrypted assets, not in the snapshot. If this fails the social step still collects, but the push below
+      # refuses to overwrite a month it did not pull.
+      - name: Pull social archive (this + last month)
+        id: social_pull
+        continue-on-error: true
+        run: python scripts/ci/data_store.py social-pull
 
       - name: Collect + evening steps
         id: run
@@ -147,6 +158,11 @@ jobs:
           ALERT_SMTP_HOST: ${{ secrets.ALERT_SMTP_HOST }}   # optional, default smtp.gmail.com
           ALERT_SMTP_PORT: ${{ secrets.ALERT_SMTP_PORT }}   # optional, default 465
         run: python scripts/ci/build_dashboard.py --site ../_site --email
+
+      - name: Push social archive
+        if: always() && steps.pull.outcome == 'success'
+        continue-on-error: true
+        run: python scripts/ci/data_store.py social-push
 
       - name: Push data
         if: always() && steps.pull.outcome == 'success'

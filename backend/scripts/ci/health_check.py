@@ -3,6 +3,7 @@
 Runs in nightly.yml after the collection + evening steps and BEFORE the data push, so the result is saved in the
 snapshot (data/reports/health_latest.json) and the dashboard can show it. Prints a table (counts and step names
 only: the repo and its logs are public) and, on any FAIL, emails a heads-up through the optional ALERT_* secrets.
+On Sundays it also writes (and, with the ALERT_* secrets, emails) the weekly digest: src/n_dashboard/digest.py.
 Never fails the job itself: run_summary.py does that at the end.
 
     python scripts/ci/health_check.py [--no-email]
@@ -35,6 +36,17 @@ def main(argv=None) -> int:
             print("heads-up: " + health.alert(h, site_url()))
         except Exception as ex:
             print(f"::warning::health heads-up email failed: {type(ex).__name__}: {str(ex)[:200]}")
+    # the weekly digest (src/n_dashboard/digest.py): Sundays, counts only, same optional ALERT_* email secrets
+    try:
+        from src.n_dashboard import digest
+        try:
+            from build_dashboard import site_url as _site
+            url = _site()
+        except Exception:
+            url = ""
+        print(digest.maybe_send(site_url=url) if not a.no_email else "weekly digest skipped (--no-email)")
+    except Exception as ex:
+        print(f"::warning::weekly digest failed: {type(ex).__name__}: {str(ex)[:200]}")
     if h["level"] == "FAIL":
         print("::error::nightly health FAIL: " + "; ".join(r["check"] for r in h["problems"] if r["level"] == "FAIL"))
     elif h["level"] == "WARN":

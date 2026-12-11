@@ -16,6 +16,13 @@ From backend/:
   python scripts/ci/data_store.py push --expect-base   # push only if nobody pushed since our pull (side jobs)
   python scripts/ci/data_store.py inbox-push DIR    # upload a folder of extra raw files (e.g. Reddit archive days)
   python scripts/ci/data_store.py inbox-pull        # unpack the inbox into data/raw/reddit (never overwrites)
+  python scripts/ci/data_store.py social-pull       # this + last month of the social archive -> data/social_archive
+  python scripts/ci/data_store.py social-pull --months all   # every month (research)
+  python scripts/ci/data_store.py social-push       # re-upload the months that changed since social-pull
+
+The social archive (src/a_social/, storage only) grows by tens of MB a month, so it is kept out of the nightly
+snapshot: one encrypted asset per month, social-YYYY-MM.tar.gz.enc, replaced in place while the month is open
+(upload under a temporary name, delete the old one, rename) and never pruned.
 
 `pull` writes the snapshot's name to data/.data_store_base. A side job (like the Reddit archive fold-in) pushes
 with --expect-base, so it never overwrites a snapshot the nightly run pushed while it was working: it refuses,
@@ -34,7 +41,7 @@ import subprocess
 import sys
 import tarfile
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import List, Optional
 
@@ -50,7 +57,11 @@ SUFFIX = ".tar.gz.enc"
 KEEP = 10
 BASE_FILE = ".data_store_base"           # name of the snapshot data/ was pulled from
 INBOX = "inbox-reddit-archive.tar.gz.enc"  # extra raw files waiting to be folded in (not a snapshot, never pruned)
-EXCLUDE_DIRS = {"reasoning"}              # top-level folders under data/ that are never stored
+EXCLUDE_DIRS = {"reasoning", "social_archive"}   # never in the nightly snapshot (social_archive: own monthly assets)
+SOCIAL_DIR = "social_archive"             # data/social_archive/<YYYY-MM>/... -> asset social-YYYY-MM.tar.gz.enc
+SOCIAL_PREFIX = "social-"
+SOCIAL_PULLED = ".pulled"                 # data/social_archive/.pulled: months pulled + when (push only re-uploads what changed)
+SOCIAL_SHRINK = 0.9                       # a month only grows: refuse to replace it with something much smaller
 SHRINK_LIMIT = 0.7                        # refuse to push a snapshot < 70% of the last one (unless --force)
 MAGIC = b"RTSA1"
 API = "https://api.github.com"
@@ -292,6 +303,108 @@ def cmd_inbox_pull(dest: Path) -> int:
     return 0
 
 
+def _assets(release: Optional[dict]) -> List[dict]:
+    if not release:
+        return []
+    out, page = [], 1
+    while True:
+        r = _req("GET", f"{API}/repos/{REPO}/releases/{release['id']}/assets?per_page=100&page={page}", headers=_headers())
+        r.raise_for_status()
+        got = r.json()
+        out += got
+        if len(got) < 100:
+            return out
+        page += 1
+
+
+def social_months(when: Optional[datetime] = None) -> List[str]:
+    """This month and last month, YYYY-MM (a run near midnight on the 1st still writes into last month's days)."""
+    d = when or datetime.now(timezone.utc)
+    first = d.replace(day=1)
+    prev = (first - timedelta(days=1)).strftime("%Y-%m")
+    return [prev, d.strftime("%Y-%m")]
+
+
+def _month_fingerprint(folder: Path) -> str:
+    files = sorted(p for p in folder.rglob("*") if p.is_file())
+    return f"{len(files)}:{sum(p.stat().st_size for p in files)}:{max((p.stat().st_mtime_ns for p in files), default=0)}"
+
+
+def cmd_social_pull(dest: Path, months: str = "recent") -> int:
+    import json
+    release = get_release()
+    want = None if months == "all" else set(social_months())
+    got = {}
+    for a in _assets(release):
+        n = a["name"]
+        if not (n.startswith(SOCIAL_PREFIX) and n.endswith(SUFFIX)):
+            continue
+        m = n[len(SOCIAL_PREFIX):-len(SUFFIX)]
+        if len(m) != 7 or (want is not None and m not in want):
+            continue
+        unpack(decrypt(download(a), _passphrase()), dest / m)
+        got[m] = _month_fingerprint(dest / m)
+        print(f"social: pulled {n} ({a['size'] / 1e6:.1f} MB)")
+    dest.mkdir(parents=True, exist_ok=True)
+    (dest / SOCIAL_PULLED).write_text(json.dumps(got))
+    if not got:
+        print("social: no monthly archive assets yet (first run starts them)")
+    return 0
+
+
+def cmd_social_push(src: Path) -> int:
+    """Upload every month folder that is new or changed since social-pull, replacing that month's asset."""
+    import json
+    if not src.is_dir():
+        print("social: no archive folder; nothing to push")
+        return 0
+    pulled = {}
+    if (src / SOCIAL_PULLED).exists():
+        try:
+            pulled = json.loads((src / SOCIAL_PULLED).read_text())
+        except Exception:
+            pulled = {}
+    release = get_release(create=True)
+    assets = {a["name"]: a for a in _assets(release)}
+    passphrase = _passphrase()
+    rc = 0
+    for folder in sorted(p for p in src.iterdir() if p.is_dir() and len(p.name) == 7):
+        m = folder.name
+        fp = _month_fingerprint(folder)
+        if pulled.get(m) == fp:
+            continue
+        name = f"{SOCIAL_PREFIX}{m}{SUFFIX}"
+        old = assets.get(name)
+        if old and m not in pulled:
+            print(f"social: REFUSING to replace {name}: it exists but was not pulled this run (would lose its rows)")
+            rc = 4
+            continue
+        blob = encrypt(pack(folder), passphrase)
+        if old and len(blob) < SOCIAL_SHRINK * old["size"]:
+            print(f"social: REFUSING to replace {name}: {len(blob) / 1e6:.1f} MB < {old['size'] / 1e6:.1f} MB")
+            rc = 4
+            continue
+        upload = release["upload_url"].split("{")[0]
+        h = _headers()
+        h["Content-Type"] = "application/octet-stream"
+        tmp_name = f"tmp-{m}-{datetime.now(timezone.utc):%Y%m%d%H%M%S}{SUFFIX}"
+        r = _req("POST", f"{upload}?name={tmp_name}", headers=h, data=blob, timeout=1800)
+        if r.status_code >= 300:
+            print(f"social: upload of {m} failed: {r.status_code} {r.text[:200]}")
+            rc = 5
+            continue
+        new = r.json()
+        if old:
+            _req("DELETE", f"{API}/repos/{REPO}/releases/assets/{old['id']}", headers=_headers())
+        rr = _req("PATCH", f"{API}/repos/{REPO}/releases/assets/{new['id']}", headers=_headers(), json={"name": name})
+        if rr.status_code >= 300:
+            print(f"social: uploaded {m} as {tmp_name} but rename failed ({rr.status_code}); fix by hand")
+            rc = 5
+            continue
+        print(f"social: pushed {name} ({len(blob) / 1e6:.1f} MB)")
+    return rc
+
+
 def cmd_list() -> int:
     release = get_release()
     for a in (snapshots(release) if release else []):
@@ -301,7 +414,9 @@ def cmd_list() -> int:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["pull", "push", "list", "inbox-push", "inbox-pull"])
+    ap.add_argument("cmd", choices=["pull", "push", "list", "inbox-push", "inbox-pull",
+                                       "social-pull", "social-push"])
+    ap.add_argument("--months", default="recent", help="social-pull: 'recent' (this + last month) or 'all'")
     ap.add_argument("dir", nargs="?", type=Path, help="inbox-push: folder to upload")
     ap.add_argument("--to", type=Path, default=data_dir, help="pull: where to unpack (default backend/data)")
     ap.add_argument("--force", action="store_true", help="push: skip the shrink check")
@@ -316,6 +431,10 @@ def main(argv=None) -> int:
         if not a.dir:
             ap.error("inbox-push needs a folder")
         return cmd_inbox_push(a.dir)
+    if a.cmd == "social-pull":
+        return cmd_social_pull((a.to if a.to != data_dir else data_dir) / SOCIAL_DIR, a.months)
+    if a.cmd == "social-push":
+        return cmd_social_push(data_dir / SOCIAL_DIR)
     if a.cmd == "inbox-pull":
         return cmd_inbox_pull(a.to if a.to != data_dir else data_dir / "raw" / "reddit")
     return cmd_list()
