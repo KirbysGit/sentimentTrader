@@ -130,17 +130,21 @@ jobs:
         continue-on-error: true
         timeout-minutes: 30
         run: |
-          # Leave the job time it needs afterwards (health, dashboard, data push: 35 min reserved of the 210): the
-          # collectors get at most 22 min, less if collection ran long, and none if under 3 min would be left.
-          used=$(( ( $(date +%s) - ${JOB_T0:-$(date +%s)} ) / 60 ))
-          budget=$(( 210 - 35 - 8 - used ))
+          # One hard deadline measured from job start keeps 35 of the job's 210 minutes for health, dashboard and
+          # the data push: pull, collectors and push each get only what is left before it (`timeout` kills a hung
+          # request too). The collectors get at most 22 min, less if collection ran long; under 3 -> skip tonight.
+          t0=${JOB_T0:-$(date +%s)}
+          deadline=$(( t0 + (210 - 35) * 60 ))
+          left() { echo $(( deadline - $(date +%s) )); }
+          used=$(( ( $(date +%s) - t0 ) / 60 ))
+          budget=$(( ( $(left) / 60 ) - 8 ))
           [ "$budget" -gt 22 ] && budget=22
           if [ "$budget" -lt 3 ]; then echo "social: skipped tonight, the job has run ${used} min"; exit 0; fi
           export RTSA_SOCIAL_BUDGET_MIN=$budget
           echo "social: ${budget} min for the collectors"
-          python scripts/ci/data_store.py social-pull
-          python scripts/pipeline/run_social.py
-          python scripts/ci/data_store.py social-push
+          timeout "$(left)" python scripts/ci/data_store.py social-pull
+          timeout "$(( $(left) - 240 ))" python scripts/pipeline/run_social.py
+          timeout "$(left)" python scripts/ci/data_store.py social-push
 
       - name: Social archive not saved -> cursors back to tonight's start
         if: always() && steps.pull.outcome == 'success' && steps.social.outcome != 'success' && steps.social.outcome != 'skipped'

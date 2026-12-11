@@ -146,7 +146,7 @@ def _run_query(cl: Client, q: str, since: str, until: Optional[str], max_pages: 
             if ix and (oldest is None or ix < oldest):
                 oldest = ix
         cursor = d.get("cursor")
-        if not cursor or len(posts) < PAGE:
+        if not cursor or not posts:       # a short page with a cursor can still have more behind it: follow it
             return rows, newest, None
     return rows, newest, (oldest if cursor else None)
 

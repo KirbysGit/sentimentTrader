@@ -220,7 +220,7 @@ into an input is decided later, on months of data, by the variant bake-off (2d).
    subreddits plus 15 storage-only ones where early small-cap/meme attention tends to show (pennystocks,
    smallstreetbets, Shortsqueeze, options, StockMarket, Daytrading, wallstreetbetsELITE, Superstonk,
    RobinHoodPennyStocks, thetagang, dividends, Wallstreetbetsnew, biotechplays, weedstocks, SPACs), **every flair**.
-   Posts: title + body (10k chars), author id (t2_...), flair, score / comments / upvote ratio as of that night, link
+   Posts: title + whole body, author id (t2_...), flair, score / comments / upvote ratio as of that night, link
    domain. Comments are fetched one night later (thread has formed), up to 60 per post, top-sorted with replies, each
    with its own author id, created time, parent and score; busiest threads first within the time budget.
 2. **Stocktwits** (`stocktwits.py`): free public v2 symbol streams, no key, ~170 requests a night (its public limit is
@@ -249,9 +249,10 @@ into an input is decided later, on months of data, by the variant bake-off (2d).
 7. **Budget.** At most 22 minutes for the collectors with one shared deadline that is also checked inside Reddit
    listings and Bluesky pagination and retries (`RTSA_SOCIAL_BUDGET_MIN`): Reddit 60% (a quarter posts, the rest
    comments), Bluesky 25%, Stocktwits 15%. The step runs only after the 6 PM collection and the evening steps, so it
-   can never delay or break them (`continue-on-error`, 30-minute hard timeout). It keeps 35 minutes of the job's 210
-   for the health check, dashboard and data push: if collection ran long it gets less, and it skips itself when
-   under 3 minutes would be left. `RTSA_SOCIAL=0` turns it off; `RTSA_SOCIAL_SOURCES` picks collectors.
+   can never delay or break them (`continue-on-error`). One hard deadline measured from job start keeps 35 minutes of
+   the job's 210 for the health check, dashboard and data push: social-pull, the collectors and social-push each run
+   under `timeout` with only the time left before it, so even a hung request can't eat the reserve; if collection ran
+   long the collectors get less, and the step skips itself when under 3 minutes would be left. `RTSA_SOCIAL=0` turns it off; `RTSA_SOCIAL_SOURCES` picks collectors.
 8. **Reddit authors for the past** (`reddit_authors.py`, research jobs only): the live collector never kept authors,
    so the ~10 months of stored posts get theirs from the free Arctic Shift archive (500 ids a request, resumable) into
    `data/nlp/reddit_post_authors.csv.gz`. That makes the author variants testable on the pre-holdout period now.

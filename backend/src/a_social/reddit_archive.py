@@ -8,7 +8,7 @@ decide later, so nothing is fitted to it now.
 
 Two passes a night, each with its own time budget:
   1. posts    every new post in SUBS since that subreddit's cursor (created time of the newest post we kept),
-              any flair, title + body (body capped at BODY_CHARS), author id (t2_...), flair, score / comments /
+              any flair, title + whole body, author id (t2_...), flair, score / comments /
               upvote ratio as of tonight, link domain.
   2. comments for posts we stored on an EARLIER night (at least COMMENT_DELAY_H old, so the thread has formed),
               up to MAX_COMMENTS per post (top-sorted, replies included), each with its own author id, created
@@ -33,8 +33,8 @@ EXTRA = ['pennystocks', 'smallstreetbets', 'Shortsqueeze', 'options', 'StockMark
          'wallstreetbetsELITE', 'Superstonk', 'RobinHoodPennyStocks', 'thetagang', 'dividends', 'Wallstreetbetsnew',
          'biotechplays', 'weedstocks', 'SPACs']
 SUBS = CORE + EXTRA
-BODY_CHARS = 10000
-COMMENT_CHARS = 1500
+BODY_CHARS = 40000       # Reddit's own limit for a self post: whole posts are kept
+COMMENT_CHARS = 10000    # Reddit's own limit for a comment
 MAX_COMMENTS = 60
 COMMENT_DELAY_H = 18
 PENDING_MAX_AGE_H = 96
