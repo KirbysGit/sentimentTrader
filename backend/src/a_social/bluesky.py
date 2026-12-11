@@ -93,11 +93,13 @@ class Client:
 
 
 def probe() -> str:
-    d = Client().search("$AAPL", limit=10)
+    """Reachability check for scripts/ci/check_sources.py; says whether it needed the account route."""
+    cl = Client()
+    d = cl.search("$AAPL", limit=10)
     posts = d.get("posts") or []
     if not posts:
         return None
-    return f"{len(posts)} posts for $AAPL"
+    return f"{len(posts)} posts for $AAPL via {cl.mode}"
 
 
 def post_row(p: dict, query: str, backfill: bool = False) -> Dict:

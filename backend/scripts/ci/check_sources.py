@@ -108,10 +108,17 @@ def _bluesky():
 
 
 def _arctic_shift():
-    r = requests.get("https://arctic-shift.photon-reddit.com/api/posts/search",
-                     params={"subreddit": "stocks", "limit": 5}, headers={"User-Agent": "rtsa-research/1.0"}, timeout=30)
-    n = len((r.json() or {}).get("data") or []) if r.ok else 0
-    return f"{n} posts" if n else None
+    # Reddit author backfill (src/a_social/reddit_authors.py) asks posts/ids; the gap backfill asks posts/search
+    h = {"User-Agent": "rtsa-research/1.0"}
+    r = requests.get("https://arctic-shift.photon-reddit.com/api/posts/ids", params={"ids": "1h1a8bq,1h1a7xx",
+                     "fields": "id,author,author_fullname"}, headers=h, timeout=30)
+    r2 = requests.get("https://arctic-shift.photon-reddit.com/api/posts/search",
+                      params={"subreddit": "stocks", "after": "2026-11-01", "before": "2026-11-02", "limit": 5},
+                      headers=h, timeout=30)
+    detail = f"ids HTTP {r.status_code}, search HTTP {r2.status_code}"
+    if not (r.ok and r2.ok):
+        raise RuntimeError(detail + f" ({r2.text[:80]!r})")
+    return f"{detail}, {len((r2.json() or {}).get('data') or [])} posts"
 
 
 CHECKS = [("Yahoo prices", _yahoo), ("Yahoo options", _yahoo_options), ("Nasdaq earnings", _nasdaq),

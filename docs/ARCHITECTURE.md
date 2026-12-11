@@ -6,7 +6,7 @@ explain the flow to someone else in a few minutes, and so the weak spots are eas
 **Keep this file current.** Any change to a stage (new input, new rule, new threshold, new step) updates
 the matching section here in the same pull request.
 
-Last updated: 2026-12-10 (**design review panel**: `.github/workflows/design-review.yml` has Gemini and a skeptic model review any PR labeled `design-review`, and a GPT judge (free gpt-oss-120b on Groq, or OpenAI if a key is set) approves or lists must-fix items, up to 3 rounds, plus a weekly whole-design issue; `AGENTS.md` gives Codex and Cursor the review rules; earlier the same day: **late-start timing fix**: GitHub starts the 6:17 PM ET nightly 4-13 h late, usually the next morning, so options and earnings-calendar snapshots were filed under the next day (Friday's under Saturday, which the input builder skipped); they are now filed under the market day they follow (`fetch.session_day`, or the live day if fetched after the open), old options rows are moved by their real fetch time, and price bars for a session that hasn't closed yet are dropped so a run that starts after the 9:30 AM open can't file a half-day "close"; earlier: watchdog no longer cries wolf when GitHub starts it, and the nightly, many hours late: a schedule only counts as missed once it is 14 h old; earlier: dashboard Flow tab is now an **always-there map of the whole project** ("How it flows", second tab; Overview is the landing page again), numbered like this doc with tonight's lights laid on top when there is data, plus cache-busting so an old app.js can't blank it; earlier: one-input data checks shown as warnings, not failures; earlier the same day: dollar-volume inputs no longer -inf for names with no trades, the first FAIL the nightly data checks caught; earlier, 2026-12-09: Reddit archive **fold-in in chunks**: `reddit-archive` workflow folds downloaded archive days into the cloud data a few at a time (13:40 and 17:40 UTC), resumable via `data/reddit_archive_folded.json`, never running alongside the nightly; earlier the same day: dashboard **Flow** tab, now the landing page: the night as seven stages, Collect, Read, Inputs, Test, Picks, Trade, Results, each with one count, ok / warning / broke and 14 nights of dots, plus a **bottleneck** callout; earlier the same day: reliability before the feature freeze: the `conviction` NLP judge **benched** (its 8 inputs out of the tested set, logged in the holdout change log); a nightly **health check** (0 Reddit posts, a crashed stage or step, a stale feed) that emails a heads-up and shows a dashboard banner, plus an afternoon **watchdog** for runs that never started or died early; **delisted companies** added back into the small-cap universe (Tiingo list + Alpaca prices; 913 joined it) and the viral-peak lead re-tested on it: unchanged, -1.6% vs SPY over 5 days, t -3.6; earlier, 2026-12-08: My holdings: **funds looked through** (VOO/QQQ sectors and top holdings count toward your names), a **too concentrated** heads-up (one sector or theme above 40%), and **Coinbase balances** from a View-only key, display only; earlier: dashboard **My holdings** tab: your own long-term positions (watch only) with sector exposure on the graph and nightly heads-ups, optional email; earlier: **SentimentTrader dashboard** (stage 11): a static site on GitHub Pages fed by an encrypted nightly summary; earlier the same day: two WSB-trained NLP judges, `wsb` and `conviction` (stage 2b); reused free tools: **luck tests** next to the pass bar (false discovery rate with
+Last updated: 2026-12-11 (**social archive, storage only**: a new evening step `social` stores whole Reddit posts and comments with author ids from 22 subreddits (every flair), Stocktwits public streams and Bluesky cashtag search, each in monthly encrypted files of their own, feeding nothing live until the holdout ends; a research **social variant bake-off** scores plain mentions vs attention (who and how many new people) vs tone vs tone relative to each author through one funnel; Reddit author ids backfilled from Arctic Shift; a **weekly digest** email on Sundays; earlier, 2026-12-10: **design review panel**: `.github/workflows/design-review.yml` has Gemini and a skeptic model review any PR labeled `design-review`, and a GPT judge (free gpt-oss-120b on Groq, or OpenAI if a key is set) approves or lists must-fix items, up to 3 rounds, plus a weekly whole-design issue; `AGENTS.md` gives Codex and Cursor the review rules; earlier the same day: **late-start timing fix**: GitHub starts the 6:17 PM ET nightly 4-13 h late, usually the next morning, so options and earnings-calendar snapshots were filed under the next day (Friday's under Saturday, which the input builder skipped); they are now filed under the market day they follow (`fetch.session_day`, or the live day if fetched after the open), old options rows are moved by their real fetch time, and price bars for a session that hasn't closed yet are dropped so a run that starts after the 9:30 AM open can't file a half-day "close"; earlier: watchdog no longer cries wolf when GitHub starts it, and the nightly, many hours late: a schedule only counts as missed once it is 14 h old; earlier: dashboard Flow tab is now an **always-there map of the whole project** ("How it flows", second tab; Overview is the landing page again), numbered like this doc with tonight's lights laid on top when there is data, plus cache-busting so an old app.js can't blank it; earlier: one-input data checks shown as warnings, not failures; earlier the same day: dollar-volume inputs no longer -inf for names with no trades, the first FAIL the nightly data checks caught; earlier, 2026-12-09: Reddit archive **fold-in in chunks**: `reddit-archive` workflow folds downloaded archive days into the cloud data a few at a time (13:40 and 17:40 UTC), resumable via `data/reddit_archive_folded.json`, never running alongside the nightly; earlier the same day: dashboard **Flow** tab, now the landing page: the night as seven stages, Collect, Read, Inputs, Test, Picks, Trade, Results, each with one count, ok / warning / broke and 14 nights of dots, plus a **bottleneck** callout; earlier the same day: reliability before the feature freeze: the `conviction` NLP judge **benched** (its 8 inputs out of the tested set, logged in the holdout change log); a nightly **health check** (0 Reddit posts, a crashed stage or step, a stale feed) that emails a heads-up and shows a dashboard banner, plus an afternoon **watchdog** for runs that never started or died early; **delisted companies** added back into the small-cap universe (Tiingo list + Alpaca prices; 913 joined it) and the viral-peak lead re-tested on it: unchanged, -1.6% vs SPY over 5 days, t -3.6; earlier, 2026-12-08: My holdings: **funds looked through** (VOO/QQQ sectors and top holdings count toward your names), a **too concentrated** heads-up (one sector or theme above 40%), and **Coinbase balances** from a View-only key, display only; earlier: dashboard **My holdings** tab: your own long-term positions (watch only) with sector exposure on the graph and nightly heads-ups, optional email; earlier: **SentimentTrader dashboard** (stage 11): a static site on GitHub Pages fed by an encrypted nightly summary; earlier the same day: two WSB-trained NLP judges, `wsb` and `conviction` (stage 2b); reused free tools: **luck tests** next to the pass bar (false discovery rate with
 statsmodels, data-snooping test with arch) plus a research re-rank of every near-miss; nightly **data checks** with
 pandera; **Alpaca daily bars** fill prices Yahoo fails to return; earlier the same day: stock relationship **graph**: industry, co-movement, 10-K supply-chain and shared-director
 layers, turned into 22 neighbor inputs, plus 14 **domain** inputs (sector and sub-industry as their own series); earlier: small-cap test universe: point-in-time Russell 2000 from free iShares files; nightly
@@ -35,6 +35,7 @@ down. When nothing clears the bar, which is the case today, we simply hold SPY.
 flowchart TD
     subgraph IN["1. Inputs (free, collected at 6 PM ET)"]
         R[Reddit posts<br/>7 subreddits]
+        SA[Social archive, storage only<br/>wide Reddit + comments, Stocktwits,<br/>Bluesky, author ids]
         N[Alpaca news<br/>headlines]
         P[Yahoo prices<br/>S&P 500 + SPY]
         E[Earnings dates<br/>+ calendar]
@@ -43,6 +44,7 @@ flowchart TD
         A[Alt data<br/>Wikipedia views, short interest,<br/>insider + Congress filings]
         G[Stock graph<br/>industry, co-movers,<br/>10-K supply chain, shared directors]
     end
+    SA -. "research only until the holdout ends" .-> VB["2d. Social variant bake-off<br/>mentions vs attention vs tone<br/>vs tone relative to the author"]
     R & N --> NL["2b. NLP judges<br/>VADER, hype rules, FinBERT,<br/>zero-shot, small LLM<br/>tone + hype per text"]
     NL --> F
     IN --> F["2. Feature store<br/>~50 inputs per stock per day<br/>point-in-time S&P 500"]
@@ -113,7 +115,7 @@ lost days are simply redone next run. Weakness: it can only fill days the archiv
 |---|---|---|
 | collection (stages 1-4) | Reddit posts, processing, prices | it *is* collection |
 | dashboard (workflow steps after the data push) | encrypted summary + static site to GitHub Pages | **no**: runs after the data is saved, `continue-on-error`, deploy is its own job |
-| evening steps (`src/evening.py`) | snapshots, nlp, altdata, graph, model, dictionary, checks, segments, ledger, discovery, smallcap, leads, confidence, paper, shadow, report | **no**: each step is wrapped on its own, runs after collection, and a failure only marks that step FAILED in the report |
+| evening steps (`src/evening.py`) | snapshots, social (storage only), nlp, altdata, graph, model, dictionary, checks, segments, ledger, discovery, smallcap, leads, confidence, paper, shadow, report | **no**: each step is wrapped on its own, runs after collection, and a failure only marks that step FAILED in the report |
 | health check (workflow step before the data push) | `scripts/ci/health_check.py` -> `src/n_dashboard/health.py`: evening steps all ran, Reddit posts vs the last 14 runs (0 = FAIL, under 25% = WARN), subreddits that refused (a login failure looks like every one answering 401), crashed collection stages, raw feeds fresh, tonight's data checks. Saves `data/reports/health_latest.json` + `collection_history.csv`, emails a heads-up on any FAIL (optional `ALERT_*` secrets), dashboard shows a banner. `run_summary.py` turns the run red on FAIL | **no**: `continue-on-error`, after collection |
 | early-failure heads-up | if the run dies before the data pull (install, secrets), one email right away | **no** |
 | watchdog (`.github/workflows/nightly-watchdog.yml`, 17:40 UTC) | `scripts/ci/watchdog.py` reads the nightly runs from GitHub's API: no run for a schedule more than 14 h old (GitHub often starts the nightly, and the watchdog itself, 5-13 h late, so a younger slot waits for the next day's check), still running after 6 h, ended before its own checks, or workflow disabled -> email + red. Also calls "enable workflow" on both schedules daily, so GitHub's 60-days-without-activity rule can't switch them off during the freeze | separate workflow |
@@ -159,6 +161,7 @@ worth poking at when you look for flaws.
 | Congress trades | House periodic transaction reports (PDFs) since 2016, by **filing date**; Senate off by default | free (House Clerk; Senate eFD only after you accept its terms yourself, `RTSA_SENATE_EFD=1`) | `alt/congress.py`, `sources/congress.py` |
 | Wikipedia | daily page views per company article since 2015-07 | free (Wikimedia API) | `alt/wiki.py`, `sources/wiki.py` |
 | Short interest | FINRA short shares + days to cover, twice a month since 2017-12 | free (FINRA API) | `alt/short_interest.py`, `sources/shorts.py` |
+| Social archive (storage only) | whole Reddit posts + comments with author ids (22 subreddits, every flair), Stocktwits messages (author id, self-labelled Bullish/Bearish), Bluesky posts (author DID, cashtags); feeds nothing live until the holdout ends | free (PRAW, Stocktwits public v2, Bluesky AT Protocol) | `src/a_social/` (section 1b) |
 | Stock graph | GICS sub-industries; directors and officers per company (SEC Forms 3/4/5 data sets, since 2017); customers, suppliers, partners and competitors named in 10-Ks (since 2018) | free (GitHub CSV, SEC; needs `RTSA_SEC_USER_AGENT`) | `src/m_graph/` |
 
 Weaknesses and bottlenecks:
@@ -199,6 +202,70 @@ Weaknesses and bottlenecks:
   consolidated feed, IEX-only if refused; `RTSA_ALPACA_PRICES=0` turns it off). Every fill is logged
   (`data/market/price_fallback_log.csv`) and shows as a WARN in the report, because Alpaca's numbers can differ
   slightly from Yahoo's (volume, dividend adjustment). Options and earnings dates still come from Yahoo only.
+
+### 1b. Social archive (store everything, decide later; storage only)
+
+`src/a_social/` (`collect.py` = evening step `social`, `reddit_archive.py`, `stocktwits.py`, `bluesky.py`,
+`archive.py`, `tags.py`, `watchlist.py`), storage in `data/social_archive/<YYYY-MM>/<kind>/<day>.csv.gz`, cursors
+in `data/social_state/`.
+
+Why: the live inputs only keep ticker mentions per post, and the data is the bottleneck (months, not years). Ideas
+like "GameStop memes spill over to weaker names" or "this author is usually sarcastic" need whole texts, threads and
+authors with real history. So from 2026-12-11 the nightly stores raw posts from more places, **without feeding
+the model, the ledger or the paper book** (feature freeze until the locked holdout ends). What is worth turning
+into an input is decided later, on months of data, by the variant bake-off (2d).
+
+1. **Wide Reddit** (`reddit_archive.py`, same PRAW login as the 6 PM collector, which is not touched): the 7 core
+   subreddits plus 15 storage-only ones where early small-cap/meme attention tends to show (pennystocks,
+   smallstreetbets, Shortsqueeze, options, StockMarket, Daytrading, wallstreetbetsELITE, Superstonk,
+   RobinHoodPennyStocks, thetagang, dividends, Wallstreetbetsnew, biotechplays, weedstocks, SPACs), **every flair**.
+   Posts: title + body (10k chars), author id (t2_...), flair, score / comments / upvote ratio as of that night, link
+   domain. Comments are fetched one night later (thread has formed), up to 60 per post, top-sorted with replies, each
+   with its own author id, created time, parent and score; busiest threads first within the time budget.
+2. **Stocktwits** (`stocktwits.py`): free public v2 symbol streams, no key, ~170 requests a night (its public limit is
+   ~200 an hour). Terms (Dec 2026): the developer portal takes **no new registrations** and full streams/sentiment are
+   enterprise-only; the keyless endpoints still answer light use but may be blocked at any time, in which case the
+   collector logs `blocked` and the night carries on. Keeps the author's own Bullish/Bearish label, followers and
+   lifetime message count. Each symbol returns the newest 30 messages (2 pages max), so busy names are a sample.
+3. **Bluesky** (`bluesky.py`): the open AT Protocol search, no key. `$TICKER` queries (kept only if the post really
+   carries that cashtag) for the watchlist plus 8 broad market phrases. Keeps the author DID (permanent), the handle,
+   the client's created time and the index time (`indexed_utc`, the honest "known at" time: created times can be
+   back-dated). If Bluesky refuses logged-out search (it has done so to shed load), the optional `BSKY_HANDLE` +
+   `BSKY_APP_PASSWORD` secrets (free account + app password) route the same search through the account.
+4. **Which tickers** (`watchlist.py`, per source): the platform's own trending list, then Reddit's most mentioned of
+   the last 3 days, then the leads watchlist, then a rotating slice of the S&P 500 + small-cap universe.
+5. **Every row** has the same core columns (platform, id, author_id, author_name, created_utc, collected_utc,
+   community, text, tickers, tags) plus source extras. A row is written once, first-seen wins, so engagement is what
+   was visible that night, never a later, bigger number. `tags` are cheap versioned theme tags (meme, dd, hype,
+   sarcasm, news, question, loss, gain; `TAG_VERSION`) so later tests can slice by theme without re-reading texts.
+6. **Storage.** Not in the nightly snapshot (already ~660 MB): one encrypted release asset per month,
+   `social-YYYY-MM.tar.gz.enc` (`data_store.py social-pull` / `social-push`), replaced in place while the month is
+   open (upload under a temporary name, delete, rename), refused if it would shrink or if that month wasn't pulled.
+7. **Budget.** 25 minutes for the whole step (`RTSA_SOCIAL_BUDGET_MIN`): Reddit 60% (a quarter posts, the rest
+   comments), Bluesky 25%, Stocktwits 15%. `RTSA_SOCIAL=0` turns it off; `RTSA_SOCIAL_SOURCES` picks collectors.
+8. **Reddit authors for the past** (`reddit_authors.py`, research jobs only): the live collector never kept authors,
+   so the ~10 months of stored posts get theirs from the free Arctic Shift archive (500 ids a request, resumable) into
+   `data/nlp/reddit_post_authors.csv.gz`. That makes the author variants testable on the pre-holdout period now.
+9. **X / Twitter: not collected.** Its API has no free read tier: pay-per-use at **$0.005 per post read** (3M reads a
+   month cap; ~$150 a month for 1,000 posts a day, ~$1,500 for 10,000). Revisit once the model is at least
+   inconsistently profitable (Colin, 2026-12-11).
+10. **Weekly digest** (`src/n_dashboard/digest.py`, from the health check on Sundays): nights run, Reddit posts,
+   failed steps, social rows per source, blocked collectors; emailed with the `ALERT_*` secrets, always written to
+   `data/reports/digest_latest.md`. A bad night still emails the same evening.
+
+Weaknesses and bottlenecks:
+- **New data can't be tested until June 2027.** Everything collected from 2026-12-07 sits inside the locked holdout,
+  so research can't score it before the final test (2027-06-17). Only Reddit history (with backfilled authors) and a
+  Bluesky history backfill (`nlp-bakeoff` task `social_backfill`, engagement not point-in-time) are testable now.
+- **Stocktwits may disappear.** Keyless access is unofficial and capped; if it stays blocked, the alternatives are
+  more Bluesky/Reddit depth (both open) rather than a paid feed.
+- **Bluesky finance talk is thin** next to X and Stocktwits; cashtag volume for most S&P 500 names is a few posts a day.
+- **Tickers in archive rows are cashtags only.** Reddit mostly names tickers without `$`; the full extractor with the
+  collision gate runs in research when needed (stored Reddit history already has it).
+- **Sampling.** Busy Stocktwits names get 60 messages a night; Reddit comments are capped at 60 a thread and by
+  the time budget (a backlog older than 4 days is dropped). Counts from the archive are "who is talking", not totals.
+- **Archive cursors live in the main snapshot, rows in the monthly asset.** If the social push fails but the main push
+  succeeds, that night's rows are lost (the cursor already moved past them). Rare; visible in the digest.
 
 ### 2. Feature store (organizing the inputs)
 
@@ -448,6 +515,39 @@ Weaknesses and bottlenecks:
 - **Comments aren't stored for old posts**, and most meme language lives in comments; only ~half of WSB posts
   (title + body) contain any meme words.
 - **Hand-written lexicon:** misses new slang until someone adds it; sarcasm detection is only marker-based.
+
+### 2d. Social variant bake-off (does reading the author beat counting mentions?)
+
+`src/l_nlp/variants.py`, `scripts/eval/social_variants.py`, Actions > nlp-bakeoff > task `social_variants`
+(or `social_backfill` to first walk Bluesky history) -> `data/pipeline/social_variants/latest_<universe>.md`.
+Research only: runs on `holdout.clip_for_research`, never feeds the live model.
+
+The question (Colin, 2026-12-11): find the underlying **focus** behind posts rather than matching each person's tone,
+because the same words mean different things from a joker and from a serious poster. The same posts are read four
+ways early on, then go down **one shared funnel**:
+
+| variant | features | idea |
+|---|---|---|
+| mentions | `mentions_1d`, `mentions_5d`, `mentions_accel` | plain counts: the baseline everything else must beat |
+| attention | `authors_5d`, `new_authors_5d`, `breadth_5d`, `author_spread_5d` | tone-free focus: how many *different* people, how many are new to this stock (attention shifting), one voice vs a crowd, how many communities |
+| tone | `tone_5d` (VADER), `hype_5d` (hype rules), `meme_5d`, `tone_x_attention` | what the words say |
+| author | `tone_dev_5d`, `meme_dev_5d`, `serious_attention_5d`, `sarcasm_adj_tone_5d` | the words relative to the author's own habit: tone or meme-ness above *their* usual, attention from usually-serious people, tone with habitual jokers down-weighted |
+| selflabel | `bull_share_5d` | Stocktwits' own Bullish/Bearish tags (once that history exists) |
+
+Funnel, the same for every variant: a post counts for day D only if made before D's 6 PM run; point-in-time S&P 500
+universe and the small-cap universe; whole-sample rank IC and walk-forward out-of-sample status at 1, 2 and 5 days vs
+SPY; **one** pass bar for every feature x horizon tried; Benjamini-Hochberg q-values; and an **"adds over mentions"**
+check (`resid_t`: the IC left after removing what `mentions_5d` explains, per day on ranks). Author habits use only
+the author's *earlier* posts (expanding mean, shrunk toward everyone's earlier average with weight 5, at least 2
+earlier posts), so nothing looks ahead. The report also shows how much of the data each variant can use (share of
+mentions with a known author, per platform) and how alike the variants are (rank correlation).
+
+Weaknesses and bottlenecks:
+- **Pre-holdout data only** (see 1b): ~10 months of Reddit (+ Bluesky if backfilled). Most authors have few earlier
+  posts, so author habits are shrunk heavily toward the crowd at first.
+- 17 features x 3 horizons = 51 tests, so the bar is ~t 3.0: only a strong effect can pass this early.
+- Tone is VADER + hand rules (cheap and consistent across platforms); a learned author-specific model would be the
+  next step only if the simple author variant shows anything.
 
 ### 3. Label (what "good" means)
 
@@ -870,6 +970,10 @@ Weaknesses and bottlenecks:
    secrets, the dashboard banner and red run don't.
 10. **Small-cap leads trade before they pass.** That is deliberate (learn from real picks), capped by the
    discovery sleeve ($200 in total) and self-correcting, but its live record is a small sample for months.
+11. **New social sources are untestable until June 2027.** Stocktwits, Bluesky and the wide Reddit archive started
+   2026-12-11, inside the locked holdout, so they are stored, not scored (1b). The variant bake-off (2d) uses Reddit
+   history with backfilled authors meanwhile. Stocktwits' keyless access may be blocked at any time; X costs
+   $0.005 a post read and waits until the model earns.
 
 ## Where the files are
 
@@ -886,6 +990,8 @@ Weaknesses and bottlenecks:
 | luck tests, data checks | `src/i_pipeline/luck.py`, `luck_eval.py`, `checks.py`, `scripts/eval/luck_eval.py` |
 | event studies, feature dictionary | `src/i_pipeline/event_study.py`, `dictionary.py`, `scripts/eval/run_alt_inputs.py`, `docs/FEATURES.md` |
 | NLP judges + bake-off | `src/l_nlp/`, `src/i_pipeline/sources/nlp.py`, `scripts/eval/nlp_bakeoff.py` |
+| social archive (storage only), weekly digest | `src/a_social/` (`collect.py`, `reddit_archive.py`, `stocktwits.py`, `bluesky.py`, `reddit_authors.py`, `archive.py`, `tags.py`), `src/n_dashboard/digest.py`, `scripts/ci/data_store.py social-pull/social-push` |
+| social variant bake-off | `src/l_nlp/variants.py`, `scripts/eval/social_variants.py` |
 | WSB slang, meme + crowd spread | `src/l_nlp/slang.py`, `src/l_nlp/meme_eval.py`, `src/i_pipeline/sources/crowd.py`, `scripts/eval/meme_eval.py` |
 | paper trading | `src/h_trade/` |
 | dashboard | `src/n_dashboard/export.py`, `scripts/ci/build_dashboard.py`, `scripts/ci/dashboard_demo.py`, `../dashboard/` (site), `../.github/workflows/dashboard.yml` |
