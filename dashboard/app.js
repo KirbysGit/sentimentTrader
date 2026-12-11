@@ -1,4 +1,4 @@
-/* SentimentTrader dashboard: a static page that reads one JSON summary of the nightly run.
+/* Scrip dashboard (formerly SentimentTrader): a static page that reads one JSON summary of the nightly run.
    data.enc.json (published) is decrypted here with the Web Crypto API: PBKDF2-SHA256 -> AES-256-GCM,
    the same recipe as backend/src/n_dashboard/export.py. data.json is the local, unencrypted preview.
    ?demo loads demo.json (synthetic numbers) so the layout can be seen before the first real run. */
@@ -17,6 +17,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const isNum = (v) => typeof v === "number" && isFinite(v);
 const fx = (v, d = 2) => (isNum(v) ? v.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d }) : "–");
 const sgn = (v, d = 2, unit = "%") => (isNum(v) ? (v > 0 ? "+" : v < 0 ? "−" : "") + fx(Math.abs(v), d) + unit : "–");
+const money0 = (v) => (isNum(v) ? "$" + Math.round(v).toLocaleString() : "–");
 const money = (v) => (isNum(v) ? "$" + fx(v, 2) : "–");
 const int = (v) => (isNum(v) ? Math.round(v).toLocaleString() : "–");
 const pctOf = (v, d = 0) => (isNum(v) ? fx(100 * v, d) + "%" : "–");
@@ -82,9 +83,9 @@ async function boot() {
 function unlock(blob) {
   app.innerHTML = `
     <div class="unlock">
-      <svg viewBox="0 0 32 32" width="44" height="44" aria-hidden="true"><rect width="32" height="32" rx="8" class="brand-tile"/><path d="M6 21l6-6 5 4 9-10" class="brand-line"/></svg>
-      <h1>SentimentTrader</h1>
-      <p>Tonight's numbers are encrypted. Enter the dashboard passphrase (the DASHBOARD_PASSPHRASE secret).</p>
+      <img class="logo-dark" src="brand/scrip-stacked-dark.svg" alt="Scrip" height="120">
+      <img class="logo-light" src="brand/scrip-stacked-light.svg" alt="Scrip" height="120">
+      <p>Your numbers are encrypted. Enter the dashboard passphrase (the DASHBOARD_PASSPHRASE secret).</p>
       <form id="uf">
         <input type="password" id="pw" placeholder="Passphrase" autocomplete="current-password" autofocus required>
         <label class="rem"><input type="checkbox" id="rem" checked> Remember on this device</label>
@@ -123,16 +124,16 @@ function start() {
   const m = DATA.meta || {};
   const lastRun = DATA.runs?.recent?.[0];
   const nBad = runFailures(lastRun);
-  $("#fresh").innerHTML = (MODE === "demo" ? `<span class="pill warn">demo data</span>` : MODE === "preview" ? `<span class="pill info">local preview</span>` : "")
-    + (lastRun ? ` <span class="pill ${nBad ? "bad" : "good"}">${nBad ? nBad + " step" + (nBad > 1 ? "s" : "") + " failed" : "last run ok"}</span>` : "")
-    + ` <span title="${esc(m.generated_at)}">updated ${esc(when(m.generated_at))}</span>`;
+  $("#fresh").innerHTML = (MODE === "demo" ? `<span class="pill info">demo</span>` : MODE === "preview" ? `<span class="pill info">local preview</span>` : "")
+    + (nBad ? `<a class="pill bad" href="#runs" style="text-decoration:none">${nBad} step${nBad > 1 ? "s" : ""} failed</a>` : "")
+    + `<span title="${esc(m.generated_at)}">Updated ${esc(when(m.generated_at))}</span>`;
   window.addEventListener("hashchange", route);
   route();
 }
 
 // ---------------------------------------------------------------- theme
 function initTheme() {
-  const t = localStorage.getItem(THEME_KEY) || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+  const t = localStorage.getItem(THEME_KEY) || "dark";   // Scrip is dark-first (brand kit); light is one click away
   document.documentElement.dataset.theme = t;
   $("#theme").addEventListener("click", () => {
     const n = document.documentElement.dataset.theme === "light" ? "dark" : "light";
@@ -145,17 +146,30 @@ function initTheme() {
 
 // ---------------------------------------------------------------- router
 const PAGES = { overview: pageOverview, flow: pageFlow, runs: pageRuns, performance: pagePerformance, signals: pageSignals, hype: pageHype, graph: pageGraph, holdings: pageHoldings };
+// five top-level sections; Research and System hold several pages behind a small sub-nav (the hash routes are unchanged)
+const GROUP = { overview: "overview", holdings: "holdings", performance: "performance", signals: "research", hype: "research", graph: "research", flow: "system", runs: "system" };
+const SUBNAV = { research: [["signals", "Signals"], ["hype", "Crowd and news"], ["graph", "Graph"]], system: [["flow", "How it flows"], ["runs", "Nightly runs"]] };
 let teardown = null;
 function route() {
   const id = (location.hash.slice(1).split("/")[0] || "overview");
   const page = PAGES[id] ? id : "overview";
-  document.querySelectorAll("#tabs a").forEach((a) => a.classList.toggle("on", a.getAttribute("href") === "#" + page));
+  const group = GROUP[page];
+  document.querySelectorAll("#tabs a").forEach((a) => {
+    const on = a.dataset.group === group;
+    a.classList.toggle("on", on);
+    if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  });
   if (teardown) { teardown(); teardown = null; }
   hideTip();
-  const banner = MODE === "demo" ? `<div class="banner"><span class="pill warn">demo</span> Synthetic numbers to show the layout. Nothing here is real.</div>` : "";
-  const errs = Object.entries(DATA.meta?.errors || {});
-  const errBanner = errs.length ? `<div class="banner"><span class="pill bad">export</span> ${errs.length} section${errs.length > 1 ? "s" : ""} couldn't be built tonight: ${esc(errs.map(([k]) => k).join(", "))}.</div>` : "";
-  app.innerHTML = banner + healthBanner() + errBanner + `<div id="page"></div>`;
+  const banner = MODE === "demo" ? `<div class="banner" style="border-left-color:var(--accent)">Demo data: synthetic numbers to show the layout. Nothing here is real.</div>` : "";
+  const sub = SUBNAV[group] ? `<nav class="subnav" aria-label="${group}">${SUBNAV[group].map(([k, l]) => `<a href="#${k}" class="${k === page ? "on" : ""}"${k === page ? ' aria-current="page"' : ""}>${l}</a>`).join("")}</nav>` : "";
+  // the Overview carries its own "Needs attention" list, so the page-wide banners only show on the detail pages
+  let extra = "";
+  if (page !== "overview") {
+    const errs = Object.entries(DATA.meta?.errors || {});
+    extra = healthBanner() + (errs.length ? `<div class="banner">${errs.length} section${errs.length > 1 ? "s" : ""} couldn't be built tonight: ${esc(errs.map(([k]) => k).join(", "))}.</div>` : "");
+  }
+  app.innerHTML = banner + extra + sub + `<div id="page"></div>`;
   teardown = PAGES[page]($("#page")) || null;
   window.scrollTo(0, 0);
 }
@@ -392,52 +406,158 @@ function pageFlow(root) {
 }
 
 // ---------------------------------------------------------------- Overview
+// The landing page answers four questions and nothing else: how is my money doing against SPY, does anything need
+// me, what changed tonight, and what do I hold. Everything else is one click away (Portfolio, Paper book, Research,
+// System). Keep it that way: a new section goes on a drill-down page, and at most one line here.
+let OV_RANGE = "all";
+const RANGES = [["1m", "1M", 22], ["3m", "3M", 66], ["all", "All", Infinity]];
+const ICON = {
+  ok: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  info: `<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3" fill="currentColor"/></svg>`,
+  warn: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2l6.5 11.5h-13z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 6.5v3.2M8 11.6v.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
+  bad: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l6.5 6.5-6.5 6.5-6.5-6.5z" fill="currentColor"/><path d="M8 5v3.6M8 10.6v.1" stroke="var(--surface)" stroke-width="1.6" stroke-linecap="round"/></svg>`,
+  trade: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6h9l-2.5-2.5M13 10H4l2.5 2.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+};
+const WORD = { ok: "ok", info: "note", warn: "heads-up", bad: "problem", trade: "trade" };
+function itemRow(it) {
+  const ic = it.icon || it.tone;
+  return `<li><span class="ic ${it.tone}" title="${WORD[it.tone] || ""}">${ICON[ic] || ICON.info}<span class="sr">${WORD[it.tone] || ""}</span></span>
+    <span>${it.text}${it.why ? `<span class="why">${it.why}</span>` : ""}</span>
+    ${it.href ? `<a href="${it.href}" aria-label="Details">→</a>` : "<span></span>"}</li>`;
+}
+const cleanSignal = (id) => esc(String(id || "").replace(/^input\./, "").replace(/_/g, " "));
+
+/* What needs the reader, worst first. Problems with the system and heads-ups on their own money; nothing else. */
+function attentionItems() {
+  const out = [];
+  const gen = Date.parse(DATA.meta?.generated_at || "");
+  const ageH = isFinite(gen) ? (Date.now() - gen) / 3.6e6 : NaN;
+  if (MODE !== "demo" && ageH > 36) out.push({ tone: "bad", text: `No nightly update for ${Math.floor(ageH / 24)} day${ageH >= 48 ? "s" : ""}`, why: "Numbers below are from the last run that finished. Check Actions › nightly.", href: "#runs" });
+  const probs = DATA.health?.problems || [];
+  const isDataCheck = (p) => String(p.check).startsWith("check:") || p.check === "data checks";
+  probs.filter((p) => p.level === "FAIL" && !isDataCheck(p)).forEach((p) => out.push({ tone: "bad", text: `Nightly run: ${esc(p.check)}`, why: esc(p.detail), href: "#runs" }));
+  if (!probs.some((p) => p.level === "FAIL" && !isDataCheck(p))) {
+    const nBad = runFailures(DATA.runs?.recent?.[0]);
+    if (nBad) out.push({ tone: "bad", text: `${nBad} nightly step${nBad > 1 ? "s" : ""} failed`, why: "The rest of the run carried on.", href: "#runs" });
+  }
+  const errs = Object.keys(DATA.meta?.errors || {});
+  if (errs.length) out.push({ tone: "warn", text: `${errs.length} section${errs.length > 1 ? "s" : ""} of this page couldn't be built`, why: esc(errs.join(", ")), href: "#runs" });
+  const alerts = DATA.holdings?.alerts || [];
+  const sorted = [...alerts].sort((x, y) => (y.level === "WARN") - (x.level === "WARN"));
+  sorted.slice(0, 4).forEach((al) => out.push({
+    tone: al.level === "WARN" ? "warn" : "info",
+    text: al.ticker === "ACCOUNT" ? `Your account: ${esc(ALERT_NAME[al.kind] || al.kind)}` : `<span class="tk">${esc(al.ticker)}</span> · ${esc(ALERT_NAME[al.kind] || al.kind)}`,
+    why: esc(al.detail), href: "#holdings" }));
+  if (sorted.length > 4) out.push({ tone: "info", text: `${sorted.length - 4} more heads-up${sorted.length > 5 ? "s" : ""} on your holdings`, href: "#holdings" });
+  return out;
+}
+
+/* What changed tonight, in sentences: trades, the model's call, signals that moved, new leads, the run itself. */
+function tonightItems() {
+  const out = [];
+  const dec = DATA.paper?.decisions || [];
+  const trades = dec.filter((d) => d.action && !/^hold/i.test(d.action));
+  if (trades.length) trades.slice(0, 3).forEach((d) => out.push({ tone: "info", icon: "trade", text: `${/sell|exit|close/i.test(d.action + d.side) ? "Sold" : "Bought"} <span class="tk">${esc(d.ticker)}</span> ${isNum(d.usd) && d.usd ? money(Math.abs(d.usd)) : ""}`, why: esc(d.reason || ""), href: "#performance" }));
+  else if (dec.length || DATA.paper?.last_run) out.push({ tone: "ok", text: "No trades in the paper book", why: "Positions unchanged.", href: "#performance" });
+  const P = DATA.picks || {}, counts = DATA.inputs?.counts || {};
+  const tested = Object.values(counts).reduce((a, b) => a + b, 0);
+  if (P.holding_spy !== false) out.push({ tone: "info", text: "No stock picks tonight, holding SPY", why: tested ? `${int(counts.PASS || 0)} of ${int(tested)} inputs beat SPY on months they never saw. Picks start once one does.` : "Nothing passes its test yet.", href: "#signals" });
+  else out.push({ tone: "info", text: `${int((P.picks || []).length)} stock picks: ${(P.picks || []).slice(0, 5).map((p) => `<span class="tk">${esc(p.ticker)}</span>`).join(", ")}`, href: "#signals" });
+  const ev = DATA.ledger?.events || [];
+  const newest = ev.map((e) => e.date).sort().pop();
+  const recent = ev.filter((e) => newest && (Date.parse(newest) - Date.parse(e.date)) / 864e5 <= 2);
+  recent.slice(0, 2).forEach((e) => {
+    const verb = { ACTIVE: "now counts", DOWNWEIGHTED: "turned down", PARKED: "parked", WARMING_UP: "warming up" }[e.to] || String(e.to || "").toLowerCase();
+    out.push({ tone: "info", text: `Signal <b>${cleanSignal(e.signal_id)}</b> ${verb}`, why: esc(e.reason || ""), href: "#signals" });
+  });
+  const W = [...(DATA.leads?.watchlist || [])].sort((a, b) => (b.confidence || 0) - (a.confidence || 0));
+  if (W.length) out.push({ tone: "info", text: `${W.length} small-cap lead${W.length > 1 ? "s" : ""} on the watchlist`, why: `Strongest: ${esc(W[0].ticker)} at ${pctOf(W[0].confidence)} confidence. Research only, not bought.`, href: "#hype" });
+  const probs = DATA.health?.problems || [];
+  const isDataCheck = (p) => String(p.check).startsWith("check:") || p.check === "data checks";
+  const quiet = probs.filter((p) => p.level !== "FAIL" || isDataCheck(p));
+  if (quiet.length) out.push({ tone: "info", text: `${quiet.length} data note${quiet.length > 1 ? "s" : ""} from tonight's checks`, why: esc(quiet[0].detail ? `${String(quiet[0].check).replace(/^check:\s*/, "")}: ${quiet[0].detail}` : quiet[0].check), href: "#runs" });
+  const r0 = DATA.runs?.recent?.[0];
+  if (r0) { const nBad = runFailures(r0), n = Object.keys(r0.steps || {}).length; out.push({ tone: nBad ? "bad" : "ok", text: nBad ? `Nightly run finished with ${nBad} failed step${nBad > 1 ? "s" : ""}` : "Nightly run finished cleanly", why: `${n} steps in ${Math.round((r0.secs || 0) / 60)} min, ${esc(when(r0.when))}`, href: "#runs" }); }
+  return out;
+}
+
+function rebase(vals, i0) {
+  const b = vals[i0];
+  return vals.map((v, i) => (i < i0 || !isNum(v) || !isNum(b) ? null : 100 * ((1 + v / 100) / (1 + b / 100) - 1)));
+}
+
 function pageOverview(root) {
   const e = equitySeries(), last = e.last || {};
-  const runs = DATA.runs?.recent || [];
-  const r0 = runs[0];
-  const inp = DATA.inputs || {}, counts = inp.counts || {};
-  const totalInputs = Object.values(counts).reduce((a, b) => a + b, 0);
-  const ledger = DATA.ledger?.counts || {};
-  const picks = DATA.picks || {};
-  const checks = (DATA.checks || []).filter((c) => c.level !== "OK");
-  const hype = (DATA.hype?.reddit || []).slice(0, 6);
-  const series = DATA.hype?.reddit_series?.series || {};
-  const watch = (DATA.leads?.watchlist || []).slice(0, 5);
+  const H = DATA.holdings || {};
+  const vs = last["book_vs_spy_%"];
+  const dec = DATA.paper?.decisions || [];
+  const held = dec.filter((d) => isNum(d.target_usd) && d.target_usd > 0).sort((a, b) => b.target_usd - a.target_usd);
+  const bookVal = last.book_value || DATA.paper?.last_run?.book_value;
+  const heldTxt = held.length ? held.slice(0, 3).map((d) => esc(d.ticker)).join(", ") + (held.length > 3 ? ` +${held.length - 3}` : "") : "–";
+  const heldFoot = held.length === 1 && isNum(bookVal) ? "100% of the book" : held.length ? `${held.length} positions` : "";
+  const start = e.dates[0];
+  const verdict = !isNum(vs) ? "The paper book has no history yet. It starts with the first nightly run that trades."
+    : Math.abs(vs) < 0.25 ? `Level with SPY since ${esc(shortDate(start))}.`
+    : vs > 0 ? `<b class="up">Ahead of SPY</b> by ${fx(vs)} points since ${esc(shortDate(start))}.`
+    : `<b class="down">Behind SPY</b> by ${fx(Math.abs(vs))} points since ${esc(shortDate(start))}.`;
+  const why = DATA.picks?.holding_spy !== false && held.length === 1 && held[0].ticker === "SPY"
+    ? ` <span class="muted">It now holds SPY and will keep doing so until a signal proves itself.</span>` : "";
+  const att = attentionItems(), ton = tonightItems();
+  const thru = DATA.meta?.prices_through;
 
-  const hAlerts = DATA.holdings?.alerts || [];
-  const hBanner = hAlerts.length ? `<a class="banner" href="#holdings" style="text-decoration:none;color:inherit"><span class="pill ${hAlerts.some((a) => a.level === "WARN") ? "warn" : "info"}">your holdings</span> ${hAlerts.length} heads-up${hAlerts.length > 1 ? "s" : ""} tonight: ${esc([...new Set(hAlerts.map((a) => (a.ticker === "ACCOUNT" ? "concentration" : a.ticker)))].slice(0, 6).join(", "))} →</a>` : "";
-  root.innerHTML = hBanner + head("Overview", "Where the paper book stands, what ran tonight, and what the crowd is talking about.") + `
-    <div class="grid g4">
-      ${statTile("Paper book", money(last.book_value), `<span class="${tone(last["book_return_%"])}">${sgn(last["book_return_%"])}</span> since ${esc(shortDate(e.dates[0]))}`)}
-      ${statTile("Versus SPY", sgn(last["book_vs_spy_%"], 2, " pts"), `SPY ${sgn(last["spy_return_%"])} over the same time`, tone(last["book_vs_spy_%"]))}
-      ${statTile("Last nightly run", r0 ? (runFailures(r0) ? `${runFailures(r0)} failed` : "All ok") : "–", r0 ? `${esc(when(r0.when))} · ${Object.keys(r0.steps).length} steps · ${Math.round(r0.secs / 60)} min` + (DATA.runs?.collection?.status === "FAILED" ? ` · <span class="down">collection failed</span>` : "") : "", runFailures(r0) ? "down" : "")}
-      ${statTile("Inputs passing", `${int(counts.PASS || 0)}<span class="muted" style="font-size:16px"> / ${int(totalInputs)}</span>`, isNum(inp.pass_bar) ? `pass bar t ≥ ${fx(inp.pass_bar)} out of sample` : "out-of-sample test, re-checked monthly")}
+  const pos = (H.positions || []).slice().sort((a, b) => (b.value || 0) - (a.value || 0));
+  const maxW = Math.max(...pos.map((p) => p["weight_%"] || 0), 1);
+  const holdCard = pos.length ? `
+    <div class="hold-total"><b>${money0(H.total_value)}</b><span class="muted small">${int(H.n_positions || pos.length)} positions, watch only</span></div>
+    <div class="hold-row hold-head"><span>Name</span><span>Share of account</span><span class="r">Value</span><span class="r">5d vs SPY</span></div>
+    ${pos.slice(0, 5).map((p) => `<div class="hold-row"><span class="tk">${esc(p.ticker)}</span>
+      <span style="display:flex;align-items:center;gap:10px"><span class="w" style="flex:1"><i style="width:${(100 * (p["weight_%"] || 0) / maxW).toFixed(1)}%"></i></span><span class="num small muted" style="width:44px;text-align:right">${fx(p["weight_%"], 1)}%</span></span>
+      <span class="r">${money0(p.value)}</span><span class="r ${tone(p["ret_5d_vs_spy_%"])}">${sgn(p["ret_5d_vs_spy_%"], 1)}</span></div>`).join("")}
+    ${pos.length > 5 ? `<p class="ref"><a class="more" href="#holdings">All ${pos.length} positions, sectors and funds →</a></p>` : ""}`
+    : `<div class="calm">${ICON.info}<span>No holdings loaded. Paste a Fidelity positions export into the <code>HOLDINGS_CSV</code> secret to see them here.</span></div>`;
+
+  root.innerHTML = `<div class="ov">
+    <p class="ov-date">${esc(new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }))}${thru ? `<span>·</span><span>Prices through the ${esc(shortDate(thru))} close. Updated once a night, not live.</span>` : ""}</p>
+    <section class="card hero" aria-label="Paper book vs SPY">
+      <div class="hero-top">
+        <div class="hero-nums">
+          <div><div class="k-label">Paper book</div><div class="k-big">${money(bookVal)}</div><div class="k-foot"><span class="${tone(last["book_return_%"])}">${sgn(last["book_return_%"])}</span> since ${esc(shortDate(start))}</div></div>
+          <div><div class="k-label">vs SPY</div><div class="k-mid ${tone(vs)}">${sgn(vs, 2, " pts")}</div><div class="k-foot">SPY ${sgn(last["spy_return_%"])}</div></div>
+          <div><div class="k-label">Holding</div><div class="k-mid">${heldTxt}</div><div class="k-foot">${heldFoot}</div></div>
+        </div>
+        <div class="seg small" role="group" aria-label="Chart range">${RANGES.map(([k, l]) => `<button data-r="${k}" class="${OV_RANGE === k ? "on" : ""}" aria-pressed="${OV_RANGE === k}">${l}</button>`).join("")}</div>
+      </div>
+      <p class="verdict">${verdict}${why}</p>
+      <div class="chart-wrap" id="eq"></div>
+      <p class="ref">$1,000 of practice money on Alpaca paper trading, compared with simply holding SPY. <a class="more" href="#performance">Trades and exit rules →</a></p>
+    </section>
+    <div class="ov-cols">
+      <section class="card" aria-label="Needs attention">
+        <div class="sec-h"><h2>Needs attention</h2>${att.length ? `<span class="muted small">${att.length}</span>` : ""}</div>
+        ${att.length ? `<ul class="items">${att.map(itemRow).join("")}</ul>` : `<div class="calm"><span class="ic ok">${ICON.ok}</span><span>Nothing needs you tonight.</span></div>`}
+      </section>
+      <section class="card" aria-label="What changed tonight">
+        <div class="sec-h"><h2>Tonight</h2><a href="#flow">How it works →</a></div>
+        <ul class="items">${ton.map(itemRow).join("")}</ul>
+      </section>
     </div>
-    <div class="grid g21" style="margin-top:16px">
-      <div class="card"><div class="card-head"><div><h2>Paper book vs SPY</h2><p class="sub">Return since the book started, %</p></div></div><div id="eq"></div></div>
-      <div class="card">
-        <h2>Tonight's call</h2><p class="sub">${esc(picks.date ? "Signals for " + shortDate(String(picks.date).replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3")) : "Latest model run")}</p>
-        ${picks.holding_spy !== false ? `<div class="list-rows"><div class="row"><span>${pill("info", "holding SPY")}</span><span class="muted small">no input passes its test</span></div></div>`
-          : `<div class="list-rows">${(picks.picks || []).slice(0, 6).map((p) => `<div class="row"><span class="tk">${esc(p.ticker)}</span><span class="muted small">${esc(p.sleeve || "core")}</span></div>`).join("")}</div>`}
-        <h2 style="margin-top:18px">Small-cap leads</h2><p class="sub">Shortlist with confidence</p>
-        ${watch.length ? `<div class="list-rows">${watch.map((w) => `<div class="row"><span class="tk">${esc(w.ticker)}</span><span class="muted small">${esc(String(w.leads || "").replace(/[|,]/g, " · "))}</span><span class="num">${pctOf(w.confidence)}</span></div>`).join("")}</div>` : `<div class="empty">No leads tonight.</div>`}
-      </div>
-    </div>
-    <div class="grid g3" style="margin-top:16px">
-      <div class="card"><h2>Recent nightly runs</h2><p class="sub">Each bar is one evening. Red = a step failed.</p>${runs.length ? runsStrip(runs.slice(0, 21)) : `<div class="empty">No runs recorded.</div>`}
-        <h2 style="margin-top:18px">Data checks</h2>
-        ${checks.length ? `<div class="list-rows">${checks.slice(0, 5).map((c) => `<div class="row"><span>${pill(c.level, c.level)}</span><span class="small clip" style="flex:1">${esc(c.check)}</span></div>`).join("")}</div>` : `<p class="sub" style="margin:6px 0 0">${pill("OK", "all clear")}</p>`}
-      </div>
-      <div class="card"><h2>Most talked about on Reddit</h2><p class="sub">Mentions, last 7 days${DATA.hype?.reddit_as_of ? " to " + esc(shortDate(DATA.hype.reddit_as_of)) : ""}</p>
-        ${hype.length ? `<div class="list-rows">${hype.map((h) => `<div class="row"><span class="tk" style="width:56px">${esc(h.ticker)}</span>${spark(series[h.ticker])}<span class="num" style="width:52px;text-align:right">${int(h.mentions_7d)}</span><span class="num small ${tone(h["change_%"])}" style="width:56px;text-align:right">${isNum(h["change_%"]) ? sgn(h["change_%"], 0) : "new"}</span></div>`).join("")}</div>` : `<div class="empty">No Reddit data.</div>`}
-      </div>
-      <div class="card"><h2>Signal ledger</h2><p class="sub">Every input's live paper record vs SPY</p>
-        <div class="list-rows">${["ACTIVE", "WARMING_UP", "DOWNWEIGHTED", "PARKED"].map((k) => `<div class="row">${pill(k)}<span class="num">${int(ledger[k] || 0)}</span></div>`).join("")}</div>
-        ${isNum(inp.family_spa_p) ? `<p class="note">Luck test: ${inp.family_spa_p < 0.1 ? "something is probably real" : "the best input still looks like luck"} (SPA p ${fx(inp.family_spa_p)}).</p>` : ""}
-      </div>
-    </div>`;
-  const draw = () => lineChart($("#eq"), { dates: e.dates, series: [{ name: "Book", color: cssVar("--s1"), values: e.book }, { name: "SPY", color: cssVar("--neutral"), values: e.spy }], height: 250 });
+    <section class="card" aria-label="Your holdings">
+      <div class="sec-h"><h2>Your holdings</h2>${pos.length ? `<a href="#holdings">Portfolio →</a>` : ""}</div>
+      ${holdCard}
+    </section>
+  </div>`;
+  const draw = () => {
+    const n = e.dates.length, days = RANGES.find((r) => r[0] === OV_RANGE)[2];
+    const i0 = Math.max(0, n - 1 - Math.min(days, n - 1));
+    lineChart($("#eq"), { dates: e.dates.slice(i0), series: [
+      { name: "Book", color: cssVar("--s1"), values: rebase(e.book, i0).slice(i0) },
+      { name: "SPY", color: cssVar("--neutral"), values: rebase(e.spy, i0).slice(i0) }], height: 220 });
+  };
+  root.querySelectorAll(".seg [data-r]").forEach((btn) => btn.addEventListener("click", () => {
+    OV_RANGE = btn.dataset.r;
+    root.querySelectorAll(".seg [data-r]").forEach((x) => { x.classList.toggle("on", x === btn); x.setAttribute("aria-pressed", x === btn); });
+    draw();
+  }));
   draw();
   addEventListener("resize", draw);
   return () => removeEventListener("resize", draw);
@@ -459,7 +579,7 @@ function pageRuns(root) {
   const steps = [];
   runs.forEach((r) => Object.keys(r.steps).forEach((s) => { if (!steps.includes(s)) steps.push(s); }));
   const coll = DATA.runs?.collection;
-  root.innerHTML = head("Runs", "The nightly GitHub Actions job and each evening step it ran. Click a row for the step details.") + `
+  root.innerHTML = head("Nightly runs", "The nightly GitHub Actions job and each evening step it ran. Click a row for the step details.") + `
     <div class="card flush"><div class="card-head"><div><h2>GitHub Actions</h2><p class="sub">Live from the public API: the last nightly runs as GitHub saw them</p></div></div><div id="gh"><div class="empty">Loading…</div></div></div>
     <div class="grid g21" style="margin-top:16px">
       <div class="card flush"><h2>Evening steps</h2><p class="sub">✓ ok · ✕ failed · blank = didn't run</p>
@@ -519,7 +639,7 @@ function pagePerformance(root) {
   const shDates = [...new Set(sh.map((r) => r.date))].sort();
   const pr = DATA.paper?.last_run;
   const sl = DATA.discovery?.sleeve || {};
-  root.innerHTML = head("Performance", "The $1,000 Alpaca paper book against simply holding SPY, plus the exit-rule shadow books and the discovery sleeve.") + `
+  root.innerHTML = head("Paper book", "The $1,000 Alpaca paper book against simply holding SPY, plus the exit-rule shadow books and the discovery sleeve.") + `
     <div class="grid g4">
       ${statTile("Book value", money(last.book_value), `<span class="${tone(last["book_return_%"])}">${sgn(last["book_return_%"])}</span> total`)}
       ${statTile("SPY, same period", sgn(last["spy_return_%"]), "the bar to beat")}
@@ -568,7 +688,7 @@ function pageSignals(root) {
     <div class="card flush" style="margin-top:16px"><div class="card-head"><div><h2>Signal ledger</h2><p class="sub">Each signal's live picks scored vs SPY. t_recent over the last 60 predictions sets the weight.</p></div><div style="padding-right:20px">${Object.entries(L.counts || {}).map(([k, v]) => `${pill(k, `${k.replace(/_/g, " ").toLowerCase()} ${v}`)}`).join(" ")}</div></div>
       ${table([{ k: "signal_id", label: "Signal", fmt: (v) => `<span class="small">${esc(v)}</span>` }, { k: "status", label: "Status", fmt: (v) => pill(v) }, { k: "weight_mult", label: "Weight", n: true, fmt: (v) => fx(v) }, { k: "n_resolved", label: "Scored", n: true, fmt: int }, { k: "mean_excess_5d_%", label: "Avg vs SPY", n: true, fmt: (v) => `<span class="${tone(v)}">${sgn(v)}</span>` }, { k: "hit_rate_%", label: "Hit", n: true, fmt: (v) => (isNum(v) ? fx(v, 0) + "%" : "–") }, { k: "paper_pnl_%", label: "Paper P&L", n: true, fmt: (v) => `<span class="${tone(v)}">${sgn(v)}</span>` }, { k: "t_recent", label: "t recent", n: true, fmt: (v) => fx(v) }], L.signals)}
     </div>
-    <div class="grid g21" style="margin-top:16px">
+    <div class="stack" style="margin-top:16px">
       <div class="card flush"><h2>Confidence</h2><p class="sub">${isNum(C.bar_t) ? `${int(C.n_tested)} versions judged, so a record needs t ≥ ${fx(C.bar_t)}. Expected 5-day return vs SPY with an 80% range.` : "Confidence per signal"}</p>
         ${table([{ k: "subject", label: "Signal", fmt: (v) => `<span class="small">${esc(v)}</span>` }, { k: "band", label: "Band", fmt: (v) => pill(v) }, { k: "confidence", label: "Conf.", n: true, fmt: (v) => pctOf(v) }, { k: "edge_mid_%", label: "Expected vs SPY", sort: false, fmt: (v, r) => rangeBar(r["edge_low_%"], v, r["edge_high_%"]) }, { k: "n_results", label: "n", n: true, fmt: int }], C.signals)}
       </div>
@@ -582,7 +702,7 @@ function pageSignals(root) {
 function pageHype(root) {
   const H = DATA.hype || {}, D = DATA.discovery || {}, LD = DATA.leads || {};
   const series = H.reddit_series?.series || {};
-  root.innerHTML = head("Hype", "What the crowd and the news are loud about, the lesser-known names whose attention is accelerating, and the small-cap leads.") + `
+  root.innerHTML = head("Crowd and news", "What the crowd and the news are loud about, the lesser-known names whose attention is accelerating, and the small-cap leads.") + `
     <div class="grid g2">
       <div class="card flush"><h2>Reddit attention</h2><p class="sub">Top tickers by mentions over 7 days${H.reddit_as_of ? " to " + esc(shortDate(H.reddit_as_of)) : ""}; change vs the 7 days before</p>
         ${table([{ k: "ticker", label: "Ticker", fmt: tkCell }, { k: "ticker", label: "30 days", sort: false, fmt: (v) => spark(series[v]) }, { k: "mentions_1d", label: "Today", n: true, fmt: int }, { k: "mentions_7d", label: "7 days", n: true, fmt: int }, { k: "change_%", label: "Change", n: true, fmt: (v) => (isNum(v) ? `<span class="${tone(v)}">${sgn(v, 0)}</span>` : `<span class="muted">new</span>`) }, { k: "subs", label: "Subs", n: true, fmt: int }, { k: "sentiment", label: "Tone", n: true, fmt: (v) => (isNum(v) ? `<span class="${tone(v)}">${sgn(v, 2, "")}</span>` : "–") }], H.reddit)}
@@ -830,19 +950,22 @@ const ALERT_NAME = { concentration: "concentration", reddit_spike: "Reddit spike
 function pageHoldings(root) {
   const H = DATA.holdings || {};
   if (!H.positions) {
-    root.innerHTML = head("My holdings", "Your own long-term positions: watch only, nothing here trades.") + `<div class="card"><div class="empty">No holdings loaded. Paste your Fidelity "Portfolio Positions" CSV into the HOLDINGS_CSV Actions secret (see dashboard/README.md), then run the dashboard workflow.</div></div>` + cryptoCard(H.crypto);
+    root.innerHTML = head("Portfolio", "Your own long-term positions: watch only, nothing here trades.") + `<div class="card"><div class="empty">No holdings loaded. Paste your Fidelity "Portfolio Positions" CSV into the HOLDINGS_CSV Actions secret (see dashboard/README.md), then run the dashboard workflow.</div></div>` + cryptoCard(H.crypto);
     return;
   }
   const pos = H.positions, alerts = H.alerts || [], secs = H.by_sector || [];
   const top = secs[0] || {};
   const max = Math.max(...secs.map((r) => r["weight_%"] || 0), 1);
   const stocksOnly = pos.filter((p) => !p.is_fund);
-  root.innerHTML = head("My holdings", "Your long-term positions, watch only. What you're exposed to, and heads-ups when one of your names gets loud or moves hard.", `<a class="chip on" href="#graph/holdings" style="text-decoration:none">See them on the graph →</a>`) + `
+  root.innerHTML = head("Portfolio", "Your long-term positions, watch only. What you're exposed to, and heads-ups when one of your names gets loud or moves hard.", `<a class="chip on" href="#graph/holdings" style="text-decoration:none">See them on the graph →</a>`) + `
     <div class="grid g4">
       ${statTile("Total value", money(H.total_value), `${int(H.n_positions)} positions · ${int(stocksOnly.length)} stocks`)}
       ${statTile("Biggest sector", esc(top.sector || "–"), isNum(top["weight_%"]) ? `${fx(top["weight_%"], 1)}% of the total` : "")}
       ${(() => { const top = (H.by_name || []).length ? H.by_name.slice(0, 2) : stocksOnly.slice(0, 2); return statTile("Top 2 names", esc(top.map((p) => p.ticker).join(" + ")), `${fx(top.reduce((a, p) => a + (p["weight_%"] || 0), 0), 1)}% of the total${(H.by_name || []).length ? ", funds included" : ""}`); })()}
       ${statTile("Heads-ups tonight", int(alerts.length), alerts.length ? esc([...new Set(alerts.map((a) => (a.ticker === "ACCOUNT" ? "concentration" : a.ticker)))].slice(0, 5).join(", ")) : "nothing unusual")}
+    </div>
+    <div class="card flush" style="margin-top:16px"><h2>Positions</h2><p class="sub">All accounts combined. Click a column to sort.</p>
+      ${table([{ k: "ticker", label: "Ticker", fmt: (v, r) => `<a href="#graph/holdings" class="tk" style="text-decoration:none">${esc(v)}</a>` }, { k: "description", label: "Name", fmt: (v) => `<span class="small muted clip" style="display:inline-block;max-width:240px">${esc(v)}</span>` }, { k: "sector", label: "Sector", cls: "small" }, { k: "value", label: "Value", n: true, fmt: (v) => money(v) }, { k: "weight_%", label: "Weight", n: true, fmt: (v) => fx(v, 1) + "%" }, { k: "gain_%", label: "Gain", n: true, fmt: (v) => `<span class="${tone(v)}">${sgn(v, 0)}</span>` }, { k: "ret_5d_vs_spy_%", label: "5d vs SPY", n: true, fmt: (v) => `<span class="${tone(v)}">${sgn(v, 1)}</span>` }, { k: "alerts", label: "", fmt: (v) => (v ? pill("WARN", String(v)) : "") }], pos)}
     </div>
     <div class="grid g21" style="margin-top:16px">
       <div class="card flush"><h2>Heads-ups</h2><p class="sub">Loud crowd, viral peaks, big moves vs SPY, sector swings, earnings this week. Info only.</p>
@@ -861,9 +984,7 @@ function pageHoldings(root) {
       </div>
       ${cryptoCard(H.crypto, true)}
     </div>
-    <div class="card flush" style="margin-top:16px"><h2>Positions</h2><p class="sub">All accounts combined. Click a column to sort.</p>
-      ${table([{ k: "ticker", label: "Ticker", fmt: (v, r) => `<a href="#graph/holdings" class="tk" style="text-decoration:none">${esc(v)}</a>` }, { k: "description", label: "Name", fmt: (v) => `<span class="small muted clip" style="display:inline-block;max-width:240px">${esc(v)}</span>` }, { k: "sector", label: "Sector", cls: "small" }, { k: "value", label: "Value", n: true, fmt: (v) => money(v) }, { k: "weight_%", label: "Weight", n: true, fmt: (v) => fx(v, 1) + "%" }, { k: "gain_%", label: "Gain", n: true, fmt: (v) => `<span class="${tone(v)}">${sgn(v, 0)}</span>` }, { k: "ret_5d_vs_spy_%", label: "5d vs SPY", n: true, fmt: (v) => `<span class="${tone(v)}">${sgn(v, 1)}</span>` }, { k: "alerts", label: "", fmt: (v) => (v ? pill("WARN", String(v)) : "") }], pos)}
-    </div>`;
+`;
 }
 
 function cryptoCard(c, flush = false) {

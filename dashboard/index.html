@@ -4,26 +4,30 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>SentimentTrader</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23191919'/%3E%3Cpath d='M6 21l6-6 5 4 9-10' stroke='%23338ced' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#0B1220">
+<title>Scrip</title>
+<link rel="icon" href="brand/favicon.ico" sizes="16x16 32x32">
+<link rel="icon" href="brand/app-dark.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="brand/app-dark-192.png">
+<link rel="stylesheet" href="brand/glacier.css">
 <link rel="stylesheet" href="style.css?v=dev">
 </head>
 <body>
+<a class="skip" href="#app">Skip to content</a>
 <header class="top">
   <div class="top-inner">
-    <a class="brand" href="#overview" aria-label="SentimentTrader home">
-      <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><rect width="32" height="32" rx="8" class="brand-tile"/><path d="M6 21l6-6 5 4 9-10" class="brand-line"/></svg>
-      <span>Sentiment<b>Trader</b></span>
+    <a class="brand" href="#overview" aria-label="Scrip home">
+      <img class="logo logo-dark" src="brand/scrip-horizontal-dark.svg" alt="Scrip" height="30">
+      <img class="logo logo-light" src="brand/scrip-horizontal-light.svg" alt="Scrip" height="30">
+      <img class="mark mark-dark" src="brand/scrip-symbol-dark.svg" alt="Scrip" height="26">
+      <img class="mark mark-light" src="brand/scrip-symbol-light.svg" alt="Scrip" height="26">
     </a>
     <nav class="tabs" id="tabs" aria-label="Sections">
-      <a href="#overview">Overview</a>
-      <a href="#flow">Flow</a>
-      <a href="#runs">Runs</a>
-      <a href="#performance">Performance</a>
-      <a href="#signals">Signals</a>
-      <a href="#hype">Hype</a>
-      <a href="#graph">Graph</a>
-      <a href="#holdings">Holdings</a>
+      <a href="#overview" data-group="overview">Overview</a>
+      <a href="#holdings" data-group="holdings">Portfolio</a>
+      <a href="#performance" data-group="performance">Paper book</a>
+      <a href="#signals" data-group="research">Research</a>
+      <a href="#flow" data-group="system">System</a>
     </nav>
     <div class="top-right">
       <span class="fresh" id="fresh"></span>
@@ -37,7 +41,7 @@
   </div>
 </header>
 
-<main id="app" class="wrap">
+<main id="app" class="wrap" tabindex="-1">
   <div class="loading" id="loading">Loading…</div>
 </main>
 
