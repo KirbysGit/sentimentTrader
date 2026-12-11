@@ -1,0 +1,63 @@
+# Design review panel (backend/scripts/review/panel.py): Claude proposes a change as a pull request, Gemini and a
+# skeptic reviewer look for flaws, and a GPT judge decides approve / revise / reject. Posts one comment per round.
+# Runs only on PRs labeled `design-review` (and on every push to them), plus a weekly whole-design pass that opens
+# an issue. Keys are optional repo secrets; with none set it does nothing. Never touches the nightly or its data.
+name: design-review
+
+on:
+  pull_request:
+    types: [labeled, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "PR number to review (empty = weekly whole-design pass)"
+        required: false
+  schedule:
+    - cron: "0 15 * * 0"   # Sundays 15:00 UTC = 10 AM New York in winter
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: design-review-${{ github.event.pull_request.number || inputs.pr || 'weekly' }}
+  cancel-in-progress: true
+
+jobs:
+  panel:
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'design-review')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # keys are given only to the steps that call the models
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            backend/scripts/review
+            docs
+            AGENTS.md
+            CLAUDE.md
+          sparse-checkout-cone-mode: false
+      # No Cursor / Grok Build CLI install here: its installer is an unpinned remote script, and this job holds the
+      # API keys. Add it back only as a version-pinned, checksum-verified download in a step without secrets.
+      - name: Review a pull request
+        if: github.event_name == 'pull_request' || inputs.pr != ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: python3 backend/scripts/review/panel.py pr "${{ github.event.pull_request.number || inputs.pr }}"
+      - name: Weekly whole-design pass
+        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.pr == '')
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: python3 backend/scripts/review/panel.py weekly
