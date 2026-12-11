@@ -264,6 +264,8 @@ Weaknesses and bottlenecks:
   collision gate runs in research when needed (stored Reddit history already has it).
 - **Sampling.** Busy Stocktwits names get 60 messages a night; Reddit comments are capped at 60 a thread and by
   the time budget (a backlog older than 4 days is dropped). Counts from the archive are "who is talking", not totals.
+- **Health.** A collector that errors makes the nightly health WARN (dashboard and run summary, no email); a source
+  that refuses us ("blocked") stays OK and shows in the weekly digest.
 - **Archive cursors live in the main snapshot, rows in the monthly asset.** If the social push fails but the main push
   succeeds, that night's rows are lost (the cursor already moved past them). Rare; visible in the digest.
 
@@ -536,13 +538,18 @@ ways early on, then go down **one shared funnel**:
 
 Funnel, the same for every variant: a post counts for day D only if made before D's 6 PM run; point-in-time S&P 500
 universe and the small-cap universe; whole-sample rank IC and walk-forward out-of-sample status at 1, 2 and 5 days vs
-SPY; **one** pass bar for every feature x horizon tried; Benjamini-Hochberg q-values; and an **"adds over mentions"**
-check (`resid_t`: the IC left after removing what `mentions_5d` explains, per day on ranks). Author habits use only
+SPY; **one** pass bar for every feature x horizon x universe tried (searching both universes counts both, and the
+script prints Benjamini-Hochberg q-values over all of them together); Benjamini-Hochberg q-values; and an **"adds over mentions"**
+check (`resid_t`: the IC left after removing what `mentions_5d` explains, per day on ranks). Archive rows from
+Reddit and Stocktwits count from when **we collected** them, not when they were posted: posts can be edited and
+comments are picked (top-sorted) a night later, so the collected text is only known then. Bluesky posts can't be
+edited, so they count from Bluesky's index time. Author habits use only
 the author's *earlier* posts (expanding mean, shrunk toward everyone's earlier average with weight 5, at least 2
 earlier posts), so nothing looks ahead. The report also shows how much of the data each variant can use (share of
 mentions with a known author, per platform) and how alike the variants are (rank correlation).
 
-First run (2026-12-11, Actions run 48723708905, Reddit posts Jan 14 to Dec 6 2026, labels to Nov 24; authors
+First run (2026-12-11, Actions run 48723708905, before the one-family fix: each universe had its own bar and q-values;
+with both universes in one family the bar is ~t 3.06, which `author_spread_5d` at 2 and 5 days still clears, Reddit posts Jan 14 to Dec 6 2026, labels to Nov 24; authors
 backfilled for 32,493 of 32,555 posts, 99.8%; 45 tests per universe, bar t 2.84):
 - **S&P 500: nothing passes, no variant beats plain mentions.** Best: author-relative tone (`sarcasm_adj_tone_5d`,
   `tone_dev_5d`) at 2 days, t -2.3 / -2.1, about the same as plain tone (-2.0). Reading tone against the author's

@@ -120,10 +120,15 @@ def archive_mentions(skip_ids: Optional[set] = None, universe: Optional[List[str
         d = d.copy()
         if skip_ids:
             d = d[~d["id"].isin(skip_ids)]
-        # "known at": Bluesky's index time (created times can be back-dated); otherwise the post's own time.
-        t = d["created_utc"]
-        if "indexed_utc" in d.columns:
-            t = d["indexed_utc"].where(d["indexed_utc"].fillna("").astype(str) != "", t)
+        # "known at": the text and the choice of which rows we kept are what we saw when WE collected them
+        # (posts can be edited; comments are fetched a night later, top-sorted), so collected_utc for Reddit and
+        # Stocktwits. Bluesky posts can't be edited, so its index time (created times can be back-dated) is
+        # used, which also keeps the history backfill usable.
+        if kind == "bluesky":
+            t = d["indexed_utc"].where(d["indexed_utc"].fillna("").astype(str) != "", d["created_utc"]) \
+                if "indexed_utc" in d.columns else d["created_utc"]
+        else:
+            t = d["collected_utc"].where(d["collected_utc"].fillna("").astype(str) != "", d["created_utc"])
         d["created_at"] = pd.to_datetime(t, utc=True, errors="coerce", format="mixed")
         d["ticker"] = d["tickers"].fillna("").astype(str).str.split("|")
         d = d.explode("ticker")
@@ -339,15 +344,17 @@ def residual_ic(feats: pd.DataFrame, f: str, base: str, label: str, h: int) -> D
     return {"resid_ic": st["ic_mean"], "resid_t": st["ic_t"]}
 
 
-def evaluate(feats: pd.DataFrame, features: List[str], verbose: bool = True) -> pd.DataFrame:
-    """Every feature x horizon through the same tests. feats must already be clipped for research."""
+def evaluate(feats: pd.DataFrame, features: List[str], verbose: bool = True, family_mult: int = 1) -> pd.DataFrame:
+    """Every feature x horizon through the same tests. feats must already be clipped for research.
+    family_mult: how many universes are searched in the same study (the bar and the walk-forward count all of them;
+    combine_family() redoes the BH q-values over the combined table)."""
     from src.i_pipeline.evaluate import pass_bar, walk_forward_eval
     from src.i_pipeline.luck import add_fdr
     from .meme_eval import horizon_table, label_for
     features = [f for f in features if f in feats.columns and feats[f].notna().any()]
     if not features:
         return pd.DataFrame()
-    n_tested = len(features) * len(HORIZONS)
+    n_tested = len(features) * len(HORIZONS) * max(int(family_mult), 1)
     meta = feature_meta()
     tables = []
     for h in HORIZONS:
@@ -374,8 +381,19 @@ def evaluate(feats: pd.DataFrame, features: List[str], verbose: bool = True) -> 
     table["variant"] = table["feature"].str.extract(r"^var_([a-z]+)\.")[0]
     table = add_fdr(table, t_col="t", two_sided=True)
     table["bar"] = round(pass_bar(n_tested), 2)
+    table["n_tested"] = n_tested
     table["clears_bar"] = table["t"].abs() >= table["bar"]
     return table
+
+
+def combine_family(tables: Dict[str, pd.DataFrame]) -> pd.DataFrame:
+    """One multiple-testing family across universes: BH q-values over every universe's tests together."""
+    from src.i_pipeline.luck import add_fdr
+    parts = [t.assign(universe=u) for u, t in tables.items() if t is not None and len(t)]
+    if not parts:
+        return pd.DataFrame()
+    allt = pd.concat(parts, ignore_index=True).drop(columns=["p", "q_bh", "bh_pass"], errors="ignore")
+    return add_fdr(allt, t_col="t", two_sided=True)
 
 
 def variant_summary(table: pd.DataFrame) -> pd.DataFrame:
@@ -413,7 +431,7 @@ def coverage(m: pd.DataFrame) -> pd.DataFrame:
 # ---- 5. run + report ---------------------------------------------------------------------------------------
 
 def run(universe: str = "core", feats: Optional[pd.DataFrame] = None, mentions: Optional[pd.DataFrame] = None,
-        save: bool = True, verbose: bool = True, start: str = "2025-10-01") -> Dict:
+        save: bool = True, verbose: bool = True, start: str = "2025-10-01", family_mult: int = 1) -> Dict:
     from src.i_pipeline import holdout
     from .bakeoff import _md
     if feats is None:
@@ -433,7 +451,7 @@ def run(universe: str = "core", feats: Optional[pd.DataFrame] = None, mentions: 
     vf = to_long(wides)
     cols = [c for c in vf.columns if c.startswith("var_")]
     feats = feats.drop(columns=[c for c in cols if c in feats.columns]).merge(vf, on=["date", "ticker"], how="left")
-    table = evaluate(feats, cols, verbose=verbose)
+    table = evaluate(feats, cols, verbose=verbose, family_mult=family_mult)
     summ = variant_summary(table)
     corr = pd.DataFrame()
     if cols:
@@ -443,8 +461,10 @@ def run(universe: str = "core", feats: Optional[pd.DataFrame] = None, mentions: 
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     bar = table["bar"].iloc[0] if len(table) else np.nan
     md = [f"# Social variant bake-off ({universe} universe), {now}\n",
-          f"Pre-holdout sample: {period}. {len(cols)} features x {len(HORIZONS)} horizons = {len(table)} tests; "
-          f"one pass bar for all of them: |t| >= {bar}. Benjamini-Hochberg q <= 0.10 shown as bh_pass. "
+          f"Pre-holdout sample: {period}. {len(cols)} features x {len(HORIZONS)} horizons = {len(table)} tests here"
+          + (f", {int(table['n_tested'].iloc[0])} across the {family_mult} universes searched" if family_mult > 1 and len(table) else "")
+          + f"; one pass bar for all of them: |t| >= {bar}. Benjamini-Hochberg q <= 0.10 shown as bh_pass "
+          + ("(this universe only; the script prints q over all universes together). " if family_mult > 1 else ". ") +
           "resid_*: what is left after taking out plain mention counts (does the variant add anything?). "
           "Small sample: leads to watch, not verdicts.\n",
           "## Data each variant can use\n", _md(cov),

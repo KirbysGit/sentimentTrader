@@ -81,9 +81,13 @@ def _evening_rows(started: str) -> List[dict]:
     if started and rid < started:
         return [_row("evening steps", "FAIL", f"no result from this run (last one is {rid}): the evening steps did not run or crashed")]
     failed = [k for k, v in row.items() if k != "run_id" and str(v).startswith("FAILED")]
+    # storage-only social collectors (src/a_social/collect.py): a collector that errored is a WARN (dashboard + run
+    # summary, no email); "blocked" (an optional source refusing us) stays OK and shows in the weekly digest.
+    social = str(row.get("social", ""))
+    warn = [_row("social collectors", "WARN", social[:160])] if social.startswith("ok") and re.search(r"\bfailed\b", social) else []
     if failed:
-        return [_row(f"step {k}", "FAIL", str(row[k])[:160]) for k in failed]
-    return [_row("evening steps", "OK", f"{len(row) - 1} steps ok ({rid})")]
+        return [_row(f"step {k}", "FAIL", str(row[k])[:160]) for k in failed] + warn
+    return [_row("evening steps", "OK", f"{len(row) - 1} steps ok ({rid})")] + warn
 
 
 def _collection_rows(facts: Dict[str, object], history: pd.DataFrame) -> List[dict]:

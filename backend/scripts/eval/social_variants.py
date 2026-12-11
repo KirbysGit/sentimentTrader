@@ -40,12 +40,25 @@ def main():
         from src.i_pipeline.holdout import start
         end = (start() - __import__("pandas").Timedelta(days=1)).date().isoformat()
         print("bluesky backfill:", bsky_backfill(a.bluesky_start, end, universe(), budget_s=60 * a.bluesky_backfill_min))
-    for u in (["core", "smallcap"] if a.universe == "both" else [a.universe]):
+    unis = ["core", "smallcap"] if a.universe == "both" else [a.universe]
+    tables = {}
+    for u in unis:
         try:
-            res = variants.run(universe=u)
+            # every universe searched counts in the same multiple-testing family (bar + walk-forward count)
+            res = variants.run(universe=u, family_mult=len(unis))
+            tables[u] = res["table"]
             print(res["report"])
         except Exception as ex:
             print(f"{u} universe skipped: {type(ex).__name__}: {str(ex)[:200]}")
+    if len(unis) > 1 and tables:
+        from src.l_nlp.bakeoff import _md
+        allt = variants.combine_family(tables)
+        if len(allt):
+            allt.to_csv(variants.out_dir / "all_universes_latest.csv", index=False)
+            top = allt.reindex(allt["t"].abs().sort_values(ascending=False).index).head(12)
+            print(f"\n# One family across {len(tables)} universes ({len(allt)} tests, bar |t| >= {allt['bar'].iloc[0]})\n")
+            print(_md(top[["universe", "feature", "horizon", "t", "resid_t", "q_bh", "bh_pass", "clears_bar"]
+                          + [c for c in ("status",) if c in top]]))
 
 
 if __name__ == "__main__":

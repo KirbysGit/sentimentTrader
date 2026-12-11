@@ -348,3 +348,40 @@ def test_weekly_digest_due_on_sunday_counts_and_flags(store, tmp_path, monkeypat
     assert "Bluesky: 1 rows" in body and "social x1" in body and "stocktwits did not work any night" in body
     assert "a night collected 0 Reddit posts" in body
     assert D.maybe_send(sunday, smtp_cls=SMTP) == "weekly digest not due"     # once a week
+
+
+def test_archive_reddit_rows_count_from_when_we_saw_them(store):
+    from src.l_nlp import variants as V
+    A.write_rows("reddit_comments", [{"platform": "reddit", "id": "t1_a", "author_id": "t2_x", "text": "$GME edited later",
+                                      "tickers": "GME", "created_utc": "2026-03-02T14:00:00+00:00", "community": "wsb"}],
+                 collected=pd.Timestamp("2026-03-03 23:00", tz="UTC").to_pydatetime(), tag=False)
+    A.write_rows("bluesky", [{"platform": "bluesky", "id": "at://b", "author_id": "did:x", "text": "$GME", "tickers": "GME",
+                              "created_utc": "2026-03-02T14:00:00+00:00", "indexed_utc": "2026-03-02T14:00:01+00:00",
+                              "community": "bluesky"}],
+                 collected=pd.Timestamp("2026-03-05 23:00", tz="UTC").to_pydatetime(), tag=False)
+    m = V.archive_mentions().set_index("post_id")
+    assert m.loc["t1_a", "created_at"] == pd.Timestamp("2026-03-03 23:00", tz="UTC")     # collected, not created
+    assert m.loc["at://b", "created_at"] == pd.Timestamp("2026-03-02 14:00:01", tz="UTC")  # immutable: index time
+
+
+def test_one_family_across_universes():
+    from src.l_nlp import variants as V
+    t = pd.DataFrame({"feature": ["var_a.x", "var_a.y"], "t": [3.0, 0.5], "p": 0.1, "q_bh": 0.1, "bh_pass": True})
+    allt = V.combine_family({"core": t, "smallcap": t.assign(t=[0.2, 0.1])})
+    assert len(allt) == 4 and set(allt["universe"]) == {"core", "smallcap"}
+    q_alone = V.combine_family({"core": t}).loc[0, "q_bh"]
+    assert allt.loc[0, "q_bh"] > q_alone                                    # more tests searched, larger q
+
+
+def test_health_warns_when_a_social_collector_failed(tmp_path, monkeypatch):
+    from src.i_pipeline import paths
+    from src.n_dashboard import health
+    monkeypatch.setattr(paths, "reports_dir", tmp_path)
+    pd.DataFrame([{"run_id": "20261211_230000", "model": "ok",
+                   "social": "ok (reddit_archive: 0 rows failed; stocktwits: 0 rows blocked; bluesky: 4 rows ok)"}]
+                 ).to_csv(tmp_path / "evening_runs.csv", index=False)
+    rows = health._evening_rows("20261211_000000")
+    assert [r["level"] for r in rows] == ["OK", "WARN"] and rows[1]["check"] == "social collectors"
+    pd.DataFrame([{"run_id": "20261211_230000", "social": "ok (stocktwits: 0 rows blocked; bluesky: 4 rows ok)"}]
+                 ).to_csv(tmp_path / "evening_runs.csv", index=False)
+    assert [r["level"] for r in health._evening_rows("20261211_000000")] == ["OK"]       # blocked is not a failure
