@@ -9,7 +9,8 @@ Runs in .github/workflows/design-review.yml, stdlib only (no pip install needed)
 
 Seats, each filled by the first one that has a key (keys are GitHub Actions secrets; none of them is required):
     reviewer A    Gemini API (GEMINI_API_KEY, free tier)
-    reviewer B    Cursor / Grok Build CLI (CURSOR_API_KEY, uses Colin's plan) -> else a second free model on Groq
+    reviewer B    Cursor / Grok Build CLI (CURSOR_API_KEY, only if the CLI is installed: the workflow no longer
+                  installs it, see design-review.yml) -> else a second free model on Groq
                   (GROQ_API_KEY) -> else Gemini again, briefed as the skeptic
     judge         OpenAI API (OPENAI_API_KEY, paid per use, ~1 cent a round) -> else gpt-oss-120b, OpenAI's
                   open-weight model, on Groq's free tier (GROQ_API_KEY)
@@ -294,15 +295,30 @@ def project_context(sections: List[str] = ("Biggest bottlenecks",)) -> str:
 
 # ---------------- entry points ----------------
 
+def count_rounds(comments: List[dict]) -> int:
+    """Only the panel's own comments count (posted by the Actions bot with the marker), not anyone quoting it."""
+    return sum(1 for c in comments
+               if MARKER in (c.get("body") or "") and (c.get("user") or {}).get("login") == "github-actions[bot]")
+
+
+def panel_rounds_so_far(number: int) -> int:
+    n, page = 0, 1
+    while True:
+        batch = _gh(f"issues/{number}/comments?per_page=100&page={page}")
+        n += count_rounds(batch)
+        if len(batch) < 100:
+            return n
+        page += 1
+
+
 def review_pr(number: int) -> int:
     pr = _gh(f"pulls/{number}")
     diff = _gh(f"pulls/{number}", accept="application/vnd.github.v3.diff")
     note = f"# {pr.get('title', '')}\n\n{pr.get('body') or '(no description)'}"
     note = re.sub(r"<!--.*?-->", "", note, flags=re.S)
-    comments = _gh(f"issues/{number}/comments?per_page=100")
-    round_no = 1 + sum(1 for c in comments if MARKER in (c.get("body") or ""))
-    if round_no > MAX_ROUNDS + 2:   # hard stop on runaway loops
-        print(f"round {round_no}: over the limit, not reviewing again")
+    round_no = 1 + panel_rounds_so_far(number)
+    if round_no > MAX_ROUNDS:   # hard stop: after round 3 Colin decides (remove the old panel comments to reset)
+        print(f"round {round_no}: past the {MAX_ROUNDS}-round limit, not reviewing again")
         return 0
     result = run_panel(note, diff, project_context())
     if not any(_usable(result[k]) for k in ("reviewer_a", "reviewer_b")) and result["judge"] == "none":

@@ -85,3 +85,11 @@ def test_openai_failure_is_reported_not_silent(monkeypatch):
     monkeypatch.setattr(panel, "ask_openai", lambda p: "*(OpenAI unavailable: gpt: HTTP 429)*")
     r = panel.run_panel("note", "diff", "ctx")
     assert r["verdict"]["verdict"] == "unclear" and "429" in r["judge"]
+
+
+def test_only_the_panels_own_comments_count_as_rounds():
+    bot = {"login": "github-actions[bot]"}
+    comments = [{"body": panel.MARKER + " round", "user": bot},
+                {"body": "quoting " + panel.MARKER, "user": {"login": "someone"}},
+                {"body": "unrelated", "user": bot}]
+    assert panel.count_rounds(comments) == 1

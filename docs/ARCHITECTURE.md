@@ -120,11 +120,13 @@ lost days are simply redone next run. Weakness: it can only fill days the archiv
 
 **Design review panel** (`.github/workflows/design-review.yml` -> `backend/scripts/review/panel.py`, stdlib only,
 separate from the nightly and its data). Claude opens a change as a PR with the label `design-review`; on that and
-every later push, reviewer A (Gemini API, free) and reviewer B, a skeptic (Cursor / Grok Build CLI when
-`CURSOR_API_KEY` is set, else a second free model on Groq, else Gemini again with the skeptic's brief), read the PR text, the diff, `AGENTS.md` and the
+every later push, reviewer A (Gemini API, free) and reviewer B, a skeptic (Cursor / Grok Build CLI only if a
+pinned install is added back, since its installer is an unpinned script and the job holds keys; else a second free model on Groq, else Gemini again with the skeptic's brief), read the PR text, the diff, `AGENTS.md` and the
 bottlenecks list below. A judge (OpenAI when `OPENAI_API_KEY` is set: Colin's paid key with a monthly cap, about 1 cent a round, first of `gpt-6.2-sol` / `gpt-6.1-sol` / `gpt-6.1-terra` it can use; else gpt-oss-120b, OpenAI's open-weight model,
 on Groq's free tier) reads the PR text and both reviews and returns approve / revise / reject with a must-fix list,
-posted as one PR comment. Claude fixes and pushes; after round 3 without approval the PR gets `needs-colin`.
+posted as one PR comment. Claude fixes and pushes; after round 3 without approval the PR gets `needs-colin` and the
+panel stops (only its own bot comments count as rounds). First real run: PR 31, 2026-12-11, verdict revise; Gemini
+invented a missing import three times, so the OpenAI judge now gets the diff to check claims against.
 Sundays 15:00 UTC a whole-design pass opens an issue with ranked flaws. All keys are optional secrets; with none it
 does nothing. `AGENTS.md` carries the same rules for Codex reviews (ChatGPT plan) and Cursor. Weaknesses: free-tier
 limits are small (Groq ~8k tokens a minute, so the judge never sees the diff and reviewer B sees a cut one); Gemini's
@@ -174,7 +176,8 @@ Weaknesses and bottlenecks:
   late run's mid-day chains can't block the evening's. `drop_unfinished_bars`
   removes Yahoo/Alpaca bars dated after that day, so a run that starts after the 9:30 AM open can't file a
   half-day price as a close. News is already cut by headline time (6 PM decision cutoff) and Reddit by post
-  date, so neither depends on when the run starts. Still open: a run finishing after the open trades at
+  date, so neither depends on when the run starts. The evening report is also named after `session_day()`, and
+  `_alpaca_bars` drops unfinished bars itself, so the price fallback and the delisted-names download are covered. Still open: a run finishing after the open trades at
   that moment's price, not the next open the backtests assume (the paper book records the real fill).
 - **Short histories.** Reddit is reliable from early 2026, news from late April 2026. Social and news inputs
   have 7-10 months of data; price inputs have 6+ years. Short histories can't pass a strict test yet.

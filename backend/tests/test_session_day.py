@@ -102,3 +102,26 @@ def test_midday_rows_dont_block_the_evening_snapshot():
     best = fetch.best_snapshot_rows(d).set_index("ticker")
     assert best.loc["A", "atm_iv"] == 0.2      # the after-close fetch replaces the mid-day one
     assert best.loc["B", "atm_iv"] == 0.3      # a mid-day row stays until something better arrives
+
+
+def test_alpaca_bars_drop_the_unfinished_day(monkeypatch):
+    """The Alpaca fallback (and delisted names) go through _alpaca_bars, which filters too."""
+    class _R:
+        def __init__(self, js):
+            self.js = js
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self.js
+
+    class _S:
+        def get(self, *a, **k):
+            return _R({"bars": {"AAA": [{"t": "2026-12-10T05:00:00Z", "o": 1, "h": 1, "l": 1, "c": 1, "v": 1},
+                                        {"t": "2026-12-11T05:00:00Z", "o": 2, "h": 2, "l": 2, "c": 2, "v": 2}]}})
+
+    monkeypatch.setattr(fetch.time, "sleep", lambda s: None)
+    monkeypatch.setattr(fetch, "session_day", lambda now=None: pd.Timestamp("2026-12-10").date())
+    d = fetch._alpaca_bars(["AAA"], "2026-12-01", "split", "sip", {}, session=_S())
+    assert list(d["date"]) == ["2026-12-10"]

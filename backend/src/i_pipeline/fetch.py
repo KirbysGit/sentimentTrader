@@ -184,7 +184,7 @@ def _alpaca_bars(symbols, start: str, adjustment: str, feed: str, headers: dict,
         return pd.DataFrame(columns=["ticker", "date", "open", "high", "low", "close", "volume"])
     d = pd.DataFrame(out)
     d["date"] = pd.to_datetime(d.pop("t"), utc=True).dt.tz_convert("America/New_York").dt.strftime("%Y-%m-%d")
-    return d
+    return drop_unfinished_bars(d)   # every Alpaca caller (price fallback, delisted names) gets finished bars only
 
 
 def download_prices_alpaca(symbols, start: str, session=None) -> pd.DataFrame:

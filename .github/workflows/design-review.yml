@@ -31,9 +31,7 @@ jobs:
       contains(github.event.pull_request.labels.*.name, 'design-review')
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # keys are given only to the steps that call the models, never to the install step below
-    env:
-      HAS_CURSOR: ${{ secrets.CURSOR_API_KEY != '' }}
+    # keys are given only to the steps that call the models
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,12 +41,8 @@ jobs:
             AGENTS.md
             CLAUDE.md
           sparse-checkout-cone-mode: false
-      - name: Install the Cursor / Grok Build CLI (only when CURSOR_API_KEY is set)
-        if: env.HAS_CURSOR == 'true'
-        continue-on-error: true
-        run: |
-          (curl -fsS https://cursor.com/install | bash) || (curl -fsSL https://x.ai/cli/unified/install.sh | bash)
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      # No Cursor / Grok Build CLI install here: its installer is an unpinned remote script, and this job holds the
+      # API keys. Add it back only as a version-pinned, checksum-verified download in a step without secrets.
       - name: Review a pull request
         if: github.event_name == 'pull_request' || inputs.pr != ''
         env:
