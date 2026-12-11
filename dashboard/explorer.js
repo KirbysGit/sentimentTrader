@@ -267,7 +267,7 @@
       }
       gEdges = el("g", { class: "px-edges" }, world);
       for (const e of L.edges) {
-        const g = el("g", { class: `px-edge st-${e.stage} k-${e.kind}`, "data-edge": e.id }, gEdges);
+        const g = el("g", { class: `px-edge st-${e.stage} k-${e.kind}`, "data-edge": e.id, role: "img", "aria-label": `Connection from ${L.byId[e.from].name} to ${L.byId[e.to].name}: ${e.carries.join(", ")}` }, gEdges);
         el("path", { class: "px-ehit", d: e.d }, g);
         const p = el("path", { class: "px-eline", d: e.d }, g);
         const [x, y] = e.end;
@@ -316,7 +316,8 @@
       el("text", { class: "px-sub", x: tx, y: nameY + 17, "text-anchor": anchor }, g).textContent = n.type === "stage" ? n.sub + " · click to expand" : n.sub;
       if (st && n.type !== "source") {   // sources share their step's light; it shows in the inspector
         const sx = -x - 14, sy = y + 13;
-        if (st === "fail") el("rect", { class: "px-light fail", x: sx - 3.5, y: sy - 3.5, width: 7, height: 7, transform: `rotate(45 ${sx} ${sy})` }, g);
+        if (st === "warn") el("path", { class: "px-light warn", d: `M${sx},${sy - 4.4} L${sx + 4.6},${sy + 3.6} L${sx - 4.6},${sy + 3.6} Z` }, g);
+        else if (st === "fail") el("rect", { class: "px-light fail", x: sx - 3.5, y: sy - 3.5, width: 7, height: 7, transform: `rotate(45 ${sx} ${sy})` }, g);
         else el("circle", { class: `px-light ${st}`, cx: sx, cy: sy, r: 3.6 }, g);
       }
       return g;
@@ -470,7 +471,7 @@
         ${v ? `<div class="px-val">${v}<small>${esc(s.unit || "")}</small></div>` : ""}
         ${s.said ? `<p>${esc(s.said)}</p>` : ""}
         ${s.problems?.length ? `<ul class="px-probs">${s.problems.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}
-        ${full ? historyStrip(s.history) + (s.history?.length ? `<p class="px-muted px-small">Each dot is one night, oldest first: ok, warning or failed. Gray = the step didn't run.</p>` : "") : ""}
+        ${full ? historyStrip(s.history) + (s.history?.length ? `<p class="px-muted px-small">Each mark is one night, oldest first: circle ok, triangle warning, diamond failed, gray = the step didn't run.</p>` : "") : ""}
       </div>`;
     }
     function renderInspector() {
@@ -480,7 +481,10 @@
       const n = defById[sel.id];
       if (!n) { insp.innerHTML = systemPanel(); return; }
       const s = L.stageOf[n.stage];
+      const idx = (e) => def.edges.indexOf(e);
       const inE = def.edges.filter((e) => e[1] === n.id), outE = def.edges.filter((e) => e[0] === n.id);
+      // each row's description opens that connection in the inspector, so connections are reachable by keyboard too
+      const conn = (e, text) => { const v = L.edges.find((x) => x.raw.includes(idx(e))); return v ? `<button type="button" class="px-elink" data-edge-sel="${v.id}" title="Inspect this connection">${esc(text)}</button>` : `<span>${esc(text)}</span>`; };
       const tabs = [["overview", "Overview"], ["data", "Data"], ["history", "History"], ["code", "Code"]];
       let body = "";
       if (tab === "overview") body = `
@@ -488,8 +492,8 @@
         <h4>Parts</h4><ul class="px-list">${(n.parts || []).map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
         <h4>Last night</h4>${liveBlock(n, false)}`;
       if (tab === "data") body = `
-        <h4>Receives</h4>${inE.length ? `<ul class="px-flows">${inE.map((e) => `<li>${nodeRef(e[0])}<span>${esc(e[2])}</span></li>`).join("")}</ul>` : `<p class="px-muted">Nothing inside Scrip: this is where outside data enters.</p>`}
-        <h4>Sends</h4>${outE.length ? `<ul class="px-flows">${outE.map((e) => `<li>${nodeRef(e[1])}<span>${esc(e[2])}${e[3] === "feedback" ? " (feedback)" : ""}</span></li>`).join("")}</ul>` : `<p class="px-muted">Nothing further: an end point.</p>`}
+        <h4>Receives</h4>${inE.length ? `<ul class="px-flows">${inE.map((e) => `<li>${nodeRef(e[0])}${conn(e, e[2])}</li>`).join("")}</ul>` : `<p class="px-muted">Nothing inside Scrip: this is where outside data enters.</p>`}
+        <h4>Sends</h4>${outE.length ? `<ul class="px-flows">${outE.map((e) => `<li>${nodeRef(e[1])}${conn(e, e[2] + (e[3] === "feedback" ? " (feedback)" : ""))}</li>`).join("")}</ul>` : `<p class="px-muted">Nothing further: an end point.</p>`}
         <h4>Produces</h4><ul class="px-list">${(n.outputs || []).map((p) => `<li>${esc(p)}</li>`).join("")}</ul>`;
       if (tab === "history") body = `<h4>Last ${live[n.step]?.history?.length || 14} nights</h4>${liveBlock(n, true)}`;
       if (tab === "code") body = `
@@ -547,7 +551,10 @@
         <h4>Stages</h4><ul class="px-flows">${def.stages.map((s) => `<li><button type="button" class="px-ref st-${s.id}" data-gostage="${s.id}"><i></i>${esc(s.name)}</button><span>${def.nodes.filter((n) => n.stage === s.id).length} components</span></li>`).join("")}</ul>
         <h4>Shapes</h4><ul class="px-legend">${["source", "processor", "storage", "gate", "output"].map((t) => `<li>${glyph(t)}<span>${KIND[t]}</span></li>`).join("")}
           <li><svg viewBox="0 0 24 20" width="24" height="20" aria-hidden="true"><path class="g-fb" d="M2 10h20"/></svg><span>Feedback (dashed)</span></li></ul>
-        <h4>Lights</h4><p class="px-muted">From the last nightly run only, never live: ${lightPill("ok")} ${lightPill("warn")} ${lightPill("fail")}</p>
+        <h4>Lights</h4><p class="px-muted">From the last nightly run only, never live.</p>
+        <ul class="px-legend px-lights"><li><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><circle class="px-light ok" cx="6" cy="6" r="4"/></svg><span>ok</span></li>
+          <li><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path class="px-light warn" d="M6 1.2 11 10.4H1z"/></svg><span>warning</span></li>
+          <li><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><rect class="px-light fail" x="2.5" y="2.5" width="7" height="7" transform="rotate(45 6 6)"/></svg><span>failed</span></li></ul>
         <h4>Keys</h4><ul class="px-keys"><li class="px-keys-wide">Drag or scroll to move, Ctrl + scroll or pinch to zoom</li><li><kbd>/</kbd> find</li><li><kbd>F</kbd> fit all</li><li><kbd>H</kbd> back to the top</li><li><kbd>+</kbd> <kbd>−</kbd> zoom</li><li><kbd>Esc</kbd> clear</li></ul>`;
     }
     insp.addEventListener("click", (ev) => {
@@ -556,6 +563,7 @@
       if (t.dataset.tab) { tab = t.dataset.tab; renderInspector(); insp.querySelector(`[data-tab="${tab}"]`)?.focus(); return; }
       if (t.hasAttribute("data-clear")) { select(null); return; }
       if (t.dataset.goto) { goNode(t.dataset.goto); return; }
+      if (t.dataset.edgeSel) { select({ type: "edge", id: t.dataset.edgeSel }); insp.querySelector(".px-x")?.focus(); return; }
       if (t.dataset.gostage) { const s = L.stages.find((x) => x.id === t.dataset.gostage); select({ type: "stage", id: s.id }); animateTo({ ...view, y: 64 - s.top * view.k }); return; }
       if (t.dataset.step) { const n = def.nodes.find((m) => m.step === t.dataset.step && m.type !== "source") || def.nodes.find((m) => m.step === t.dataset.step); if (n) goNode(n.id); return; }
       if (t.dataset.collapse) toggleStage(t.dataset.collapse);
