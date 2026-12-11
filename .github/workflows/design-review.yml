@@ -31,12 +31,9 @@ jobs:
       contains(github.event.pull_request.labels.*.name, 'design-review')
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # keys are given only to the steps that call the models, never to the install step below
     env:
-      GITHUB_TOKEN: ${{ github.token }}
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-      CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      HAS_CURSOR: ${{ secrets.CURSOR_API_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,14 +44,26 @@ jobs:
             CLAUDE.md
           sparse-checkout-cone-mode: false
       - name: Install the Cursor / Grok Build CLI (only when CURSOR_API_KEY is set)
-        if: env.CURSOR_API_KEY != ''
+        if: env.HAS_CURSOR == 'true'
         continue-on-error: true
         run: |
           (curl -fsS https://cursor.com/install | bash) || (curl -fsSL https://x.ai/cli/unified/install.sh | bash)
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Review a pull request
         if: github.event_name == 'pull_request' || inputs.pr != ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: python3 backend/scripts/review/panel.py pr "${{ github.event.pull_request.number || inputs.pr }}"
       - name: Weekly whole-design pass
         if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.pr == '')
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: python3 backend/scripts/review/panel.py weekly

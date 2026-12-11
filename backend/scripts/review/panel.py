@@ -39,7 +39,8 @@ GROQ_JUDGE_MODEL = os.environ.get("GROQ_JUDGE_MODEL", "openai/gpt-oss-120b")
 # first model the key can use wins (names checked on OpenAI's pricing page 2026-12-11; ~1 cent per judged round)
 OPENAI_MODELS = [m for m in [os.environ.get("OPENAI_MODEL"), "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6.1-terra"] if m]
 # Groq's free tier allows ~8,000 tokens a minute per model, so what goes to Groq is cut harder than Gemini's share.
-LIMITS = {"gemini": 400_000, "groq": 14_000, "cursor": 200_000, "judge_review": 5_000, "judge_note": 3_000}
+LIMITS = {"gemini": 400_000, "groq": 14_000, "cursor": 200_000, "judge_review": 5_000, "judge_note": 3_000,
+          "judge_diff": 60_000}   # the diff goes to the judge only on OpenAI (no tight per-minute cap there)
 
 HARD_RULES = """Project rules that beat any reviewer or judge:
 1. Everything must stay FREE: no paid data or APIs (a reviewer suggesting a paid service is out of scope).
@@ -71,7 +72,8 @@ assumed without checking."""
 
 JUDGE_BRIEF = """You are the decision maker of a design review. Claude wrote the change; two reviewers commented.
 Weigh the reviews against the design note and the project rules. Reject reviewer points that break a project rule
-or that are taste rather than substance. Only real defects go into must_fix.
+or that are taste rather than substance. When the diff is included, check each claimed defect against it and dismiss
+claims the code contradicts (reviewers sometimes invent missing imports or lines). Only real defects go into must_fix.
 
 Reply with one JSON object and nothing else:
 {"verdict": "approve" | "revise" | "reject",
@@ -236,7 +238,8 @@ def run_panel(note: str, diff: str, context: str) -> dict:
                             "reason": "No reviewer answered, so there was nothing to judge."}}
     jp = (f"{JUDGE_BRIEF}\n\n{HARD_RULES}\n\n## Design note\n{cut(note, LIMITS['judge_note'])}\n\n" +
           "\n\n".join(f"## Review {i + 1}\n{cut(r, LIMITS['judge_review'])}" for i, r in enumerate(reviews)))
-    raw = ask_openai(jp) if os.environ.get("OPENAI_API_KEY") else None
+    raw = ask_openai(jp + f"\n\n## Diff (to verify the reviewers' claims)\n{cut(diff, LIMITS['judge_diff'])}") \
+        if os.environ.get("OPENAI_API_KEY") else None
     judge = f"OpenAI {getattr(ask_openai, 'model', '')}".strip()
     if (raw is None or raw.startswith("*(")) and os.environ.get("GROQ_API_KEY"):
         note = f" (OpenAI failed: {raw.strip('*()')})" if raw else ""
