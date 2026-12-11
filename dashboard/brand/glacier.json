@@ -1,0 +1,29 @@
+{
+  "brand": {
+    "gradientStart": "#5268E8",
+    "gradientEnd": "#A5D8F3",
+    "upperBarLight": "#85A6F4",
+    "lowerBarDark": "#669CF0"
+  },
+  "dark": {
+    "background": "#0B1220",
+    "surface": "#101827",
+    "raised": "#1A2436",
+    "border": "#2B3A50",
+    "text": "#F5F7FC",
+    "muted": "#94A3B8",
+    "ice": "#E5EEF8"
+  },
+  "semantic": {
+    "info": "#4E8BF7",
+    "research": "#8B7CFF",
+    "positive": "#22C55E",
+    "negative": "#EF4444",
+    "neutral": "#94A3B8"
+  },
+  "typography": {
+    "ui": "Inter",
+    "data": "tabular-nums",
+    "mono": "IBM Plex Mono"
+  }
+}
