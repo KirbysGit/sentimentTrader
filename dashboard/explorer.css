@@ -141,6 +141,7 @@ kbd { font-family: var(--mono); font-size: 11px; color: var(--ink-2); background
 
 /* minimap */
 .px-mini { position: absolute; right: 12px; bottom: 12px; padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.px-mini:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .px-mini svg { display: block; cursor: pointer; touch-action: none; }
 .px-mstage { fill: color-mix(in srgb, var(--stc) 14%, transparent); }
 .px-mnode { fill: color-mix(in srgb, var(--stc) 70%, var(--ink-3)); }
@@ -191,7 +192,7 @@ kbd { font-family: var(--mono); font-size: 11px; color: var(--ink-2); background
 .px-hist i { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); }
 .px-hist i.warn { background: var(--warn); border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 .px-hist i.fail { background: var(--bad); border-radius: 1px; transform: rotate(45deg) scale(.85); }
-.px-hist i.none { background: var(--mid); }
+.px-hist i.none { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink-3); }
 .px-code { list-style: none; margin: 0; padding: 0; }
 .px-code li { padding: 4px 0; border-bottom: 1px solid var(--hair); }
 .px-code a { font-family: var(--mono); font-size: 12px; color: var(--accent); text-decoration: none; word-break: break-all; }
@@ -222,7 +223,7 @@ kbd { font-family: var(--mono); font-size: 11px; color: var(--ink-2); background
   .px-bar .px-btn#px-collapse, .px-zoom { display: none; }
   .px-search { width: 100%; flex: 1 1 100%; }
   .px-mode { margin-left: 0; }
-  .px-mini { display: none; }
+  .px-mini { padding: 4px; right: 8px; bottom: 8px; }
   .px-results { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .px, .px-toggle, .px-node, .px-edge, .px-eline { transition: none; } }

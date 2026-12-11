@@ -165,7 +165,10 @@
     const live = Object.fromEntries((flow.steps || []).filter((s) => s.num).map((s) => [s.num, s]));
     const hasLive = Object.keys(live).length > 0;
     const defById = Object.fromEntries(def.nodes.map((n) => [n.id, n]));
-    let collapsed = new Set(JSON.parse(localStorage.getItem(LS_COLLAPSED) || "[]").filter((id) => def.stages.some((s) => s.id === id)));
+    // saved preferences are a convenience: a blocked or corrupted storage falls back to the defaults
+    const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
+    let collapsed = new Set();
+    try { const saved = JSON.parse(store.get(LS_COLLAPSED) || "[]"); if (Array.isArray(saved)) collapsed = new Set(saved.filter((id) => def.stages.some((s) => s.id === id))); } catch { /* defaults */ }
     let L = null;
     let view = { x: 0, y: 0, k: 1 };
     let sel = null;           // {type:'node'|'edge'|'stage', id}
@@ -200,7 +203,7 @@
           <div class="px-stage-area" id="px-area" tabindex="0" aria-label="Pipeline canvas. Drag or scroll to move, Ctrl plus scroll to zoom, Tab to step through components.">
             <svg class="px-svg" id="px-svg" role="group" aria-label="Scrip pipeline"></svg>
             <div class="px-replay" id="px-replay" hidden></div>
-            <div class="px-mini" id="px-mini" aria-hidden="true"><svg id="px-mini-svg"></svg></div>
+            <div class="px-mini" id="px-mini" tabindex="0" role="group" aria-label="Minimap. Arrow keys move the view a screen at a time; click or drag to jump."><svg id="px-mini-svg"></svg></div>
           </div>
         </div>
         <aside class="px-insp" id="px-insp" aria-label="Inspector"><div class="px-insp-body" id="px-insp-body"></div></aside>
@@ -214,7 +217,7 @@
     fitHeight();
 
     // inspector open/closed
-    let inspOpen = localStorage.getItem(LS_INSPECTOR) !== "closed";
+    let inspOpen = store.get(LS_INSPECTOR) !== "closed";
     const tgl = $("#px-toggle");
     function setInsp(open) {
       inspOpen = open; wrap.classList.toggle("insp-closed", !open);
@@ -222,7 +225,7 @@
       tgl.title = open ? "Hide inspector" : "Show inspector";
       tgl.setAttribute("aria-label", tgl.title);
       tgl.innerHTML = `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="${open ? "M6 3l5 5-5 5" : "M10 3 5 8l5 5"}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-      localStorage.setItem(LS_INSPECTOR, open ? "open" : "closed");
+      store.set(LS_INSPECTOR, open ? "open" : "closed");
     }
     setInsp(inspOpen);
     tgl.addEventListener("click", () => setInsp(!inspOpen));
@@ -384,7 +387,7 @@
     // ---------------------------------------------------------------- minimap
     let miniScale = 1, miniOff = [0, 0];
     function drawMini() {
-      const b = L.bounds, W = 132, H = 170;
+      const b = L.bounds, small = vw() < 600, W = small ? 64 : 132, H = small ? 84 : 170;
       miniScale = Math.min(W / (b.x1 - b.x0), H / (b.y1 - b.y0));
       const w = (b.x1 - b.x0) * miniScale, h = (b.y1 - b.y0) * miniScale;
       miniOff = [b.x0, b.y0];
@@ -413,6 +416,12 @@
     mini.addEventListener("pointerdown", (ev) => { miniDrag = true; mini.setPointerCapture(ev.pointerId); miniJump(ev); ev.stopPropagation(); });
     mini.addEventListener("pointermove", (ev) => { if (miniDrag) miniJump(ev); });
     mini.addEventListener("pointerup", () => { miniDrag = false; });
+    $("#px-mini").addEventListener("keydown", (ev) => {
+      const d = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[ev.key];
+      if (!d) return;
+      ev.preventDefault(); ev.stopPropagation();
+      animateTo({ ...view, x: view.x + d[0] * vw() * 0.8, y: view.y + d[1] * vh() * 0.8 }, 200);
+    });
 
     // ---------------------------------------------------------------- selection + dimming
     function neighbors(id) {
@@ -445,7 +454,7 @@
       sel = s;
       if (s?.type === "node" && L.byId[s.id]?.type === "stage") { sel = { type: "stage", id: L.byId[s.id].stage }; }
       applySelection();
-      if (center && sel?.type === "node") centerOn(L.byId[sel.id]);
+      if (center && sel?.type === "node" && L.byId[sel.id]) centerOn(L.byId[sel.id]);
       if (hash) {
         const n = sel?.type === "node" ? defById[sel.id] : null;
         history.replaceState(null, "", "#flow" + (n ? "/" + (n.step && def.nodes.filter((m) => m.step === n.step).length === 1 ? n.step : n.id) : ""));
@@ -471,7 +480,7 @@
         ${v ? `<div class="px-val">${v}<small>${esc(s.unit || "")}</small></div>` : ""}
         ${s.said ? `<p>${esc(s.said)}</p>` : ""}
         ${s.problems?.length ? `<ul class="px-probs">${s.problems.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}
-        ${full ? historyStrip(s.history) + (s.history?.length ? `<p class="px-muted px-small">Each mark is one night, oldest first: circle ok, triangle warning, diamond failed, gray = the step didn't run.</p>` : "") : ""}
+        ${full ? historyStrip(s.history) + (s.history?.length ? `<p class="px-muted px-small">Each mark is one night, oldest first: circle ok, triangle warning, diamond failed, hollow ring = the step didn't run.</p>` : "") : ""}
       </div>`;
     }
     function renderInspector() {
@@ -582,7 +591,7 @@
     }
 
     // ---------------------------------------------------------------- collapse
-    function saveCollapsed() { localStorage.setItem(LS_COLLAPSED, JSON.stringify([...collapsed])); $("#px-collapse").textContent = collapsed.size === def.stages.length ? "Expand all" : "Collapse all"; }
+    function saveCollapsed() { store.set(LS_COLLAPSED, JSON.stringify([...collapsed])); $("#px-collapse").textContent = collapsed.size === def.stages.length ? "Expand all" : "Collapse all"; }
     function toggleStage(id) {
       stopReplay();
       collapsed.has(id) ? collapsed.delete(id) : collapsed.add(id);
@@ -665,6 +674,12 @@
     });
     const endPointer = (ev) => {
       pointers.delete(ev.pointerId);
+      if (pinch && pointers.size === 1) {   // one finger lifted after a pinch: keep panning with the other
+        const [x, y] = [...pointers.values()][0];
+        drag = { x, y, vx: view.x, vy: view.y };
+        pinch = null;
+        return;
+      }
       if (pointers.size < 2) pinch = null;
       svg.classList.remove("grabbing");
       if (ev.type === "pointerup" && !moved && drag) click(ev);
@@ -853,7 +868,7 @@
     }
 
     // ---------------------------------------------------------------- start
-    const onResize = () => { fitHeight(); applyView(); };
+    const onResize = () => { fitHeight(); drawMini(); applyView(); };
     addEventListener("resize", onResize);
     draw();
     saveCollapsed();
