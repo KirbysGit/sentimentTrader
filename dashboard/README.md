@@ -1,7 +1,34 @@
-# SentimentTrader dashboard
+# Scrip dashboard
 
-A static site (plain HTML, CSS and JavaScript, no build step) that shows what the system did each night:
-runs, paper book vs SPY, signals, hype and the stock relationship graph. Free: GitHub Pages + GitHub Actions.
+Scrip (formerly SentimentTrader) is a static site (plain HTML, CSS and JavaScript, no build step) that shows what
+the system did each night. Free: GitHub Pages + GitHub Actions. The repository, storage keys, data files and the
+`DASHBOARD_PASSPHRASE` secret keep their old names; only what you see was renamed.
+
+## Layout: simple first, detail one click away
+
+Five sections in the top bar: **Overview**, **Portfolio** (your holdings), **Paper book**, **Research** (Signals,
+Crowd and news, Graph) and **System** (How it flows, Nightly runs). Research and System pages sit behind a small
+sub-nav; the old `#signals`, `#hype`, `#graph`, `#flow` and `#runs` links still work.
+
+The **Overview** answers four questions and nothing else:
+1. **How is the money doing?** Paper book value, its lead or gap against SPY in one sentence, what it holds,
+   and a book-vs-SPY chart (1M / 3M / All).
+2. **Does anything need me?** Failed or stale nightly runs, sections that couldn't be built, heads-ups on your
+   holdings. Empty means "Nothing needs you tonight." (The page-wide banners show on the other pages instead.)
+3. **What changed tonight?** Trades, the model's call, signals that changed status, small-cap leads, data notes
+   and how the run went, one line each, each linking to its detail page.
+4. **What do I hold?** Account total and the five biggest positions with share of account and 5 days vs SPY.
+
+A new section belongs on a detail page; at most one line on the Overview.
+
+## Brand (Scrip Glacier)
+
+`dashboard/brand/` holds the supplied brand-kit files, unchanged: horizontal logo (dark and light), symbol (narrow
+screens), stacked logo (unlock screen), favicon and app icons, and `glacier.css` / `glacier.json` tokens.
+`style.css` maps those tokens onto the site's own names (`--page`, `--surface`, `--accent` ...). Dark is the
+default theme. Brand blues are for navigation, selection and chart series; **green and red mean returns only**
+(a calm blue check means "ok"), and every status also has an icon shape or a word. Don't redraw the logo in CSS
+or text; replace the SVGs from a newer kit instead.
 
 ## How it gets data
 
