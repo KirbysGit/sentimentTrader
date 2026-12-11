@@ -344,13 +344,54 @@ def test_coinbase_fetch_sums_and_refuses_trade_keys(monkeypatch):
     assert "View-only" in C.fetch(http=http)["error"] and len(seen) == 1   # stopped after the permission check
 
 
-def test_flow_map_in_site_matches_export_steps():
-    """The site draws the map from FLOW_MAP in dashboard/app.js and lays tonight's numbers on it by step number, so every
-    step export.flow_section() reports must have a box on the map (else its light would never show)."""
+def _pipeline_def():
+    """dashboard/pipeline.js is plain data assigned to window.SCRIP_PIPELINE; read it without a JS engine: park the
+    strings, drop comments, quote the keys and trailing commas, then parse as JSON."""
+    import json
     import re
-    js = (backend.parent / "dashboard" / "app.js").read_text(encoding="utf-8")
-    block = js[js.index("const FLOW_MAP"):js.index("const FLOW_TONE")]
-    on_map = set(re.findall(r'num: "([0-9A-Za-z]+)"', block))
-    assert {num for num, *_ in X.FLOW_STEPS} <= on_map
+    js = (backend.parent / "dashboard" / "pipeline.js").read_text(encoding="utf-8")
+    body = js[js.index("window.SCRIP_PIPELINE = ") + len("window.SCRIP_PIPELINE = "):js.rstrip().rindex(";")]
+    strings = []
+
+    def keep(m):   # park string literals so the key quoting below never touches text inside them
+        strings.append(m.group(0))
+        return f'"@{len(strings) - 1}@"'
+
+    body = re.sub(r'"(?:[^"\\]|\\.)*"', keep, body)
+    body = re.sub(r"//[^\n]*", "", body)
+    body = re.sub(r"([A-Za-z_][A-Za-z0-9_]*):", r'"\1":', body)
+    body = re.sub(r",(\s*[}\]])", r"\1", body)
+    body = re.sub(r'"@(\d+)@"', lambda m: strings[int(m.group(1))], body)
+    return json.loads(body)
+
+
+def test_pipeline_definition_matches_export_steps_and_code():
+    """The Pipeline Explorer draws the system from dashboard/pipeline.js and lays last night's numbers on it by step
+    number, so every step export.flow_section() reports needs a node there (else its light never shows). Every code
+    path and doc heading it names must exist, so a rename can't leave a dead reference."""
+    d = _pipeline_def()
+    nodes = {n["id"]: n for n in d["nodes"]}
+    assert len(nodes) == len(d["nodes"])
+    assert {num for num, *_ in X.FLOW_STEPS} <= {n["step"] for n in d["nodes"]}
+    stages = {s["id"] for s in d["stages"]}
+    assert all(n["stage"] in stages and n["type"] in ("source", "processor", "storage", "gate", "output") for n in nodes.values())
+    assert all(e[0] in nodes and e[1] in nodes and (len(e) < 4 or e[3] in ("data", "feedback")) for e in d["edges"])
+    groups = {g["id"] for g in d["groups"]}
+    assert all(n.get("group") in (None, *groups) for n in nodes.values())
+    root = backend.parent
+    missing = [c for n in nodes.values() for c in n.get("code", []) if not (root / c).exists()]
+    assert not missing, missing
+    arch = (root / "docs" / "ARCHITECTURE.md").read_text(encoding="utf-8")
+    heads = {line.lstrip("#").strip() for line in arch.splitlines() if line.startswith("#")}
+    assert not [n["doc"] for n in nodes.values() if n.get("doc") and n["doc"] not in heads]
+    # every component is connected to something
+    linked = {e[0] for e in d["edges"]} | {e[1] for e in d["edges"]}
+    assert set(nodes) <= linked
+
+
+def test_site_scripts_are_cache_busted():
     html = (backend.parent / "dashboard" / "index.html").read_text(encoding="utf-8")
-    assert "app.js?v=dev" in html and "style.css?v=dev" in html   # build_dashboard.py stamps these (cache-busting)
+    for f in ("app.js", "style.css", "pipeline.js", "explorer.js", "explorer.css"):
+        assert f"{f}?v=dev" in html, f   # build_dashboard.py stamps these (cache-busting)
+    build = (backend / "scripts" / "ci" / "build_dashboard.py").read_text(encoding="utf-8")
+    assert all(f'"{f}"' in build for f in ("pipeline.js", "explorer.js", "explorer.css"))

@@ -239,6 +239,10 @@ def run_panel(note: str, diff: str, context: str) -> dict:
                             "reason": "No reviewer answered, so there was nothing to judge."}}
     jp = (f"{JUDGE_BRIEF}\n\n{HARD_RULES}\n\n## Design note\n{cut(note, LIMITS['judge_note'])}\n\n" +
           "\n\n".join(f"## Review {i + 1}\n{cut(r, LIMITS['judge_review'])}" for i, r in enumerate(reviews)))
+    i = context.find("## Design standards (docs/DESIGN_STANDARDS.md)")
+    if i >= 0:   # a UI change: breaking the written design standards is substance, not taste
+        jp += ("\n\nThis change touches the dashboard. A reviewer point that cites an anti-pattern from the design "
+               "standards below is substance, not taste, if the diff really shows it.\n" + cut(context[i:], 6_000))
     raw = ask_openai(jp + f"\n\n## Diff (to verify the reviewers' claims)\n{cut(diff, LIMITS['judge_diff'])}") \
         if os.environ.get("OPENAI_API_KEY") else None
     judge = f"OpenAI {getattr(ask_openai, 'model', '')}".strip()
@@ -295,6 +299,24 @@ def project_context(sections: List[str] = ("Biggest bottlenecks",)) -> str:
 
 # ---------------- entry points ----------------
 
+UI_BRIEF = """This change touches the Scrip dashboard (dashboard/). Also review it as a senior product designer
+against the design standards below: name every anti-pattern from the table you find in the diff (glows, gradients
+everywhere, giant icons, emoji, generic card grids, decorative or fake-live animation, color-only status, and the
+rest) under "Must fix" with the file and line, and check that motion is user-started and respects reduced motion."""
+
+
+def touches_ui(diff: str) -> bool:
+    return bool(re.search(r"^diff --git a/dashboard/", diff or "", flags=re.M))
+
+
+def design_context(diff: str) -> str:
+    """The design standards go to the reviewers only when the diff touches the dashboard."""
+    std = ROOT / "docs" / "DESIGN_STANDARDS.md"
+    if not touches_ui(diff) or not std.exists():
+        return ""
+    return f"{UI_BRIEF}\n\n## Design standards (docs/DESIGN_STANDARDS.md)\n{cut(std.read_text(encoding='utf-8'), 12_000)}"
+
+
 def count_rounds(comments: List[dict]) -> int:
     """Only the panel's own comments count (posted by the Actions bot with the marker), not anyone quoting it."""
     return sum(1 for c in comments
@@ -320,7 +342,8 @@ def review_pr(number: int) -> int:
     if round_no > MAX_ROUNDS:   # hard stop: after round 3 Colin decides (remove the old panel comments to reset)
         print(f"round {round_no}: past the {MAX_ROUNDS}-round limit, not reviewing again")
         return 0
-    result = run_panel(note, diff, project_context())
+    context = "\n\n".join(x for x in (project_context(), design_context(diff)) if x)
+    result = run_panel(note, diff, context)
     if not any(_usable(result[k]) for k in ("reviewer_a", "reviewer_b")) and result["judge"] == "none":
         print("no reviewer keys set (GEMINI_API_KEY / GROQ_API_KEY / CURSOR_API_KEY / OPENAI_API_KEY); nothing to do")
         return 0

@@ -1,0 +1,72 @@
+# Scrip design standards
+
+The visible product is **Scrip** (dashboard in `dashboard/`, brand kit in `dashboard/brand/`). Scrip should look like
+a tool a professional trading desk would keep open all day: quiet, dense where it matters, and honest about what
+it knows. This page is the checklist every interface change is held to. The design review panel
+(`backend/scripts/review/panel.py`) gives it to the reviewers whenever a pull request touches `dashboard/`.
+
+Last updated: 2026-12-11 (first version, written with the Pipeline Explorer).
+
+## Principles
+
+1. **Complexity lives inside components, not in the interface.** At a distance the screen is simple; detail appears
+   when you select, open or zoom into something.
+2. **Every pixel carries information.** Decoration that says nothing (a glow, a gradient, an icon next to a word that
+   already says it) is removed.
+3. **Never imply what isn't true.** Nothing animates as if it were running unless it is (or it is an explicitly
+   labeled replay). Nothing looks live when it is a nightly snapshot. Illustrative or proposed parts are labeled so.
+4. **Color has a job, and only one.** Green and red mean money (returns) or, in operational views, status. Amber is
+   a warning. Stage colors identify where something sits in the pipeline. Nothing else gets a hue.
+5. **The brand kit is the source of truth.** Tokens from `brand/glacier.css`, logos from the supplied SVGs, the
+   "Scrip" casing. Never redraw the logo or invent new brand colors.
+
+## Anti-patterns ("AI slop") to reject
+
+A change that adds any of these should be sent back, unless the pull request explains why this case is different.
+
+| Anti-pattern | Why it fails | Do instead |
+|---|---|---|
+| Glows, neon outlines, blurred colored shadows | Reads as a template, lowers contrast, hides real status | 1px hairline borders; a selected item gets a 1.5px accent border |
+| Gradients on everything (buttons, cards, text, backgrounds) | Noise; the brand gradient becomes meaningless | Flat surfaces. The Glacier gradient appears at most once per view (logo, or the selected node) |
+| Giant icons, icon-in-a-circle feature tiles | Wastes space, says nothing the label doesn't | 14-18px line icons only where they speed scanning; usually just a word |
+| Emoji in the interface | Inconsistent rendering, unserious | Words, or a small drawn shape (dot, diamond) with a label |
+| Generic card grids (three equal cards with an icon, title and blurb) | Hides hierarchy, everything weighs the same | Tables, lists and one clear primary number; group by meaning |
+| Decorative animation (floating, pulsing, shimmering, parallax, looping particles) | Implies activity that isn't happening; distracting | Motion only for a state change (150-200 ms) or a labeled replay; respect `prefers-reduced-motion` |
+| Fake "live" signals (pulsing dots, tickers, "real-time" badges on nightly data) | Untrue: Scrip updates once a night | State the data's time: "Prices through the Dec 10 close" |
+| Glassmorphism, heavy blur, frosted panels | Low contrast, slow, dated | Opaque surfaces from the token scale |
+| Oversized rounded corners and pill-shaped everything | Toy-like | 4-10px radius; pills only for status |
+| Hero banners, marketing copy, exclamation marks, "Unlock insights" | This is a tool, not a landing page | Plain, specific sentences; numbers first |
+| Alarmist wording and red for anything unusual | Colin dislikes it; desensitizes real problems | "warning" for one bad input, "failed" only for a crash or empty feed |
+| Color as the only signal | Fails color-blind users and grayscale | Every status has a word or a shape as well |
+| Rainbow categorical palettes for more than ~6 groups | Unreadable | Position, labels, or one hue with lightness steps |
+| Placeholder or invented numbers shown as real | Breaks trust | Empty state that says what will appear and when; demo mode is bannered |
+| Lorem-ipsum-style filler text and generic labels ("Data", "Info", "Details") | Says nothing | Name the actual thing: "Receives", "Sends", "Last 14 nights" |
+| Modals for reading detail | Lose your place | A persistent side inspector or an inline expand |
+| Centered everything, huge whitespace with tiny content | Template look, low density | Left-aligned text, a consistent 4/8 px spacing scale, content-led widths |
+| Multiple competing accent colors in one view | No hierarchy | One accent (info blue) for interaction; stage tints only inside the pipeline view |
+
+## Rules of thumb
+
+- **Type.** One sans (Inter / system), one mono for step numbers, tickers and code paths. Sizes 11-14 px for UI,
+  page titles 20-22 px. Tabular numbers for any figure that changes.
+- **Spacing.** Multiples of 4 px. Hairlines (`--hair`, `--border`) separate; shadows are rare and soft.
+- **Contrast.** Body text at least 4.5:1 on its surface, in both dark and light themes. Stage colors are for
+  accents and tints; text on them uses the ink tokens.
+- **Status.** ok / warning / failed only, with a word or shape. "ok" reads calm (blue check or neutral), not
+  celebratory.
+- **Motion.** 150-200 ms ease for state changes. Any animation that runs longer must be user-started (replay) and
+  stoppable, and must stop under `prefers-reduced-motion`.
+- **Empty and error states** say what is missing, why, and when it will appear. Never a blank panel.
+- **Keyboard.** Everything clickable is reachable with Tab and has a visible focus ring; Esc closes or clears.
+- **Light theme** is checked for every change, not only dark.
+
+## Pipeline Explorer specifics (System > Pipeline)
+
+- Stage identity is a **subtle** regional tint (about 4-6% opacity), a 2 px accent on the stage heading, and the
+  connector color. Stage colors: Collect `#A5D8F3`, Process `#729FF5`, Decide `#5268E8`, Act and learn `#A49AD6`.
+- Node shape tells the type: source = small rounded rectangle; processor = standard rectangle; storage = cylinder;
+  decision gate = outlined (no fill) with a cut corner; output = wide rectangle with a top rule; feedback = dashed
+  return connection.
+- Particles move only in **Replay** (a labeled reconstruction of a real nightly run). The architecture view is static.
+- The graph is drawn from one definition file (`dashboard/pipeline.js`). Changing the system means changing that
+  file, not redrawing the page.
