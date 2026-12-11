@@ -59,6 +59,24 @@ def snapshot_day(now: Optional[datetime] = None):
     return session_day(now)
 
 
+def settled_fetch(snapshot_utc: pd.Series, day: pd.Series) -> pd.Series:
+    """True where a row was fetched after its day's 4:15 PM New York close (or has no fetch time: the
+    pre-2026-12 PC runs, which ran at 6 PM). Those rows show the finished session; others show it mid-day."""
+    ts = pd.to_datetime(snapshot_utc, utc=True, errors="coerce").dt.tz_convert(NY_TZ).dt.tz_localize(None)
+    close = pd.to_datetime(day.astype(str).str[:10]) + pd.Timedelta(hours=SESSION_SETTLED_HOUR)
+    return ts.isna() | (ts >= close)
+
+
+def best_snapshot_rows(d: pd.DataFrame) -> pd.DataFrame:
+    """One row per (date, ticker): a fetch after that day's close beats a mid-day one; among those the earliest
+    (closest to the close) wins."""
+    if d.empty or "snapshot_utc" not in d.columns:
+        return d.drop_duplicates(["date", "ticker"], keep="last")
+    key = (~settled_fetch(d["snapshot_utc"], d["date"])).astype(int)
+    return (d.assign(_mid=key).sort_values(["_mid", "snapshot_utc"], na_position="first")
+             .drop_duplicates(["date", "ticker"], keep="first").drop(columns="_mid"))
+
+
 def drop_unfinished_bars(px: pd.DataFrame, now: Optional[datetime] = None) -> pd.DataFrame:
     """Remove daily bars for a New York day whose session hasn't settled yet (a run that starts after the
     9:30 AM open would otherwise get a half-day "close" from Yahoo or Alpaca and file it as a full day)."""
@@ -361,7 +379,12 @@ def snapshot_options(min_days: int = 7, pause: float = 0.2, symbols=None) -> pd.
     label = snapshot_day()                                      # the market day this snapshot belongs to
     out_path = paths.options_dir / f"options_{label:%Y%m%d}.csv"
     have = pd.read_csv(out_path) if out_path.exists() else pd.DataFrame()
-    done = set(have["ticker"]) if not have.empty else set()
+    # a name only counts as done if its row was fetched after the close: a late run that started after the open
+    # filed mid-day chains under today, and tonight's run must still replace them with the finished session
+    if not have.empty and "snapshot_utc" in have.columns:
+        done = set(have.loc[settled_fetch(have["snapshot_utc"], have["date"]), "ticker"])
+    else:
+        done = set(have["ticker"]) if not have.empty else set()
     rows, failed = [], 0
     for t in (symbols or options_symbols()):
         if t in done:
@@ -397,7 +420,7 @@ def snapshot_options(min_days: int = 7, pause: float = 0.2, symbols=None) -> pd.
     out = pd.concat([have, pd.DataFrame(rows)], ignore_index=True)
     if out.empty:
         return None
-    out = out.drop_duplicates(["date", "ticker"], keep="last")
+    out = best_snapshot_rows(out)
     out.to_csv(out_path, index=False)
     print(f"  options: {len(rows)} new names today ({len(out)} in file, {failed} failed)")
     return out
@@ -484,8 +507,7 @@ def relabel_options_snapshots() -> int:
         for day, g in d[wrong].assign(date=want[wrong]).groupby("date"):
             tgt = paths.options_dir / f"options_{day.replace('-', '')}.csv"
             both = pd.concat([pd.read_csv(tgt), g] if tgt.exists() else [g], ignore_index=True)
-            both = both.sort_values("snapshot_utc", na_position="first").drop_duplicates(["date", "ticker"], keep="first")
-            both.to_csv(tgt, index=False)   # the earliest fetch after the close is kept (closest to it)
+            best_snapshot_rows(both).to_csv(tgt, index=False)   # finished-session fetch first, earliest of those
         moved += int(wrong.sum())
         rest = d[~wrong]
         if rest.empty:

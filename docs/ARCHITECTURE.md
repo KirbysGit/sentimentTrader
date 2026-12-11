@@ -169,7 +169,9 @@ Weaknesses and bottlenecks:
   close has passed) names options and earnings-calendar snapshots fetched before the next 9:30 AM open; one fetched after
   the open carries that session's trading, so `snapshot_day()` files it under that day instead (never backdated into a
   label that entered at that open; caught by the Codex review), every row keeps `snapshot_utc`, and
-  `relabel_options_snapshots()` moves older rows by that fetch time (earliest fetch wins). `drop_unfinished_bars`
+  `relabel_options_snapshots()` moves older rows by that fetch time. Per day and name, a fetch after that day's close
+  beats a mid-day one (earliest of those wins), and a resumed run only skips names already fetched after the close, so a
+  late run's mid-day chains can't block the evening's. `drop_unfinished_bars`
   removes Yahoo/Alpaca bars dated after that day, so a run that starts after the 9:30 AM open can't file a
   half-day price as a close. News is already cut by headline time (6 PM decision cutoff) and Reddit by post
   date, so neither depends on when the run starts. Still open: a run finishing after the open trades at

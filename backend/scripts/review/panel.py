@@ -43,6 +43,8 @@ LIMITS = {"gemini": 400_000, "groq": 14_000, "cursor": 200_000, "judge_review": 
 
 HARD_RULES = """Project rules that beat any reviewer or judge:
 1. Everything must stay FREE: no paid data or APIs (a reviewer suggesting a paid service is out of scope).
+   Exception Colin chose on 2026-12-10: this review panel may use his own OpenAI API key (capped) as the judge.
+   It is not part of the trading system and nothing in the system depends on it.
 2. Feature freeze since 2026-12-09: no new inputs (signals). Reliability, plumbing, docs, tests and bug fixes are fine.
 3. Locked holdout 2026-12-07 to 2027-06-07: nothing may be tuned on that window; the final test runs once, from 2027-06-17.
 4. Evening steps must never be able to break the 6 PM data collection (wrap them with _step).
@@ -178,7 +180,12 @@ def ask_openai(prompt: str) -> Optional[str]:
             ask_openai.model = model
             return js["choices"][0]["message"]["content"]
         except urllib.error.HTTPError as ex:
-            last = f"{model}: HTTP {ex.code}"
+            try:   # OpenAI says why: insufficient_quota (no credit / cap hit), rate_limit_exceeded, model_not_found
+                err = json.loads(ex.read().decode()).get("error", {})
+                why = err.get("code") or err.get("type") or ""
+            except Exception:
+                why = ""
+            last = f"{model}: HTTP {ex.code}" + (f" {why}" if why else "")
             if ex.code not in (400, 404):   # unknown model: try the next; auth, quota or budget cap: stop
                 break
         except Exception as ex:

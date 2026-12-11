@@ -8,7 +8,8 @@ has the working rules.
 ## Code Review Rules
 
 Hard rules (a change that breaks one is a P0):
-1. Everything stays **free**: no paid data, APIs or services.
+1. Everything stays **free**: no paid data, APIs or services. (One exception Colin chose: the design review
+   panel's judge may use his capped OpenAI key. It is outside the trading system.)
 2. **Feature freeze** since 2026-12-09: no new inputs (signals). Reliability, plumbing, docs, tests and bug fixes are fine.
 3. **Locked holdout** 2026-12-07 to 2027-06-07: no research, tuning or threshold may look at that window
    (`backend/src/i_pipeline/holdout.py` guards it). The final test runs once, from 2027-06-17.

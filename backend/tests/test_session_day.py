@@ -90,3 +90,15 @@ def test_old_snapshots_relabeled_by_fetch_time(tmp_path, monkeypatch):
     thu = pd.read_csv(tmp_path / "options_20261210.csv")
     assert list(thu["atm_iv"]) == [0.9]          # the earlier, on-time fetch is kept
     assert fetch.relabel_options_snapshots() == 0   # idempotent
+
+
+def test_midday_rows_dont_block_the_evening_snapshot():
+    d = pd.DataFrame({"date": ["2026-12-11"] * 3, "ticker": ["A", "A", "B"], "atm_iv": [0.1, 0.2, 0.3],
+                      "snapshot_utc": ["2026-12-11T16:00:00Z",    # 11 AM ET: mid-session
+                                       "2026-12-11T23:30:00Z",    # 6:30 PM ET: finished session
+                                       "2026-12-11T16:05:00Z"]})
+    settled = fetch.settled_fetch(d["snapshot_utc"], d["date"])
+    assert list(settled) == [False, True, False]
+    best = fetch.best_snapshot_rows(d).set_index("ticker")
+    assert best.loc["A", "atm_iv"] == 0.2      # the after-close fetch replaces the mid-day one
+    assert best.loc["B", "atm_iv"] == 0.3      # a mid-day row stays until something better arrives
