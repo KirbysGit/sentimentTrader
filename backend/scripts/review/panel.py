@@ -10,8 +10,9 @@ Runs in .github/workflows/design-review.yml, stdlib only (no pip install needed)
 Seats, each filled by the first one that has a key (keys are GitHub Actions secrets; none of them is required):
     reviewer A    Gemini API (GEMINI_API_KEY, free tier)
     reviewer B    Cursor / Grok Build CLI (CURSOR_API_KEY, uses Colin's plan) -> else a second free model on Groq
-    judge         OpenAI API (OPENAI_API_KEY, paid, optional) -> else gpt-oss-120b, OpenAI's open-weight model,
-                  on Groq's free tier (GROQ_API_KEY)
+                  (GROQ_API_KEY) -> else Gemini again, briefed as the skeptic
+    judge         OpenAI API (OPENAI_API_KEY, paid per use, ~1 cent a round) -> else gpt-oss-120b, OpenAI's
+                  open-weight model, on Groq's free tier (GROQ_API_KEY)
 
 What is sent: the PR text, its diff (code and docs, which are public anyway) and the project rules. Never data,
 secrets or holdings. The models advise only: nothing here can merge, push or change settings.
@@ -35,7 +36,8 @@ MAX_ROUNDS = 3
 GEMINI_MODELS = [m for m in [os.environ.get("GEMINI_MODEL"), "gemini-flash-latest", "gemini-2.5-flash"] if m]
 GROQ_REVIEW_MODEL = os.environ.get("GROQ_REVIEW_MODEL", "llama-3.3-70b-versatile")
 GROQ_JUDGE_MODEL = os.environ.get("GROQ_JUDGE_MODEL", "openai/gpt-oss-120b")
-OPENAI_MODEL = os.environ.get("OPENAI_MODEL", "gpt-5-mini")
+# first model the key can use wins (names checked on OpenAI's pricing page 2026-12-11; ~1 cent per judged round)
+OPENAI_MODELS = [m for m in [os.environ.get("OPENAI_MODEL"), "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6.1-terra"] if m]
 # Groq's free tier allows ~8,000 tokens a minute per model, so what goes to Groq is cut harder than Gemini's share.
 LIMITS = {"gemini": 400_000, "groq": 14_000, "cursor": 200_000, "judge_review": 5_000, "judge_note": 3_000}
 
@@ -163,16 +165,26 @@ def ask_groq(prompt: str, model: str, json_mode: bool = False) -> Optional[str]:
 
 
 def ask_openai(prompt: str) -> Optional[str]:
+    """The judge on Colin's OpenAI API key (paid per use; set a monthly budget cap in the OpenAI dashboard)."""
     key = os.environ.get("OPENAI_API_KEY")
     if not key:
         return None
-    try:
-        js = _post("https://api.openai.com/v1/chat/completions",
-                   {"model": OPENAI_MODEL, "messages": [{"role": "user", "content": prompt}],
-                    "response_format": {"type": "json_object"}}, {"Authorization": f"Bearer {key}"})
-        return js["choices"][0]["message"]["content"]
-    except Exception as ex:
-        return f"*(OpenAI unavailable: {type(ex).__name__})*"
+    last = ""
+    for model in OPENAI_MODELS:
+        try:
+            js = _post("https://api.openai.com/v1/chat/completions",
+                       {"model": model, "messages": [{"role": "user", "content": prompt}],
+                        "response_format": {"type": "json_object"}}, {"Authorization": f"Bearer {key}"})
+            ask_openai.model = model
+            return js["choices"][0]["message"]["content"]
+        except urllib.error.HTTPError as ex:
+            last = f"{model}: HTTP {ex.code}"
+            if ex.code not in (400, 404):   # unknown model: try the next; auth, quota or budget cap: stop
+                break
+        except Exception as ex:
+            last = f"{model}: {type(ex).__name__}"
+            break
+    return f"*(OpenAI unavailable: {last})*"
 
 
 def ask_cursor(prompt: str) -> Optional[str]:
@@ -205,6 +217,9 @@ def run_panel(note: str, diff: str, context: str) -> dict:
         g = ask_groq(f"{SKEPTIC_BRIEF}\n\n{cut(base, 6000)}## Diff\n{cut(diff, LIMITS['groq'])}", GROQ_REVIEW_MODEL)
         if g and not g.startswith("*(Groq"):
             b = f"*(second reviewer: {GROQ_REVIEW_MODEL} on Groq" + (", Cursor failed" if b else "") + ")*\n\n" + g
+        elif os.environ.get("GEMINI_API_KEY"):   # no Cursor or Groq: Gemini again, briefed as the skeptic
+            gs = ask_gemini(f"{SKEPTIC_BRIEF}\n\n{base}## Diff\n{diff}")
+            b = gs.replace("*(Gemini", "*(second reviewer: Gemini as skeptic", 1) if _usable(gs) else (g or b or gs)
         else:
             b = g or b
     reviews = [r for r in (a, b) if _usable(r)]
@@ -215,11 +230,14 @@ def run_panel(note: str, diff: str, context: str) -> dict:
     jp = (f"{JUDGE_BRIEF}\n\n{HARD_RULES}\n\n## Design note\n{cut(note, LIMITS['judge_note'])}\n\n" +
           "\n\n".join(f"## Review {i + 1}\n{cut(r, LIMITS['judge_review'])}" for i, r in enumerate(reviews)))
     raw = ask_openai(jp) if os.environ.get("OPENAI_API_KEY") else None
-    judge = "OpenAI " + OPENAI_MODEL
-    if raw is None or raw.startswith("*("):
-        raw, judge = ask_groq(jp, GROQ_JUDGE_MODEL, json_mode=True), f"{GROQ_JUDGE_MODEL} on Groq"
+    judge = f"OpenAI {getattr(ask_openai, 'model', '')}".strip()
+    if (raw is None or raw.startswith("*(")) and os.environ.get("GROQ_API_KEY"):
+        note = f" (OpenAI failed: {raw.strip('*()')})" if raw else ""
+        raw, judge = ask_groq(jp, GROQ_JUDGE_MODEL, json_mode=True), f"{GROQ_JUDGE_MODEL} on Groq{note}"
+    elif raw and raw.startswith("*("):
+        judge, raw = raw.strip("*()"), raw
     verdict = parse_verdict(raw) if raw else {"verdict": "unclear", "must_fix": [], "nice_to_have": [],
-                                              "dismissed": [], "reason": "No judge key is set (GROQ_API_KEY)."}
+                                              "dismissed": [], "reason": "No judge key is set (OPENAI_API_KEY or GROQ_API_KEY)."}
     return {"reviewer_a": a, "reviewer_b": b, "verdict": verdict, "judge": judge if raw else "none"}
 
 

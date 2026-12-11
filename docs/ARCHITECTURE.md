@@ -121,8 +121,8 @@ lost days are simply redone next run. Weakness: it can only fill days the archiv
 **Design review panel** (`.github/workflows/design-review.yml` -> `backend/scripts/review/panel.py`, stdlib only,
 separate from the nightly and its data). Claude opens a change as a PR with the label `design-review`; on that and
 every later push, reviewer A (Gemini API, free) and reviewer B, a skeptic (Cursor / Grok Build CLI when
-`CURSOR_API_KEY` is set, else a second free model on Groq), read the PR text, the diff, `AGENTS.md` and the
-bottlenecks list below. A judge (OpenAI when `OPENAI_API_KEY` is set, else gpt-oss-120b, OpenAI's open-weight model,
+`CURSOR_API_KEY` is set, else a second free model on Groq, else Gemini again with the skeptic's brief), read the PR text, the diff, `AGENTS.md` and the
+bottlenecks list below. A judge (OpenAI when `OPENAI_API_KEY` is set: Colin's paid key with a monthly cap, about 1 cent a round, first of `gpt-6.2-sol` / `gpt-6.1-sol` / `gpt-6.1-terra` it can use; else gpt-oss-120b, OpenAI's open-weight model,
 on Groq's free tier) reads the PR text and both reviews and returns approve / revise / reject with a must-fix list,
 posted as one PR comment. Claude fixes and pushes; after round 3 without approval the PR gets `needs-colin`.
 Sundays 15:00 UTC a whole-design pass opens an issue with ranked flaws. All keys are optional secrets; with none it

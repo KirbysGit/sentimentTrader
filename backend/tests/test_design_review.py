@@ -50,3 +50,38 @@ def test_render_flags_last_round():
     out = panel.render(r, panel.MAX_ROUNDS)
     assert panel.MARKER in out and "- [ ] x" in out and "Colin decides" in out
     assert "Colin decides" not in panel.render(r, 1)
+
+
+def test_gemini_plus_openai_without_groq(monkeypatch):
+    """Colin's setup: Gemini + OpenAI keys, no Groq, no Cursor."""
+    for k in ("GROQ_API_KEY", "CURSOR_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+    monkeypatch.setenv("OPENAI_API_KEY", "z")
+    briefs = []
+
+    def fake_gemini(prompt):
+        briefs.append("skeptic" if "Your role is the skeptic" in prompt else "plain")
+        return "*(Gemini, m)*\n\n### Must fix\n- none"
+
+    def fake_openai(prompt):
+        fake_openai.model = "gpt-test"
+        return '{"verdict": "revise", "must_fix": ["x"], "reason": "r"}'
+
+    monkeypatch.setattr(panel, "ask_gemini", fake_gemini)
+    monkeypatch.setattr(panel, "ask_openai", fake_openai)
+    r = panel.run_panel("note", "diff", "ctx")
+    assert briefs == ["plain", "skeptic"]
+    assert "skeptic" in r["reviewer_b"] and r["judge"] == "OpenAI gpt-test"
+    assert r["verdict"]["verdict"] == "revise"
+
+
+def test_openai_failure_is_reported_not_silent(monkeypatch):
+    for k in ("GROQ_API_KEY", "CURSOR_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+    monkeypatch.setenv("OPENAI_API_KEY", "z")
+    monkeypatch.setattr(panel, "ask_gemini", lambda p: "*(Gemini, m)*\n\nok")
+    monkeypatch.setattr(panel, "ask_openai", lambda p: "*(OpenAI unavailable: gpt: HTTP 429)*")
+    r = panel.run_panel("note", "diff", "ctx")
+    assert r["verdict"]["verdict"] == "unclear" and "429" in r["judge"]
