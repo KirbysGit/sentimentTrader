@@ -110,19 +110,23 @@ def day_path(kind: str, day: str) -> Path:
     return archive_dir / day[:7] / kind / f"{day}.csv.gz"
 
 
-def known_ids(kind: str, days: int = 3, today: Optional[str] = None) -> set:
-    """ids already stored in the last few collected days (to skip re-writing a post seen last night)."""
-    end = pd.Timestamp(today or now_utc().date().isoformat())
-    out: set = set()
-    for i in range(days + 1):
-        d = (end - pd.Timedelta(days=i)).date().isoformat()
-        p = day_path(kind, d)
-        if p.exists():
+_KNOWN: Dict[str, set] = {}
+
+
+def known_ids(kind: str) -> set:
+    """Every id of `kind` already stored in the months on disk (the nightly pulls this + last month, research pulls
+    all), read once per process and kept up to date by write_rows: first-seen wins across the whole span, not just a
+    few days. Collectors also read forward from cursors, so a repeat older than that is rare."""
+    key = f"{archive_dir}|{kind}"
+    if key not in _KNOWN:
+        out: set = set()
+        for p in archive_dir.glob(f"*/{kind}/*.csv.gz"):
             try:
                 out |= set(pd.read_csv(p, usecols=["id"], dtype={"id": str})["id"])
             except Exception:
                 pass
-    return out
+        _KNOWN[key] = out
+    return _KNOWN[key]
 
 
 def write_rows(kind: str, rows: Iterable[Dict], collected: Optional[datetime] = None, tag: bool = True) -> int:
@@ -142,7 +146,8 @@ def write_rows(kind: str, rows: Iterable[Dict], collected: Optional[datetime] = 
             df[c] = ""
     df["id"] = df["id"].astype(str)
     df = df.drop_duplicates("id", keep="first")
-    df = df[~df["id"].isin(known_ids(kind, today=day))]
+    seen = known_ids(kind)
+    df = df[~df["id"].isin(seen)]
     if df.empty:
         return 0
     if tag:
@@ -161,6 +166,7 @@ def write_rows(kind: str, rows: Iterable[Dict], collected: Optional[datetime] = 
     tmp = path.with_name(path.name + ".tmp")
     df.to_csv(tmp, index=False, compression="gzip")
     tmp.replace(path)
+    seen |= set(df["id"])
     return int(len(df) - n_old)
 
 

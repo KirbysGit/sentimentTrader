@@ -124,7 +124,9 @@ def build(today: Optional[pd.Timestamp] = None) -> Dict[str, object]:
             "lines": lines, "level": level, "date": today.date().isoformat()}
 
 
-def maybe_send(today: Optional[pd.Timestamp] = None, site_url: str = "", smtp_cls=None, force: bool = False) -> str:
+def maybe_send(today: Optional[pd.Timestamp] = None, site_url: str = "", smtp_cls=None, force: bool = False,
+               send: bool = True) -> str:
+    """Write the digest when due; email it too unless send=False (health_check.py --no-email)."""
     today = (today or pd.Timestamp(datetime.now(timezone.utc).date())).normalize()
     if not force and not due(today):
         return "weekly digest not due"
@@ -133,6 +135,6 @@ def maybe_send(today: Optional[pd.Timestamp] = None, site_url: str = "", smtp_cl
     (paths.reports_dir / "digest_latest.md").write_text("# " + d["subject"] + "\n\n" + "\n".join(d["lines"]) + "\n",
                                                        encoding="utf-8")
     from .health import send_email
-    res = send_email(d["subject"], d["lines"], site_url, smtp_cls)
+    res = send_email(d["subject"], d["lines"], site_url, smtp_cls) if send else "email skipped (--no-email)"
     _state_path().write_text(json.dumps({"last_sent": d["date"], "result": res}))
     return f"weekly digest written; {res}"

@@ -125,7 +125,9 @@ def _keep(row: Dict, query: str) -> bool:
 
 
 def _run_query(cl: Client, q: str, since: str, until: Optional[str], max_pages: int, backfill: bool = False):
-    rows, newest, cursor = [], None, None
+    """-> rows, newest time seen, and the oldest time seen IF the page cap stopped us early (else None): the
+    window [since, that time) is still unread."""
+    rows, newest, oldest, cursor = [], None, None, None
     for _ in range(max_pages):
         d = cl.search(q, since=since, until=until, cursor=cursor)
         posts = d.get("posts") or []
@@ -136,41 +138,63 @@ def _run_query(cl: Client, q: str, since: str, until: Optional[str], max_pages: 
             ix = r["indexed_utc"] or r["created_utc"]
             if ix and (newest is None or ix > newest):
                 newest = ix
+            if ix and (oldest is None or ix < oldest):
+                oldest = ix
         cursor = d.get("cursor")
         if not cursor or len(posts) < PAGE:
-            break
-    return rows, newest
+            return rows, newest, None
+    return rows, newest, (oldest if cursor else None)
 
 
 def collect(budget_s: float = 600, max_tickers: int = 120, session=None, pause: float = 0.3) -> Dict:
     """One night's pass: cashtags for the watchlist, then the theme phrases. Returns {"rows","status","detail"}."""
     t0 = time.time()
     st = A.load_state("bluesky")
-    since_map: Dict[str, str] = st.get("since", {})
+    since_map: Dict[str, str] = dict(st.get("since", {}))
+    gaps: Dict[str, list] = dict(st.get("gaps", {}))      # query -> [since, until]: a window the page cap left unread
     default_since = (A.now_utc() - timedelta(days=FIRST_LOOKBACK_DAYS)).isoformat()
     rows: List[Dict] = []
     status, detail, n_q = "ok", "", 0
     cl = Client(session)
     try:
+        # first, windows a page cap left unread on earlier nights (oldest debt first, so none is skipped forever)
+        for q, (g_since, g_until) in sorted(gaps.items(), key=lambda kv: kv[1][0]):
+            if time.time() - t0 > budget_s / 3:
+                break
+            got, _, still = _run_query(cl, q, g_since, g_until, MAX_PAGES)
+            n_q += 1
+            rows += got
+            if still:
+                gaps[q] = [g_since, still]
+            else:
+                gaps.pop(q, None)
+            time.sleep(pause)
         from .watchlist import pick
         queries = [f"${t}" for t in pick("bluesky", budget=max_tickers)] + THEMES
         for q in queries:
             if time.time() - t0 > budget_s:
                 detail = "budget used"
                 break
-            got, newest = _run_query(cl, q, since_map.get(q, default_since), None, MAX_PAGES)
+            since = since_map.get(q, default_since)
+            got, newest, unread_until = _run_query(cl, q, since, None, MAX_PAGES)
             n_q += 1
             rows += got
             if newest:
                 since_map[q] = newest
+            if unread_until:
+                prev = gaps.get(q)
+                # one window per query: an older debt keeps its start and grows to cover tonight's unread part too
+                gaps[q] = [min(prev[0], since), max(prev[1], unread_until)] if prev else [since, unread_until]
             time.sleep(pause)
     except Blocked as ex:
         status, detail = ("blocked" if not rows else "partial"), str(ex)
     except Exception as ex:
         status, detail = ("failed" if not rows else "partial"), f"{type(ex).__name__}: {str(ex)[:150]}"
-    n = A.write_rows("bluesky", rows) if rows else 0
-    st["since"] = since_map
+    n = A.write_rows("bluesky", rows) if rows else 0      # raises on a write failure: cursors below don't move
+    st["since"], st["gaps"] = since_map, gaps
     A.save_state("bluesky", st)
+    gap_note = f"{len(gaps)} queries with an unread window queued" if gaps else ""
+    detail = "; ".join(x for x in (detail, gap_note) if x)
     A.log_run("bluesky", n, status, time.time() - t0, f"{n_q} queries via {cl.mode}; {detail}".strip("; "))
     return {"rows": n, "status": status, "detail": f"{n_q} queries via {cl.mode}" + (f", {detail}" if detail else "")}
 
@@ -196,7 +220,7 @@ def backfill(start: str, end: str, tickers: List[str], budget_s: float = 3600, p
                 if time.time() - t0 > budget_s:
                     raise TimeoutError
                 w1 = min(w0 + pd.Timedelta(days=7), pd.Timestamp(end) + pd.Timedelta(days=1))
-                got, _ = _run_query(cl, f"${t}", w0.strftime("%Y-%m-%dT00:00:00Z"), w1.strftime("%Y-%m-%dT00:00:00Z"),
+                got, _, _unread = _run_query(cl, f"${t}", w0.strftime("%Y-%m-%dT00:00:00Z"), w1.strftime("%Y-%m-%dT00:00:00Z"),
                                     pages_per_week, backfill=True)
                 rows += got
                 done.add(key)

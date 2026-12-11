@@ -209,7 +209,7 @@ def test_reddit_archive_posts_now_comments_a_night_later(store):
     r2 = RA.collect(reddit=FakeReddit(now))
     assert r2["posts"] == 0                                               # cursor: nothing new
     c = A.read_kind("reddit_comments")
-    assert len(c) == len(RA.SUBS) and c["tickers"].eq("AMC").all()        # posts with 0 comments are not fetched
+    assert len(c) == 2 * len(RA.SUBS) and c["tickers"].eq("AMC").all()    # 0-comment threads are checked too
     assert c["post_id"].str.startswith("t3_").all() and (c["author_name"] == "[deleted]").all()
 
 
@@ -223,15 +223,25 @@ def test_social_step_never_raises(store, monkeypatch):
     assert "bluesky: 0 rows blocked" in C.summary(res)
 
 
-def test_evening_social_step_is_wrapped(monkeypatch):
+def test_social_runs_as_its_own_step_not_an_evening_step(store, tmp_path, monkeypatch):
+    import importlib.util
+    from pathlib import Path
     from src import evening
-    monkeypatch.setattr("src.a_social.collect.run", lambda **k: (_ for _ in ()).throw(RuntimeError("boom")))
-    res = evening.run_evening(snapshots=False, model=False, ledger=False, paper=False, shadow=False, report=False,
-                              nlp=False, altdata=False, social=True)
-    assert res["social"].startswith("FAILED")
-    res = evening.run_evening(snapshots=False, model=False, ledger=False, paper=False, shadow=False, report=False,
-                              nlp=False, altdata=False)
-    assert "social" not in res                                            # RTSA_SOCIAL=0 in tests
+    from src.i_pipeline import paths
+    assert "social" not in evening.run_evening.__code__.co_varnames            # never inside the 6 PM job
+    monkeypatch.setattr(paths, "reports_dir", tmp_path / "reports")
+    monkeypatch.setenv("RTSA_SOCIAL", "1")
+    monkeypatch.setenv("RUN_STARTED", "20261211_230000")
+    monkeypatch.setattr(C, "run", lambda budget_min=None: {"stocktwits": {"rows": 5, "status": "ok"},
+                                                          "reddit_archive": {"rows": 0, "status": "failed"}})
+    spec = importlib.util.spec_from_file_location("rs", Path(__file__).resolve().parents[1] / "scripts/pipeline/run_social.py")
+    rs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rs)
+    assert rs.main([]) == 0
+    from src.n_dashboard import health
+    rows = health.social_rows("20261211_000000")
+    assert rows[0]["level"] == "WARN" and "reddit_archive: 0 rows failed" in rows[0]["detail"]
+    assert health.social_rows("20261212_000000") == []                          # an older result says nothing
 
 
 def test_data_store_keeps_social_archive_out_of_the_snapshot(tmp_path):
@@ -373,15 +383,74 @@ def test_one_family_across_universes():
     assert allt.loc[0, "q_bh"] > q_alone                                    # more tests searched, larger q
 
 
-def test_health_warns_when_a_social_collector_failed(tmp_path, monkeypatch):
+def test_health_blocked_source_is_ok(tmp_path, monkeypatch):
+    import json
     from src.i_pipeline import paths
     from src.n_dashboard import health
     monkeypatch.setattr(paths, "reports_dir", tmp_path)
-    pd.DataFrame([{"run_id": "20261211_230000", "model": "ok",
-                   "social": "ok (reddit_archive: 0 rows failed; stocktwits: 0 rows blocked; bluesky: 4 rows ok)"}]
-                 ).to_csv(tmp_path / "evening_runs.csv", index=False)
-    rows = health._evening_rows("20261211_000000")
-    assert [r["level"] for r in rows] == ["OK", "WARN"] and rows[1]["check"] == "social collectors"
-    pd.DataFrame([{"run_id": "20261211_230000", "social": "ok (stocktwits: 0 rows blocked; bluesky: 4 rows ok)"}]
-                 ).to_csv(tmp_path / "evening_runs.csv", index=False)
-    assert [r["level"] for r in health._evening_rows("20261211_000000")] == ["OK"]       # blocked is not a failure
+    (tmp_path / "social_latest.json").write_text(json.dumps({"run_id": "20261211_230000", "results": {
+        "stocktwits": {"rows": 0, "status": "blocked"}, "bluesky": {"rows": 4, "status": "ok"}}}))
+    assert [r["level"] for r in health.social_rows("20261211_000000")] == ["OK"]
+
+
+def _ds():
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("ds", Path(__file__).resolve().parents[1] / "scripts/ci/data_store.py")
+    ds = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ds)
+    return ds
+
+
+def test_a_month_stays_readable_through_an_interrupted_replacement():
+    ds = _ds()
+    S = ds.SUFFIX
+    a = lambda i, n: {"id": i, "name": n + S, "size": 1}                       # noqa: E731
+    assert ds.social_month_assets([a(1, "social-2026-12")])["2026-12"]["id"] == 1
+    # new copy uploaded, old one moved aside, rename of the new one failed -> the new tmp copy is used
+    got = ds.social_month_assets([a(2, "old-2026-12-20261212010101"), a(3, "tmp-2026-12-20261212010101")])
+    assert got["2026-12"]["id"] == 3
+    # upload done but the old one never moved: the final name still wins
+    got = ds.social_month_assets([a(1, "social-2026-12"), a(3, "tmp-2026-12-20261212010101"), a(9, "data-x")])
+    assert got["2026-12"]["id"] == 1 and set(got) == {"2026-12"}
+
+
+def test_failed_push_puts_cursors_back(tmp_path, monkeypatch):
+    ds = _ds()
+    arch = tmp_path / "social_archive"
+    (tmp_path / "social_state").mkdir()
+    (tmp_path / "social_state" / "bluesky.json").write_text('{"since": "old"}')
+    monkeypatch.setattr(ds, "get_release", lambda create=False: None)
+    monkeypatch.setattr(ds, "_assets", lambda rel: [])
+    assert ds.cmd_social_pull(arch) == 0
+    (tmp_path / "social_state" / "bluesky.json").write_text('{"since": "advanced"}')   # tonight moved the cursor
+    ds.cmd_social_restore_state(arch)
+    assert (tmp_path / "social_state" / "bluesky.json").read_text() == '{"since": "old"}'
+    (arch / ds.SOCIAL_PULLED).unlink()
+    assert ds.cmd_social_push(arch) == 4                                        # no finished pull -> no push
+
+
+def test_write_failure_leaves_cursors_where_they_were(store, monkeypatch):
+    A.save_state("stocktwits", {"since": {"TSLA": 5}})
+    monkeypatch.setattr(A, "write_rows", lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")))
+    with pytest.raises(OSError):
+        ST.collect(session=StSession(), pause=0, max_requests=3)
+    assert A.load_state("stocktwits")["since"] == {"TSLA": 5}
+
+
+def test_bluesky_page_cap_queues_the_unread_window(store):
+    class Busy(BskySession):
+        def get(self, url, params=None, headers=None, timeout=None):
+            self.calls.append((url, dict(params or {}), {}))
+            q = params["q"]
+            k = len(self.calls)
+            posts = [_bsky_post(f"at://p/{q}/{k}/{i}", f"{q} {i}") for i in range(B.PAGE)]
+            for i, p in enumerate(posts):
+                p["indexedAt"] = f"2026-12-11T{10 + k % 10:02d}:{i % 60:02d}:00Z"
+            return Resp(data={"posts": posts, "cursor": "more"})
+    B.collect(session=Busy(), pause=0, max_tickers=1)
+    gaps = A.load_state("bluesky")["gaps"]
+    assert "$GME" in gaps and gaps["$GME"][1] > gaps["$GME"][0]
+    s2 = Busy()
+    B.collect(session=s2, pause=0, max_tickers=1)
+    assert any(p.get("until") for _, p, _ in s2.calls)                          # next night reads the debt first

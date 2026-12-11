@@ -44,7 +44,7 @@ def main(argv=None) -> int:
             url = _site()
         except Exception:
             url = ""
-        print(digest.maybe_send(site_url=url) if not a.no_email else "weekly digest skipped (--no-email)")
+        print(digest.maybe_send(site_url=url, send=not a.no_email))
     except Exception as ex:
         print(f"::warning::weekly digest failed: {type(ex).__name__}: {str(ex)[:200]}")
     if h["level"] == "FAIL":

@@ -19,6 +19,7 @@ From backend/:
   python scripts/ci/data_store.py social-pull       # this + last month of the social archive -> data/social_archive
   python scripts/ci/data_store.py social-pull --months all   # every month (research)
   python scripts/ci/data_store.py social-push       # re-upload the months that changed since social-pull
+  python scripts/ci/data_store.py social-restore-state   # after a failed social-push: cursors back to the pull
 
 The social archive (src/a_social/, storage only) grows by tens of MB a month, so it is kept out of the nightly
 snapshot: one encrypted asset per month, social-YYYY-MM.tar.gz.enc, replaced in place while the month is open
@@ -330,78 +331,148 @@ def _month_fingerprint(folder: Path) -> str:
     return f"{len(files)}:{sum(p.stat().st_size for p in files)}:{max((p.stat().st_mtime_ns for p in files), default=0)}"
 
 
+def social_month_assets(assets: List[dict]) -> dict:
+    """{YYYY-MM: the asset that holds that month}. Normally social-YYYY-MM; if a replacement was interrupted, the
+    newest leftover wins: tmp-YYYY-MM-<ts> (the new upload) before old-YYYY-MM-<ts> (the previous one)."""
+    out: dict = {}
+    rank: dict = {}
+    for a in assets:
+        n = a["name"]
+        if not n.endswith(SUFFIX):
+            continue
+        core = n[:-len(SUFFIX)]
+        if core.startswith(SOCIAL_PREFIX) and len(core) == len(SOCIAL_PREFIX) + 7:
+            m, r = core[len(SOCIAL_PREFIX):], (3, n)
+        elif core.startswith("tmp-") and len(core) > 12:
+            m, r = core[4:11], (2, n)
+        elif core.startswith("old-") and len(core) > 12:
+            m, r = core[4:11], (1, n)
+        else:
+            continue
+        if m not in rank or r > rank[m]:
+            out[m], rank[m] = a, r
+    return out
+
+
+STATE_BACKUP = ".state_at_pull"     # copy of data/social_state taken by social-pull (restored if the push fails)
+
+
 def cmd_social_pull(dest: Path, months: str = "recent") -> int:
     import json
+    import shutil
+    dest.mkdir(parents=True, exist_ok=True)
+    (dest / SOCIAL_PULLED).unlink(missing_ok=True)      # only a finished pull may allow a push
+    # first, before any network: remember tonight's starting cursors, so a failed social-push can put them back
+    # (otherwise the main snapshot would save cursors past rows that were never uploaded).
+    state = dest.parent / "social_state"
+    backup = dest / STATE_BACKUP
+    if backup.exists():
+        shutil.rmtree(backup)
+    if state.exists():
+        shutil.copytree(state, backup)
+    else:
+        backup.mkdir()
     release = get_release()
     want = None if months == "all" else set(social_months())
     got = {}
-    for a in _assets(release):
-        n = a["name"]
-        if not (n.startswith(SOCIAL_PREFIX) and n.endswith(SUFFIX)):
-            continue
-        m = n[len(SOCIAL_PREFIX):-len(SUFFIX)]
-        if len(m) != 7 or (want is not None and m not in want):
+    for m, a in sorted(social_month_assets(_assets(release)).items()):
+        if want is not None and m not in want:
             continue
         unpack(decrypt(download(a), _passphrase()), dest / m)
-        got[m] = _month_fingerprint(dest / m)
-        print(f"social: pulled {n} ({a['size'] / 1e6:.1f} MB)")
-    dest.mkdir(parents=True, exist_ok=True)
-    (dest / SOCIAL_PULLED).write_text(json.dumps(got))
+        got[m] = {"fingerprint": _month_fingerprint(dest / m), "asset_id": a["id"], "name": a["name"]}
+        print(f"social: pulled {a['name']} ({a['size'] / 1e6:.1f} MB)")
+    (dest / SOCIAL_PULLED).write_text(json.dumps({"months": got, "complete": True}))
     if not got:
         print("social: no monthly archive assets yet (first run starts them)")
     return 0
 
 
+def cmd_social_restore_state(src: Path) -> int:
+    """Put data/social_state back to what it was at social-pull (after a failed social-push)."""
+    import shutil
+    backup = src / STATE_BACKUP
+    state = src.parent / "social_state"
+    if not backup.exists():
+        print("social: no state backup to restore")
+        return 0
+    if state.exists():
+        shutil.rmtree(state)
+    shutil.copytree(backup, state)
+    print("social: cursors restored to tonight's start (the archive push failed; tonight's rows are redone next run)")
+    return 0
+
+
 def cmd_social_push(src: Path) -> int:
-    """Upload every month folder that is new or changed since social-pull, replacing that month's asset."""
+    """Upload every month folder that is new or changed since social-pull. Returns non-zero on any failure, so the
+    workflow restores the cursors (social-restore-state) instead of saving them past rows that were not uploaded.
+
+    Replacing a month never leaves it unreadable: upload the new copy as tmp-<month>-<ts>, rename the current one to
+    old-<month>-<ts>, rename the new one to social-<month>, then delete the old one. If any step fails, social-pull
+    still finds the month (social_month_assets: final name, else newest tmp, else old). A month whose asset changed
+    since our pull (another run replaced it) is refused rather than overwritten."""
     import json
     if not src.is_dir():
         print("social: no archive folder; nothing to push")
         return 0
-    pulled = {}
+    meta = {}
     if (src / SOCIAL_PULLED).exists():
         try:
-            pulled = json.loads((src / SOCIAL_PULLED).read_text())
+            meta = json.loads((src / SOCIAL_PULLED).read_text())
         except Exception:
-            pulled = {}
+            meta = {}
+    pulled = meta.get("months", {}) if meta.get("complete") else None
+    if pulled is None:
+        print("social: REFUSING to push: social-pull did not finish this run")
+        return 4
     release = get_release(create=True)
-    assets = {a["name"]: a for a in _assets(release)}
+    current = social_month_assets(_assets(release))
     passphrase = _passphrase()
     rc = 0
-    for folder in sorted(p for p in src.iterdir() if p.is_dir() and len(p.name) == 7):
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
+    for folder in sorted(p for p in src.iterdir() if p.is_dir() and len(p.name) == 7 and p.name[4] == "-"):
         m = folder.name
         fp = _month_fingerprint(folder)
-        if pulled.get(m) == fp:
+        was = pulled.get(m)
+        if was and was["fingerprint"] == fp:
             continue
-        name = f"{SOCIAL_PREFIX}{m}{SUFFIX}"
-        old = assets.get(name)
-        if old and m not in pulled:
-            print(f"social: REFUSING to replace {name}: it exists but was not pulled this run (would lose its rows)")
+        cur = current.get(m)
+        if cur and (not was or cur["id"] != was["asset_id"]):
+            print(f"social: REFUSING to replace {m}: its asset changed since this run pulled it (or was not pulled)")
             rc = 4
             continue
         blob = encrypt(pack(folder), passphrase)
-        if old and len(blob) < SOCIAL_SHRINK * old["size"]:
-            print(f"social: REFUSING to replace {name}: {len(blob) / 1e6:.1f} MB < {old['size'] / 1e6:.1f} MB")
+        if cur and len(blob) < SOCIAL_SHRINK * cur["size"]:
+            print(f"social: REFUSING to replace {m}: {len(blob) / 1e6:.1f} MB < {cur['size'] / 1e6:.1f} MB")
             rc = 4
             continue
         upload = release["upload_url"].split("{")[0]
         h = _headers()
         h["Content-Type"] = "application/octet-stream"
-        tmp_name = f"tmp-{m}-{datetime.now(timezone.utc):%Y%m%d%H%M%S}{SUFFIX}"
-        r = _req("POST", f"{upload}?name={tmp_name}", headers=h, data=blob, timeout=1800)
+        r = _req("POST", f"{upload}?name=tmp-{m}-{stamp}{SUFFIX}", headers=h, data=blob, timeout=1800)
         if r.status_code >= 300:
             print(f"social: upload of {m} failed: {r.status_code} {r.text[:200]}")
             rc = 5
             continue
         new = r.json()
-        if old:
-            _req("DELETE", f"{API}/repos/{REPO}/releases/assets/{old['id']}", headers=_headers())
-        rr = _req("PATCH", f"{API}/repos/{REPO}/releases/assets/{new['id']}", headers=_headers(), json={"name": name})
+        final = f"{SOCIAL_PREFIX}{m}{SUFFIX}"
+        if cur and cur["name"] == final:
+            rr = _req("PATCH", f"{API}/repos/{REPO}/releases/assets/{cur['id']}", headers=_headers(),
+                      json={"name": f"old-{m}-{stamp}{SUFFIX}"})
+            if rr.status_code >= 300:
+                print(f"social: could not move the old {m} aside ({rr.status_code}); new copy kept as tmp (pull uses it)")
+                rc = 5
+                continue
+        rr = _req("PATCH", f"{API}/repos/{REPO}/releases/assets/{new['id']}", headers=_headers(), json={"name": final})
         if rr.status_code >= 300:
-            print(f"social: uploaded {m} as {tmp_name} but rename failed ({rr.status_code}); fix by hand")
+            print(f"social: rename of {m} failed ({rr.status_code}); the tmp copy stays readable for the next pull")
             rc = 5
             continue
-        print(f"social: pushed {name} ({len(blob) / 1e6:.1f} MB)")
+        # tidy: the replaced copy and any leftovers of earlier interrupted pushes for this month
+        for a in _assets(release):
+            n = a["name"]
+            if a["id"] != new["id"] and (n.startswith(f"old-{m}-") or n.startswith(f"tmp-{m}-")):
+                _req("DELETE", f"{API}/repos/{REPO}/releases/assets/{a['id']}", headers=_headers())
+        print(f"social: pushed {final} ({len(blob) / 1e6:.1f} MB)")
     return rc
 
 
@@ -415,7 +486,7 @@ def cmd_list() -> int:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["pull", "push", "list", "inbox-push", "inbox-pull",
-                                       "social-pull", "social-push"])
+                                       "social-pull", "social-push", "social-restore-state"])
     ap.add_argument("--months", default="recent", help="social-pull: 'recent' (this + last month) or 'all'")
     ap.add_argument("dir", nargs="?", type=Path, help="inbox-push: folder to upload")
     ap.add_argument("--to", type=Path, default=data_dir, help="pull: where to unpack (default backend/data)")
@@ -435,6 +506,8 @@ def main(argv=None) -> int:
         return cmd_social_pull((a.to if a.to != data_dir else data_dir) / SOCIAL_DIR, a.months)
     if a.cmd == "social-push":
         return cmd_social_push(data_dir / SOCIAL_DIR)
+    if a.cmd == "social-restore-state":
+        return cmd_social_restore_state(data_dir / SOCIAL_DIR)
     if a.cmd == "inbox-pull":
         return cmd_inbox_pull(a.to if a.to != data_dir else data_dir / "raw" / "reddit")
     return cmd_list()

@@ -89,31 +89,46 @@ def comment_row(c, sub: str, post_id: str) -> Optional[Dict]:
 
 
 def collect_posts(reddit, budget_s: float, st: dict, subs: List[str] = SUBS) -> Dict:
+    """New posts per subreddit since its cursor. Cursors and the comment queue only move after the rows are written
+    (a failed write leaves tonight to be redone). If a listing runs out (Reddit returns at most ~1000) before reaching
+    the cursor, the hole is recorded in st["gaps"] and reported: the listing can't reach it later either."""
     t0 = time.time()
-    cursor: Dict[str, float] = st.setdefault("cursor", {})
-    pending: Dict[str, list] = st.setdefault("pending", {})
+    cursor: Dict[str, float] = dict(st.get("cursor", {}))
+    pending: Dict[str, list] = dict(st.get("pending", {}))
+    gaps = list(st.get("gaps", []))
     floor = time.time() - FIRST_LOOKBACK_H * 3600
-    rows, failed = [], []
+    rows, failed, holes = [], [], []
     for sub in subs:
         if time.time() - t0 > budget_s:
             failed.append(f"{sub} (budget)")
             continue
         since = float(cursor.get(sub) or floor)
-        newest = since
+        newest, oldest, reached, n = since, None, False, 0
+        got, got_pending = [], {}
         try:
             for p in reddit.subreddit(sub).new(limit=LISTING_MAX):
+                n += 1
                 cu = float(getattr(p, "created_utc", 0) or 0)
                 if cu <= since:
+                    reached = True
                     break
-                rows.append(post_row(p, sub))
+                got.append(post_row(p, sub))
                 newest = max(newest, cu)
+                oldest = cu if oldest is None else min(oldest, cu)
                 # [stored at, subreddit, comment count] -> the comment pass picks it up on a later night
-                pending[f"t3_{p.id}"] = [time.time(), sub, int(getattr(p, "num_comments", 0) or 0)]
-            cursor[sub] = newest
+                got_pending[f"t3_{p.id}"] = [time.time(), sub, int(getattr(p, "num_comments", 0) or 0)]
         except Exception as ex:
             failed.append(f"{sub} ({type(ex).__name__})")
-    n = A.write_rows("reddit_posts", rows) if rows else 0
-    return {"rows": n, "failed": failed}
+            continue
+        if not reached and n >= LISTING_MAX and oldest is not None:
+            holes.append(sub)
+            gaps.append({"subreddit": sub, "from_utc": since, "to_utc": oldest, "noted_utc": time.time()})
+        rows += got
+        pending.update(got_pending)
+        cursor[sub] = newest
+    n = A.write_rows("reddit_posts", rows) if rows else 0      # raises on a write failure: nothing below happens
+    st["cursor"], st["pending"], st["gaps"] = cursor, pending, gaps[-200:]
+    return {"rows": n, "failed": failed, "holes": holes}
 
 
 def collect_comments(reddit, budget_s: float, st: dict) -> Dict:
@@ -125,14 +140,12 @@ def collect_comments(reddit, budget_s: float, st: dict) -> Dict:
         pending.pop(k, None)
     ready = [(k, v) for k, v in pending.items() if now - float(v[0]) >= COMMENT_DELAY_H * 3600]
     ready.sort(key=lambda kv: -int(kv[1][2] if len(kv[1]) > 2 else 0))
-    rows, done, errors = [], 0, 0
+    rows, done, errors, finished = [], 0, 0, []
     for pid, (stored, sub, *_rest) in ready:
         if time.time() - t0 > budget_s:
             break
         try:
-            if len(_rest) and int(_rest[0]) == 0:
-                pending.pop(pid, None)   # no comments when we saw it; skip the request
-                continue
+            # threads that had 0 comments when first seen are still checked (they come last: sorted by count)
             s = reddit.submission(id=pid[3:])
             s.comment_sort = "top"
             s.comments.replace_more(limit=0)
@@ -141,12 +154,14 @@ def collect_comments(reddit, budget_s: float, st: dict) -> Dict:
                 if r:
                     rows.append(r)
             done += 1
-            pending.pop(pid, None)
+            finished.append(pid)
         except Exception:
             errors += 1
             if errors > 20:
                 break
-    n = A.write_rows("reddit_comments", rows) if rows else 0
+    n = A.write_rows("reddit_comments", rows) if rows else 0   # raises on a write failure: queue left as it was
+    for pid in finished:
+        pending.pop(pid, None)
     return {"rows": n, "threads": done, "left": len(pending), "errors": errors}
 
 
@@ -162,6 +177,7 @@ def collect(posts_budget_s: float = 300, comments_budget_s: float = 900, reddit=
         c = collect_comments(reddit, comments_budget_s, st)
         out = {"rows": p["rows"] + c["rows"], "posts": p["rows"], "comments": c["rows"]}
         detail = (f"{p['rows']} posts, {c['rows']} comments from {c['threads']} threads, {c['left']} threads waiting"
+                  + (f"; listing ran out before the cursor (hole recorded): {', '.join(p['holes'])}" if p["holes"] else "")
                   + (f"; failed: {', '.join(p['failed'][:5])}" if p["failed"] else ""))
         if p["failed"] and len(p["failed"]) == len(SUBS):
             status = "failed"
@@ -169,6 +185,6 @@ def collect(posts_budget_s: float = 300, comments_budget_s: float = 900, reddit=
             status = "partial"
     except Exception as ex:
         status, detail = "failed", f"{type(ex).__name__}: {str(ex)[:150]}"
-    A.save_state("reddit_archive", st)
+    A.save_state("reddit_archive", st)    # st only holds progress whose rows were written (see collect_posts)
     A.log_run("reddit_archive", out.get("rows", 0), status, time.time() - t0, detail)
     return {**out, "status": status, "detail": detail}

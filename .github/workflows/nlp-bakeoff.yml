@@ -129,8 +129,13 @@ jobs:
           python scripts/eval/social_variants.py --public --universe both --authors-min 20 --bluesky-backfill-min "${budget:-180}"
 
       - name: Push social archive
+        id: social_push
         if: always() && steps.social_pull.outcome == 'success'
         run: python scripts/ci/data_store.py social-push
+
+      - name: Social archive not saved -> backfill progress back to the start
+        if: always() && steps.social_pull.outcome == 'success' && steps.social_push.outcome != 'success'
+        run: python scripts/ci/data_store.py social-restore-state
 
       - name: Score + compare
         if: inputs.task == 'bakeoff'

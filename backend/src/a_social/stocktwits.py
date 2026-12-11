@@ -84,9 +84,9 @@ def collect(budget_s: float = 600, max_requests: int = MAX_REQUESTS, session=Non
     """One night's pass. Returns {"rows", "status", "detail"}; never raises."""
     t0 = time.time()
     st = A.load_state("stocktwits")
-    since: Dict[str, int] = st.get("since", {})
+    since: Dict[str, int] = dict(st.get("since", {}))
     rows: List[Dict] = []
-    n_req, status, detail = 0, "ok", ""
+    n_req, status, detail, capped = 0, "ok", "", 0
     try:
         trend = trending(session=session)
         n_req += 1
@@ -112,7 +112,10 @@ def collect(budget_s: float = 600, max_requests: int = MAX_REQUESTS, session=Non
                     since[sym] = max(int(since.get(sym) or 0), max(int(m.get("id") or 0) for m in msgs))
                     max_id = min(int(m.get("id") or 0) for m in msgs) - 1
                 more = bool((d.get("cursor") or {}).get("more"))
-                if not more or not msgs or n_req >= max_requests:
+                if not more or not msgs:
+                    break
+                if _page == PAGES_PER_SYMBOL - 1 or n_req >= max_requests:
+                    capped += 1      # more messages than we read: a sample for this name tonight (reported)
                     break
                 time.sleep(pause)
             time.sleep(pause)
@@ -120,7 +123,9 @@ def collect(budget_s: float = 600, max_requests: int = MAX_REQUESTS, session=Non
         status, detail = ("blocked" if not rows else "partial"), str(ex)
     except Exception as ex:
         status, detail = ("failed" if not rows else "partial"), f"{type(ex).__name__}: {str(ex)[:150]}"
-    n = A.write_rows("stocktwits", rows) if rows else 0
+    if capped:
+        detail = "; ".join(x for x in (detail, f"{capped} busy symbols sampled (page cap)") if x)
+    n = A.write_rows("stocktwits", rows) if rows else 0   # raises on a write failure: cursors below don't move
     st["since"] = since
     A.save_state("stocktwits", st)
     secs = time.time() - t0

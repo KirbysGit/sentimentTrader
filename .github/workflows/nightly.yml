@@ -101,14 +101,6 @@ jobs:
         id: pull
         run: python scripts/ci/data_store.py pull
 
-      # Storage-only social archive (src/a_social/: wide Reddit, Stocktwits, Bluesky) lives in its own monthly
-      # encrypted assets, not in the snapshot. If this fails the social step still collects, but the push below
-      # refuses to overwrite a month it did not pull.
-      - name: Pull social archive (this + last month)
-        id: social_pull
-        continue-on-error: true
-        run: python scripts/ci/data_store.py social-pull
-
       - name: Collect + evening steps
         id: run
         timeout-minutes: 150
@@ -124,6 +116,26 @@ jobs:
           echo "log: $log ($(wc -l < "$log") lines, kept in the encrypted snapshot)"
           grep -o -E "=== (OK|FAIL)[^=]*===" "$log" || true
           find data/logs -name 'nightly_*.log' -mtime +90 -delete || true
+
+      # Storage-only social archive (src/a_social/: wide Reddit posts + comments with author ids, Stocktwits, Bluesky).
+      # Its own step AFTER collection and the evening steps, so it can never delay or break them; feeds nothing live.
+      # Rows go to monthly encrypted assets (social-YYYY-MM), not the snapshot. Cursors (data/social_state, in the
+      # snapshot) are put back to tonight's start unless the rows were uploaded, so a failure means "redo next night",
+      # never "skipped forever".
+      - name: Social archive (storage only)
+        id: social
+        if: always() && steps.pull.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 40
+        run: |
+          python scripts/ci/data_store.py social-pull
+          python scripts/pipeline/run_social.py
+          python scripts/ci/data_store.py social-push
+
+      - name: Social archive not saved -> cursors back to tonight's start
+        if: always() && steps.pull.outcome == 'success' && steps.social.outcome != 'success' && steps.social.outcome != 'skipped'
+        continue-on-error: true
+        run: python scripts/ci/data_store.py social-restore-state
 
       # Did tonight actually collect and process data? (src/n_dashboard/health.py) Written into the snapshot for the
       # dashboard banner; any FAIL (0 Reddit posts, a crashed stage or step, a stale feed) emails a heads-up when the
@@ -158,11 +170,6 @@ jobs:
           ALERT_SMTP_HOST: ${{ secrets.ALERT_SMTP_HOST }}   # optional, default smtp.gmail.com
           ALERT_SMTP_PORT: ${{ secrets.ALERT_SMTP_PORT }}   # optional, default 465
         run: python scripts/ci/build_dashboard.py --site ../_site --email
-
-      - name: Push social archive
-        if: always() && steps.pull.outcome == 'success'
-        continue-on-error: true
-        run: python scripts/ci/data_store.py social-push
 
       - name: Push data
         if: always() && steps.pull.outcome == 'success'

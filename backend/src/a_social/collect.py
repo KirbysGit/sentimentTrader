@@ -36,8 +36,13 @@ def selected():
 def run(budget_min: float = None) -> Dict[str, Dict]:
     budget_s = 60.0 * float(budget_min if budget_min is not None else os.getenv("RTSA_SOCIAL_BUDGET_MIN", "25"))
     out: Dict[str, Dict] = {}
+    start = time.time()
     for name in selected():
-        b = budget_s * SHARES[name]
+        left = budget_s - (time.time() - start)      # one shared deadline: a slow collector shortens the next ones
+        if left <= 30:
+            out[name] = {"rows": 0, "status": "skipped", "detail": "step budget used"}
+            continue
+        b = min(budget_s * SHARES[name], left)
         t0 = time.time()
         try:
             if name == "reddit_archive":

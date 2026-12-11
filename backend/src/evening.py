@@ -1,8 +1,6 @@
 """The evening steps that follow the 6 PM Reddit/price collection (src/orchestrator.py).
 
     1. snapshots   options chains + earnings calendar (no free history: a missed evening is lost for good)
-    1a. social     storage-only social archive: wide Reddit (whole posts + comments, author ids, more subreddits),
-                   Stocktwits public streams, Bluesky search (src/a_social/collect.py). Feeds nothing live.
     1b. nlp        NLP bake-off: every judge (vader, hype rules, FinBERT, zero-shot, small LLM) reads new Reddit
                    posts + headlines within a time budget (src/l_nlp); each judge becomes its own input
     1c. altdata    insider Form 4, congress trades, Wikipedia views, FINRA short interest (each on its own)
@@ -22,6 +20,9 @@
     7. paper       Alpaca PAPER account: model picks, or the SPY-hold baseline when nothing passes
     8. shadow      exit-rule options A / B / C simulated on the same picks (src/h_trade/shadow.py)
     9. report      data/reports/evening_YYYYMMDD.md: predicted / happened / changed
+
+The storage-only social archive (Stocktwits, Bluesky, wide Reddit) is NOT an evening step: it runs as its own
+workflow step after this whole job (scripts/pipeline/run_social.py), so it can never delay or break it.
 
 The full picture, in plain language: docs/ARCHITECTURE.md (repo root).
 
@@ -71,8 +72,7 @@ def run_evening(run_id: Optional[str] = None, snapshots: bool = True, model: boo
                 paper: bool = True, shadow: bool = True, report: bool = True, fetch: bool = True, replay_days: Optional[int] = None,
                 dry_run: bool = False, segments: Optional[bool] = None, discovery: Optional[bool] = None,
                 confidence: Optional[bool] = None, nlp: Optional[bool] = None,
-                altdata: Optional[bool] = None, leads: Optional[bool] = None,
-                social: Optional[bool] = None) -> Dict[str, str]:
+                altdata: Optional[bool] = None, leads: Optional[bool] = None) -> Dict[str, str]:
     run_id = run_id or datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     results: Dict[str, str] = {}
     state = {}
@@ -90,16 +90,6 @@ def run_evening(run_id: Optional[str] = None, snapshots: bool = True, model: boo
             from src.i_pipeline.fetch import snapshot_all
             return "; ".join(f"{k}: {v}" for k, v in snapshot_all().items())
         _step(results, "snapshots", _snap)
-
-    if social is None:
-        from src.a_social.collect import enabled as _social_on
-        social = fetch and _social_on()
-    if social:
-        def _social():
-            # storage only (feature freeze): fills data/social_archive/, never the feature store or the book
-            from src.a_social.collect import run as social_run, summary as social_summary
-            return social_summary(social_run())
-        _step(results, "social", _social)
 
     if nlp:
         def _nlp():
