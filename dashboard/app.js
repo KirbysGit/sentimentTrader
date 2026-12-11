@@ -456,19 +456,26 @@ function attentionItems() {
 function tonightItems() {
   const out = [];
   const dec = DATA.paper?.decisions || [];
-  const trades = dec.filter((d) => d.action && !/^hold/i.test(d.action));
-  if (trades.length) trades.slice(0, 3).forEach((d) => out.push({ tone: "info", icon: "trade", text: `${/sell|exit|close/i.test(d.action + d.side) ? "Sold" : "Bought"} <span class="tk">${esc(d.ticker)}</span> ${isNum(d.usd) && d.usd ? money(Math.abs(d.usd)) : ""}`, why: esc(d.reason || ""), href: "#performance" }));
-  else if (dec.length || DATA.paper?.last_run) out.push({ tone: "ok", text: "No trades in the paper book", why: "Positions unchanged.", href: "#performance" });
+  // only real order actions count as trades (paper_trader.py also logs note / skip / cancel rows)
+  const done = dec.filter((d) => ["open", "buy", "sell", "close", "exit"].includes(d.action));
+  const dry = dec.filter((d) => /^would_/.test(d.action || ""));
+  const failed = dec.filter((d) => /_failed$/.test(d.action || ""));
+  const verb = (d) => (d.action === "open" || d.action === "would_open" || d.side === "buy" ? "Bought" : "Sold");
+  done.slice(0, 3).forEach((d) => out.push({ tone: "info", icon: "trade", text: `${verb(d)} <span class="tk">${esc(d.ticker)}</span> ${isNum(d.usd) && d.usd ? money(Math.abs(d.usd)) : ""} <span class="muted small">(order sent)</span>`, why: esc(d.reason || ""), href: "#performance" }));
+  dry.slice(0, 3).forEach((d) => out.push({ tone: "info", icon: "trade", text: `Would have ${verb(d).toLowerCase()} <span class="tk">${esc(d.ticker)}</span> ${isNum(d.usd) && d.usd ? money(Math.abs(d.usd)) : ""}`, why: "Dry run: no order was sent.", href: "#performance" }));
+  failed.slice(0, 3).forEach((d) => out.push({ tone: "bad", text: `Order for <span class="tk">${esc(d.ticker)}</span> failed`, why: esc(d.reason || ""), href: "#performance" }));
+  if (!done.length && !dry.length && !failed.length && (dec.length || DATA.paper?.last_run)) out.push({ tone: "ok", text: "No trades in the paper book", why: "Positions unchanged.", href: "#performance" });
   const P = DATA.picks || {}, counts = DATA.inputs?.counts || {};
   const tested = Object.values(counts).reduce((a, b) => a + b, 0);
   if (P.holding_spy !== false) out.push({ tone: "info", text: "No stock picks tonight, holding SPY", why: tested ? `${int(counts.PASS || 0)} of ${int(tested)} inputs beat SPY on months they never saw. Picks start once one does.` : "Nothing passes its test yet.", href: "#signals" });
   else out.push({ tone: "info", text: `${int((P.picks || []).length)} stock picks: ${(P.picks || []).slice(0, 5).map((p) => `<span class="tk">${esc(p.ticker)}</span>`).join(", ")}`, href: "#signals" });
+  // status changes from this run only: the export keeps the last 30 events, so anchor on tonight's session date
   const ev = DATA.ledger?.events || [];
-  const newest = ev.map((e) => e.date).sort().pop();
-  const recent = ev.filter((e) => newest && (Date.parse(newest) - Date.parse(e.date)) / 864e5 <= 2);
+  const anchor = Date.parse(DATA.meta?.prices_through || String(DATA.meta?.generated_at || "").slice(0, 10));
+  const recent = isFinite(anchor) ? ev.filter((e) => { const d = Date.parse(e.date); return isFinite(d) && anchor - d <= 864e5 && d - anchor <= 2 * 864e5; }) : [];
   recent.slice(0, 2).forEach((e) => {
     const verb = { ACTIVE: "now counts", DOWNWEIGHTED: "turned down", PARKED: "parked", WARMING_UP: "warming up" }[e.to] || String(e.to || "").toLowerCase();
-    out.push({ tone: "info", text: `Signal <b>${cleanSignal(e.signal_id)}</b> ${verb}`, why: esc(e.reason || ""), href: "#signals" });
+    out.push({ tone: "info", text: `Signal <b>${cleanSignal(e.signal_id)}</b> ${verb}`, why: `${esc(shortDate(e.date))}: ${esc(e.reason || "")}`, href: "#signals" });
   });
   const W = [...(DATA.leads?.watchlist || [])].sort((a, b) => (b.confidence || 0) - (a.confidence || 0));
   if (W.length) out.push({ tone: "info", text: `${W.length} small-cap lead${W.length > 1 ? "s" : ""} on the watchlist`, why: `Strongest: ${esc(W[0].ticker)} at ${pctOf(W[0].confidence)} confidence. Research only, not bought.`, href: "#hype" });
@@ -491,16 +498,20 @@ function pageOverview(root) {
   const H = DATA.holdings || {};
   const vs = last["book_vs_spy_%"];
   const dec = DATA.paper?.decisions || [];
-  const held = dec.filter((d) => isNum(d.target_usd) && d.target_usd > 0).sort((a, b) => b.target_usd - a.target_usd);
+  // the summary has tonight's targets, not a position snapshot: call it "Holding" only when every target row is a
+  // "hold" (already at target); otherwise it's what the book is aiming for (a skipped or failed order isn't held)
+  const tgtRows = dec.filter((d) => isNum(d.target_usd) && d.target_usd > 0 && !["skip", "order_failed", "note"].includes(d.action));
+  const held = tgtRows.sort((a, b) => b.target_usd - a.target_usd);
+  const atTarget = held.length && held.every((d) => d.action === "hold");
   const bookVal = last.book_value || DATA.paper?.last_run?.book_value;
   const heldTxt = held.length ? held.slice(0, 3).map((d) => esc(d.ticker)).join(", ") + (held.length > 3 ? ` +${held.length - 3}` : "") : "–";
-  const heldFoot = held.length === 1 && isNum(bookVal) ? "100% of the book" : held.length ? `${held.length} positions` : "";
+  const heldFoot = !held.length ? "" : atTarget ? (held.length === 1 ? "100% of the book" : `${held.length} positions`) : "tonight's target mix";
   const start = e.dates[0];
   const verdict = !isNum(vs) ? "The paper book has no history yet. It starts with the first nightly run that trades."
     : Math.abs(vs) < 0.25 ? `Level with SPY since ${esc(shortDate(start))}.`
     : vs > 0 ? `<b class="up">Ahead of SPY</b> by ${fx(vs)} points since ${esc(shortDate(start))}.`
     : `<b class="down">Behind SPY</b> by ${fx(Math.abs(vs))} points since ${esc(shortDate(start))}.`;
-  const why = DATA.picks?.holding_spy !== false && held.length === 1 && held[0].ticker === "SPY"
+  const why = DATA.picks?.holding_spy !== false && atTarget && held.length === 1 && held[0].ticker === "SPY"
     ? ` <span class="muted">It now holds SPY and will keep doing so until a signal proves itself.</span>` : "";
   const att = attentionItems(), ton = tonightItems();
   const thru = DATA.meta?.prices_through;
@@ -523,7 +534,7 @@ function pageOverview(root) {
         <div class="hero-nums">
           <div><div class="k-label">Paper book</div><div class="k-big">${money(bookVal)}</div><div class="k-foot"><span class="${tone(last["book_return_%"])}">${sgn(last["book_return_%"])}</span> since ${esc(shortDate(start))}</div></div>
           <div><div class="k-label">vs SPY</div><div class="k-mid ${tone(vs)}">${sgn(vs, 2, " pts")}</div><div class="k-foot">SPY ${sgn(last["spy_return_%"])}</div></div>
-          <div><div class="k-label">Holding</div><div class="k-mid">${heldTxt}</div><div class="k-foot">${heldFoot}</div></div>
+          <div><div class="k-label">${atTarget ? "Holding" : "Target"}</div><div class="k-mid">${heldTxt}</div><div class="k-foot">${heldFoot}</div></div>
         </div>
         <div class="seg small" role="group" aria-label="Chart range">${RANGES.map(([k, l]) => `<button data-r="${k}" class="${OV_RANGE === k ? "on" : ""}" aria-pressed="${OV_RANGE === k}">${l}</button>`).join("")}</div>
       </div>
