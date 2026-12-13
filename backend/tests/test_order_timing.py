@@ -164,7 +164,7 @@ def test_late_exit_is_deferred_not_sent_mid_session(monkeypatch):
     monkeypatch.setattr(PT.R, "daily_exits", lambda *a, **k: {"SPY": (1.0, "test exit")})
     c = ClockClient("2026-12-11 15:10", positions={"SPY": 980.0})
     s = PT.run_paper_trading(sig("2026-12-10"), today=THU, client=c)
-    assert c.sent == [] and s["status"] == "hold"
+    assert c.sent == [] and s["status"] == "exits_deferred" and s["exits_deferred"] == 1
     d = pd.read_csv(PT.decisions_log)
     assert "exit_deferred" in set(d["action"])
     assert "SPY" in PT.load_state()["entries"]   # nothing changed: tomorrow's run looks at the exit again
@@ -235,3 +235,30 @@ def test_deferred_rebalance_retries_on_a_non_rebalance_day():
 def test_a_full_page_of_orders_fails_closed():
     c = ClockClient("2026-12-12 11:30", prior_orders=[f"other-{i}" for i in range(timing.ORDER_SCAN_LIMIT)])
     assert timing.check(c, "2026-12-11").status == "unchecked"
+
+
+def test_late_rerun_of_a_night_that_traded_says_already_placed():
+    c = ClockClient("2026-12-11 12:00")
+    PT.run_paper_trading(sig("2026-12-10"), today=THU, client=c)
+    before = PT.load_state()
+    c.now = pd.Timestamp("2026-12-11 15:30", tz="UTC")   # rerun after the open
+    s = PT.run_paper_trading(sig("2026-12-10"), today=THU, client=c)
+    assert s["order_window"] == "already_placed" and len(c.sent) == 1
+    assert PT.load_state().get("rebalance_incomplete") == before.get("rebalance_incomplete")
+
+
+@pytest.mark.parametrize("payload", [{}, {"is_open": "no", "next_open": "x"}, {"is_open": False}, None])
+def test_malformed_clock_fails_closed(payload):
+    c = ClockClient("2026-12-12 11:30")
+    c.clock = lambda: payload
+    w = timing.check(c, "2026-12-11")
+    assert not w.ok and w.status == "unchecked"
+
+
+def test_close_qty_in_scientific_notation_is_sent_fixed_point(monkeypatch):
+    from src.h_trade.alpaca_paper import AlpacaPaper
+    sent = {}
+    a = AlpacaPaper("PKx", "y")
+    monkeypatch.setattr(a, "_req", lambda m, path, **kw: sent.update(kw["json"]) or {"id": "o"})
+    PT._close(a, "SPY", {"symbol": "SPY", "side": "long", "qty": "1E+1"}, "rtsa-20261214-SPY-c")
+    assert sent["qty"] == "10"

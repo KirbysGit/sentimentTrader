@@ -750,8 +750,11 @@ shares, SPY when there are no picks. Exit and risk rules are **option B** (`src/
   none was sent: fail closed). The window is re-checked before every single order, so a batch that starts in time
   but runs into the cutoff stops there (status `rebalance_incomplete`, retried next run; accepted orders aren't
   resent because the next run sizes against the positions they made). Late, missed and unchecked mark the
-  rebalance for retry, so the next run rebalances for its own next open; exits that were due wait for the next
-  run and are re-checked there. Closes use our own tagged market orders, not Alpaca's close-position call. The 5%
+  rebalance for retry, so the next run rebalances for its own next open; exits that were due are reported
+  (`exits_deferred`, a health warning) and re-checked on fresh prices by the next run, without forcing a rebalance.
+  "Already placed" is checked before late / missed, so a late re-run of a night that did trade leaves the state alone,
+  and any malformed clock, calendar or order-list answer counts as unchecked. The cutoff budget starts before the first
+  broker call and is checked right before each order is submitted. Closes use our own tagged market orders, not Alpaca's close-position call. The 5%
   loss-limit flatten runs before the window is even looked up (an emergency exit never waits on the broker's clock). `paper_runs.csv` records `target_session` and `order_window`;
   the health check shows a **paper orders** warning (dashboard, no email) when orders weren't sent or a batch was
   left incomplete.

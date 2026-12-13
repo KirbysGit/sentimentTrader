@@ -102,10 +102,12 @@ def paper_rows(started: str = "") -> List[dict]:
     row = runs.iloc[-1]
     if started and str(row.get("run_id", "")) < started:
         return []   # the paper step didn't run tonight; the evening-steps row already says why
-    win = str(row.get("order_window", "") if row.get("order_window") == row.get("order_window") else "")
+    win = str(row.get("order_window")) if pd.notna(row.get("order_window", None)) else ""
     tgt = row.get("target_session", "")
     if win in ("late", "missed", "unchecked"):
         return [_row("paper orders", "WARN", f"not sent ({win}) for the {tgt} open; the next run retries")]
+    if str(row.get("status", "")) == "exits_deferred":
+        return [_row("paper orders", "WARN", f"exit(s) due but not sent before the {tgt} open; re-checked next run")]
     if str(row.get("status", "")) == "rebalance_incomplete":
         return [_row("paper orders", "WARN", f"rebalance for the {tgt} open incomplete (an order failed or the cutoff "
                                              "passed mid-batch); the next run retries")]

@@ -164,3 +164,8 @@ def test_paper_orders_empty_log_is_fine(env):
     assert H.paper_rows("") == []
     (env / "trading_dir" / "paper_runs.csv").write_text("run_id,status,order_window\n")
     assert H.paper_rows("") == []
+
+
+def test_paper_orders_old_log_without_window_column(env):
+    pd.DataFrame({"run_id": ["20261208_081500"], "status": ["hold"]}).to_csv(env / "trading_dir" / "paper_runs.csv", index=False)
+    assert H.paper_rows("") == []

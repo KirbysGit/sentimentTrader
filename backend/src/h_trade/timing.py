@@ -95,14 +95,24 @@ def target_session(signal_day, cal: list) -> Optional[date]:
 
 
 def check(client, signal_day, cutoff_min: float = 15.0, now: Optional[datetime] = None) -> Window:
-    """Ask Alpaca whether orders built from `signal_day`'s signals may be sent right now (see module doc)."""
-    sd = pd.Timestamp(signal_day).date()
+    """Ask Alpaca whether orders built from `signal_day`'s signals may be sent right now (see module doc). Anything
+    unexpected (a failed request, a missing or malformed field) returns "unchecked": no orders, never a crash."""
+    t0 = time.monotonic()   # the cutoff budget starts before the first broker call, so their time counts against it
     try:
-        clock = client.clock()
-        cal = client.calendar(sd.isoformat(), (sd + timedelta(days=14)).isoformat())
+        w = _check(client, signal_day, cutoff_min, now)
     except Exception as ex:
-        return Window(False, "unchecked", f"could not read Alpaca's market clock/calendar ({type(ex).__name__}); "
-                                          "placing nothing rather than guessing")
+        return Window(False, "unchecked", f"Alpaca's clock, calendar or order list was unreadable "
+                                          f"({type(ex).__name__}); placing nothing rather than guessing")
+    w._t0 = t0
+    return w
+
+
+def _check(client, signal_day, cutoff_min: float, now: Optional[datetime]) -> Window:
+    sd = pd.Timestamp(signal_day).date()
+    clock = client.clock()
+    cal = client.calendar(sd.isoformat(), (sd + timedelta(days=14)).isoformat())
+    if not isinstance(clock, dict) or not isinstance(clock.get("is_open"), bool) or not clock.get("next_open"):
+        raise ValueError("clock payload without is_open / next_open")
     tgt = target_session(sd, cal)
     if tgt is None:
         return Window(False, "unchecked", f"Alpaca's calendar shows no session after {sd}; placing nothing")
@@ -111,36 +121,36 @@ def check(client, signal_day, cutoff_min: float = 15.0, now: Optional[datetime] 
     next_open = _ny(clock["next_open"])
     retry = "the next run retries the rebalance for its own next open"
 
-    if clock.get("is_open"):
-        today_open = dict(_sessions(cal)).get(now_ny.date())
+    # orders already sent for this session come first: a late re-run of a night that DID trade must say so
+    # (and leave the state alone), not mark the rebalance for retry.
+    recent = client.orders_since((now_ny - pd.Timedelta(days=7)).tz_convert("UTC").isoformat())
+    if not isinstance(recent, list):
+        raise ValueError("order list is not a list")
+    mine = [o for o in recent if str(o.get("client_order_id", "")).startswith(order_prefix(t))]
+    if mine:
+        return Window(False, "already_placed", f"{len(mine)} order(s) for the {t} session already sent by an earlier "
+                                               "run; placing nothing new", t)
+    if len(recent) >= ORDER_SCAN_LIMIT:
+        return Window(False, "unchecked", f"{len(recent)} orders in the last week fill a whole page, so the list can't "
+                                          "prove none was sent for this session; placing nothing", t)
+
+    if clock["is_open"]:
         if now_ny.date() == tgt:
-            return Window(False, "late", f"the market opened at {today_open:%H:%M} ET for the {t} session these signals "
-                                         f"target; it is {now_ny:%H:%M} ET, so orders now would fill mid-session, not "
-                                         f"at the open the book is measured on; {retry}", t)
+            return Window(False, "late", f"the market is open for the {t} session these signals target; it is "
+                                         f"{now_ny:%H:%M} ET, so orders now would fill mid-session, not at the open "
+                                         f"the book is measured on; {retry}", t)
         return Window(False, "missed", f"signals from {sd} target the {t} session, which has passed (the market is "
                                        f"open for {now_ny.date()}); {retry}", t)
     if next_open.date() != tgt:
         if next_open.date() > tgt:
             return Window(False, "missed", f"signals from {sd} target the {t} session, but the next open is "
                                            f"{next_open.date()}: that session has passed; {retry}", t)
-        return Window(False, "unchecked", f"signals from {sd} target {t}, but the next open is already "
-                                          f"{next_open.date()} (signals older than the latest session?); placing nothing", t)
+        return Window(False, "unchecked", f"signals from {sd} target {t}, but the next open is {next_open.date()}, "
+                                          "earlier than that (signals dated ahead of the market?); placing nothing", t)
     mins = (next_open - now_ny).total_seconds() / 60.0
     if mins < cutoff_min:
         return Window(False, "late", f"{mins:.0f} min before the {t} open (cutoff {cutoff_min:.0f} min): too close "
                                      f"for a market order to be sure of the open; {retry}", t, round(mins, 1))
-    try:
-        recent = client.orders_since((now_ny - pd.Timedelta(days=7)).tz_convert("UTC").isoformat())
-        mine = [o for o in recent if str(o.get("client_order_id", "")).startswith(order_prefix(t))]
-    except Exception as ex:
-        return Window(False, "unchecked", f"could not list recent orders to rule out a double send "
-                                          f"({type(ex).__name__}); placing nothing", t, round(mins, 1))
-    if not mine and len(recent) >= ORDER_SCAN_LIMIT:
-        return Window(False, "unchecked", f"{len(recent)} orders in the last week fill a whole page, so the list can't "
-                                          "prove none was sent for this session; placing nothing", t, round(mins, 1))
-    if mine:
-        return Window(False, "already_placed", f"{len(mine)} order(s) for the {t} session already sent by an earlier "
-                                               "run; placing nothing new", t, round(mins, 1))
     return Window(True, "open_window", f"market closed, next open {t} {next_open:%H:%M} ET in {mins / 60:.1f} h", t,
                   round(mins, 1), _budget_min=mins - cutoff_min)
 

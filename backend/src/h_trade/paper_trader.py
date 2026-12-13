@@ -237,7 +237,9 @@ def _close(client: AlpacaPaper, sym: str, p: dict, cid: str) -> dict:
     side = "sell" if p.get("side", "long") == "long" else "buy"
     # Alpaca's own qty string (up to 9 decimals) is passed through untouched: rounding it would sell more than is held
     # (order rejected) or leave a sliver behind.
-    return client.submit_market_order(sym, side, cid, qty=str(p["qty"]).strip().lstrip("-"))
+    from decimal import Decimal
+    qty = format(Decimal(str(p["qty"]).strip()).copy_abs().normalize(), "f")   # exact, fixed-point (no "1E+1")
+    return client.submit_market_order(sym, side, cid, qty=qty)
 
 
 # ---------------------------------------------------------------- main step
@@ -340,7 +342,7 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
     # 5b. exit rules that run every evening.
     exits = R.daily_exits(entries, stats, rules, today, calendar)
     cooldown = {t: d for t, d in (state.get("cooldown") or {}).items() if pd.Timestamp(d) > today}
-    orders = failed = 0
+    orders = failed = exits_deferred = 0
     for sym, (frac, why) in exits.items():
         if sym not in held:
             continue
@@ -351,6 +353,7 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
         elif not gate.ok or not gate.still_open():
             log.add(sym, "exit_deferred", f"{why}; not sent: {gate.reason if not gate.ok else timing.CROSSED}",
                     usd=usd, side="sell")
+            exits_deferred += 1   # not carried in state: tomorrow's run re-checks the exit rule on fresh prices
             continue
         else:
             try:
@@ -407,7 +410,8 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
         if mode != "paper":
             state["dry_holdings"] = held
         _save(today, equity, book, state, persist)
-        return _finish(log, {**base, "status": "hold" if not orders else "exits_only", "orders": orders,
+        return _finish(log, {**base, "status": "exits_deferred" if exits_deferred else ("hold" if not orders else "exits_only"),
+                             "orders": orders, "exits_deferred": exits_deferred,
                              "strategy": state.get("mode", new_mode)})
 
     why_target = ("model picks (option " + live_variant + " sizing): " + ", ".join(targets)) if new_mode == "model" else \
@@ -431,7 +435,7 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
             state["rebalance_incomplete"] = True
         _save(today, equity, book, state, persist)
         return _finish(log, {**base, "status": "already_placed" if gate.status == "already_placed" else "deferred",
-                             "orders": orders, "strategy": state.get("mode", new_mode)})
+                             "orders": orders, "exits_deferred": exits_deferred, "strategy": state.get("mode", new_mode)})
 
     # cancel this bot's own unfilled orders from earlier runs so they don't stack up.
     if mode == "paper":
@@ -478,13 +482,13 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
             log.add(sym, "would_" + ("open" if cur == 0 else side), why, target_usd=tgt, usd=abs(diff), side=side)
             held_dry[sym] = tgt
             continue
-        if not gate.still_open():
-            crossed += 1
-            log.add(sym, "deferred", f"{why}; not sent: {timing.CROSSED}", target_usd=tgt, usd=abs(diff), side=side)
-            continue
         a = client.asset(sym)
         if not a or not a.get("tradable"):
             log.add(sym, "skip", "not tradable on alpaca", target_usd=tgt)
+            continue
+        if not gate.still_open():   # checked after the asset lookup, right before the order goes out
+            crossed += 1
+            log.add(sym, "deferred", f"{why}; not sent: {timing.CROSSED}", target_usd=tgt, usd=abs(diff), side=side)
             continue
         try:
             cid = f"{cid_prefix}{sym}"
@@ -515,7 +519,7 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
     state["entries"] = {t: e for t, e in entries.items() if t in targets}
     _save(today, equity, book, state, persist)
     return _finish(log, {**base, "status": "rebalance_incomplete" if failed or crossed else "rebalanced", "orders": orders,
-                         "failed": failed, "not_sent_cutoff": crossed, "strategy": new_mode,
+                         "failed": failed, "not_sent_cutoff": crossed, "exits_deferred": exits_deferred, "strategy": new_mode,
                          "targets": ";".join(f"{t}:{v:.2f}" for t, v in targets.items())})
 
 
