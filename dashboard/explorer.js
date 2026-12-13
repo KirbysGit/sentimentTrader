@@ -317,8 +317,17 @@
       if (n.type !== "source" && n.type !== "stage" && n.step) el("tspan", { class: "px-num" }, t).textContent = n.step + "  ";
       el("tspan", {}, t).textContent = n.name;
       el("text", { class: "px-sub", x: tx, y: nameY + 17, "text-anchor": anchor }, g).textContent = n.type === "stage" ? n.sub + " · click to expand" : n.sub;
+      const about = n.type !== "stage" && defById[n.id]?.about;
+      if (about) {   // the (i): hover for why it's here, click for the full note in the inspector
+        const ix = -x - 13, iy = y + 13;
+        const tipHtml = `<div class='t'>Why it's here</div>${esc(about.why)}${about.status ? `<div class='px-tip-st'><b>${esc(about.status[0])}</b> · ${esc(about.status[1])}</div>` : ""}`;
+        const ig = el("g", { class: "px-info", "data-tip": tipHtml, "data-info": "1" }, g);
+        el("circle", { class: "px-info-hit", cx: ix, cy: iy, r: 11 }, ig);
+        el("circle", { class: "px-info-ring", cx: ix, cy: iy, r: 6.5 }, ig);
+        el("path", { class: "px-info-i", d: `M${ix},${iy - 0.6} V${iy + 3.2} M${ix},${iy - 3.2} v0.1` }, ig);
+      }
       if (st && n.type !== "source") {   // sources share their step's light; it shows in the inspector
-        const sx = -x - 14, sy = y + 13;
+        const sx = -x - (about ? 31 : 14), sy = y + 13;
         if (st === "warn") el("path", { class: "px-light warn", d: `M${sx},${sy - 4.4} L${sx + 4.6},${sy + 3.6} L${sx - 4.6},${sy + 3.6} Z` }, g);
         else if (st === "fail") el("rect", { class: "px-light fail", x: sx - 3.5, y: sy - 3.5, width: 7, height: 7, transform: `rotate(45 ${sx} ${sy})` }, g);
         else el("circle", { class: `px-light ${st}`, cx: sx, cy: sy, r: 3.6 }, g);
@@ -451,6 +460,7 @@
       renderInspector();
     }
     function select(s, { center = false, hash = true } = {}) {
+      if (JSON.stringify(s) !== JSON.stringify(sel)) $("#px-insp").scrollTop = 0;   // a new selection starts at its top
       sel = s;
       if (s?.type === "node" && L.byId[s.id]?.type === "stage") { sel = { type: "stage", id: L.byId[s.id].stage }; }
       applySelection();
@@ -483,6 +493,15 @@
         ${full ? historyStrip(s.history) + (s.history?.length ? `<p class="px-muted px-small">Each mark is one night, oldest first: circle ok, triangle warning, diamond failed, hollow ring = the step didn't run.</p>` : "") : ""}
       </div>`;
     }
+    // the plain-language note from pipeline.js `about`: what it is, why it's here, what it can and can't tell us, status
+    function aboutBlock(a) {
+      if (!a) return "";
+      const word = a.status?.[0];
+      return `<p class="px-does">${esc(a.what)}</p>
+        ${word ? `<div class="px-status"><span class="pill${word === "watching" ? " info" : ""}" title="${esc(def.statusWords?.[word] || "")}">${esc(word)}</span><span>${esc(a.status[1])}</span></div>` : ""}
+        <h4>Why it's here</h4><p class="px-note">${esc(a.why)}</p>
+        <dl class="px-can"><dt>Can tell us</dt><dd>${esc(a.tells)}</dd><dt>Can't tell us</dt><dd>${esc(a.cant)}</dd></dl>`;
+    }
     function renderInspector() {
       if (!sel) { insp.innerHTML = systemPanel(); return; }
       if (sel.type === "stage") { insp.innerHTML = stagePanel(L.stages.find((s) => s.id === sel.id)); return; }
@@ -496,8 +515,8 @@
       const conn = (e, text) => { const v = L.edges.find((x) => x.raw.includes(idx(e))); return v ? `<button type="button" class="px-elink" data-edge-sel="${v.id}" title="Inspect this connection">${esc(text)}</button>` : `<span>${esc(text)}</span>`; };
       const tabs = [["overview", "Overview"], ["data", "Data"], ["history", "History"], ["code", "Code"]];
       let body = "";
-      if (tab === "overview") body = `
-        <p class="px-does">${esc(n.does)}</p>
+      if (tab === "overview") body = `${aboutBlock(n.about)}
+        <h4>${n.about ? "How it works" : "What it does"}</h4><p class="px-does px-does-flush">${esc(n.does)}</p>
         <h4>Parts</h4><ul class="px-list">${(n.parts || []).map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
         <h4>Last night</h4>${liveBlock(n, false)}`;
       if (tab === "data") body = `
@@ -560,6 +579,9 @@
         <h4>Stages</h4><ul class="px-flows">${def.stages.map((s) => `<li><button type="button" class="px-ref st-${s.id}" data-gostage="${s.id}"><i></i>${esc(s.name)}</button><span>${def.nodes.filter((n) => n.stage === s.id).length} components</span></li>`).join("")}</ul>
         <h4>Shapes</h4><ul class="px-legend">${["source", "processor", "storage", "gate", "output"].map((t) => `<li>${glyph(t)}<span>${KIND[t]}</span></li>`).join("")}
           <li><svg viewBox="0 0 24 20" width="24" height="20" aria-hidden="true"><path class="g-fb" d="M2 10h20"/></svg><span>Feedback (dashed)</span></li></ul>
+        <h4>Notes</h4><p class="px-muted px-note-intro"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle class="px-info-ring" cx="8" cy="8" r="6.5"/><path class="px-info-i" d="M8 7.4V11.2M8 4.8v.1"/></svg>
+          on a component: hover for why it's in the system, click for the full note (what it is, what it can and can't tell us). Each note ends with an honest status:</p>
+        <dl class="px-words">${Object.entries(def.statusWords || {}).map(([w, m]) => `<dt><span class="pill${w === "watching" ? " info" : ""}">${esc(w)}</span></dt><dd>${esc(m)}</dd>`).join("")}</dl>
         <h4>Lights</h4><p class="px-muted">From the last nightly run only, never live.</p>
         <ul class="px-legend px-lights"><li><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><circle class="px-light ok" cx="6" cy="6" r="4"/></svg><span>ok</span></li>
           <li><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path class="px-light warn" d="M6 1.2 11 10.4H1z"/></svg><span>warning</span></li>
@@ -643,6 +665,7 @@
     const pointers = new Map();
     let drag = null, moved = false, pinch = null;
     svg.addEventListener("pointerdown", (ev) => {
+      window.hideTip?.();   // a note's hover card never follows a drag
       if (ev.button !== 0 && ev.pointerType === "mouse") return;
       pointers.set(ev.pointerId, [ev.clientX, ev.clientY]);
       svg.setPointerCapture(ev.pointerId);
@@ -692,7 +715,7 @@
       const c = t?.closest("[data-collapse]");
       if (c) { toggleStage(c.dataset.collapse); return; }
       const n = t?.closest("[data-node]");
-      if (n) { select({ type: "node", id: n.dataset.node }); return; }
+      if (n) { if (t.closest("[data-info]")) tab = "overview"; select({ type: "node", id: n.dataset.node }); return; }
       const e = t?.closest("[data-edge]");
       if (e) { select({ type: "edge", id: e.dataset.edge }); return; }
       const h = t?.closest(".px-shead");
@@ -882,6 +905,7 @@
       document.removeEventListener("keydown", onKey);
       removeEventListener("resize", onResize);
       cancelAnimationFrame(raf); cancelAnimationFrame(tween);
+      window.hideTip?.();
     };
   }
 
