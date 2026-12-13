@@ -206,7 +206,8 @@ function route() {
   const el = $("#page");
   if (REVEAL) el.classList.add("reveal");
   teardown = PAGES[page](el) || null;
-  if (REVEAL) setTimeout(() => el.classList.remove("reveal"), 1200);   // a later re-sort doesn't replay
+  // drop both classes together: removing only .reveal would switch #page's animation and replay the page fade
+  if (REVEAL || changed) setTimeout(() => el.classList.remove("enter", "reveal"), 1200);   // a later re-sort doesn't replay
   SEEN.add(page);
   REVEAL = false;
   moveTabMark();

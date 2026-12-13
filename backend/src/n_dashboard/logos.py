@@ -10,7 +10,7 @@ Source (free, no key): nvstly/icons on GitHub, transparent 250x250 PNGs for most
 for dark screens (dark logos were turned white). Funds, ETFs and anything missing get a monogram in the browser.
 Each logo is checked for being "light" (mostly white) so the light theme can put it on a dark tile.
 
-Cache: data/private/logos.json, {ticker: {"src": data-URI or null, "light": bool, "as_of": date}}. A found logo
+Cache: data/private/logos.json (inside the data snapshot, which data_store.py only ever pushes encrypted), {ticker: {"src": data-URI or null, "light": bool, "as_of": date}}. A found logo
 is kept 60 days, a miss is retried after 14. Lookups run only when RTSA_LOGOS=1 (set on nightly.yml's dashboard build,
 the one job that pushes the data and so keeps the cache); everywhere else, the read-only dashboard.yml rebuild and
 tests included, only the cache is read. Index funds and ETFs are never looked up: they keep the monogram.
@@ -145,21 +145,32 @@ def _stale(c: Optional[dict], today: date) -> bool:
 def logos_section(d: dict, lookup: Optional[bool] = None, fetcher: Callable[[str], Optional[bytes]] = None) -> Dict[str, dict]:
     """{ticker: {"src", "light"}} for the tickers on the site that have a logo. Missing ones are left out: the
     browser draws a monogram."""
+    from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
     if lookup is None:
         lookup = os.getenv("RTSA_LOGOS") == "1"
-    fetcher = fetcher or (lambda t: fetch(t, timeout=min(6.0, FETCH_BUDGET_S - (time.monotonic() - t0))))   # deadline holds mid-request
+    fetcher = fetcher or (lambda t: fetch(t, timeout=min(6.0, FETCH_BUDGET_S - (time.monotonic() - t0))))
+    # each download runs in a worker the build stops waiting for at the deadline, so even a read stuck in the
+    # socket can't hold the build past FETCH_BUDGET_S (the abandoned worker ends on its own read timeout)
+    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="logo")
     t0 = time.monotonic()
     tickers = wanted(d)
     cache, today, changed = _load(), date.today(), False
     for t in tickers:
         if not lookup or not _stale(cache.get(t), today):
             continue
-        if time.monotonic() - t0 > FETCH_BUDGET_S - 1:
+        left = FETCH_BUDGET_S - (time.monotonic() - t0)
+        if left <= 1:
             break
-        png = fetcher(t)
+        try:
+            png = pool.submit(fetcher, t).result(timeout=left)
+        except FutureTimeout:
+            break
+        except Exception:
+            png = None
         enc = encode(png) if png else None
         cache[t] = {**(enc or {"src": None, "light": False}), "as_of": today.isoformat()}
         changed = True
+    pool.shutdown(wait=False)
     if changed:
         try:
             cache_path().parent.mkdir(parents=True, exist_ok=True)
