@@ -28,8 +28,10 @@ pins the dates, so moving them also shows up as a changed test in review).
 
 ### The procedure (the frozen recipe)
 
-The thing under test is not one stock list. It is the **whole recipe for making picks**, run month by month
-inside the window exactly as it would have run live:
+The thing under test is not one stock list. It is the **whole recipe for making picks**, replayed month by
+month inside the window. The replay uses the recipe **as it stands on the day of the final test** (its settings and
+its input list) for every month, including the months before any logged change; see "Which version is tested"
+below. Month by month, it works like this:
 
 1. Every input is scored out of sample, month by month (`evaluate.walk_forward_eval`): for each month, its
    direction is learned from the 36 months before (with a 6-trading-day gap so no answer leaks in), and it is
@@ -91,8 +93,21 @@ first time the fingerprint moves. So far there is one:
   paper book or the dashboard showed during the window. Those are for watching the system run, not for tuning it.
 * **The feature freeze holds** (no new inputs) until the window ends.
 
-The final report prints every logged change. If any happened, the test scores a mix of versions, and the report
-says so at the top.
+### Which version is tested
+
+`final_test()` does not rebuild older versions from the change log. It runs today's `walk_forward_eval()` and
+`_strategies()` once over the whole store, so **the official test is the final version of the recipe, replayed
+over the whole window as if it had been in place from 2026-12-07**. For example, the benched `conviction` inputs
+are left out of every month of the replay, also the two days before they were benched, and the pass bar is
+computed from the final input count for every month.
+
+That is a deliberate choice: the alternative (stitching together each version for the weeks it was live) needs
+code that doesn't exist and would be easy to get wrong. The cost is that a logged change can, in principle, have
+been nudged by what the window looked like. That is why changes are only allowed for reasons unrelated to
+returns, and why the final report prints every logged change and both fingerprints (locked and final) at the
+top. If any change was made, the report must say that the version tested is not the one locked on 2026-12-07.
+
+The **paper book** (below) is the only record of the versions as they actually ran, week by week.
 
 ## The target
 
@@ -227,3 +242,4 @@ These are reporting gaps only. None of them is in the fingerprint, so fixing the
 | date | change | reason |
 |---|---|---|
 | 2026-12-13 | written | pre-registration, before any window result was seen |
+| 2026-12-13 | said which version the final test replays (the final one, over the whole window) | review: `final_test()` doesn't rebuild older versions; written before any window result was seen |
