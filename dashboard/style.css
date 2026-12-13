@@ -342,6 +342,7 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); 
 @keyframes draw-line { to { stroke-dashoffset: 0; } }
 @keyframes grow-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 #page.enter { animation: page-in .22s cubic-bezier(.2, .7, .2, 1) both; }
+#page.enter.reveal { animation: fade-in .22s ease both; }   /* sections rise on their own; don't stack two rises */
 /* first visit of a page: its sections arrive in reading order, 50 ms apart */
 #page.reveal .ov > *, #page.reveal > .grid > *, #page.reveal > .card, #page.reveal > .stack > *, #page.reveal > .graph-shell > * { animation: page-in .32s cubic-bezier(.2, .7, .2, 1) both; }
 #page.reveal .ov > :nth-child(2), #page.reveal > .grid > :nth-child(2) { animation-delay: .05s; }

@@ -66,13 +66,30 @@ def wanted(d: dict) -> List[str]:
     return out[:MAX_LOGOS]
 
 
+MAX_BYTES = 1_000_000
+
+
 def fetch(ticker: str, timeout: float = 6.0) -> Optional[bytes]:
+    """One logo, or None. `timeout` is a wall-clock limit for the whole download (Requests' own timeout is per
+    connect / per read, so a slow trickle could outlast it): the body is read in chunks against a deadline."""
     import requests
+    deadline = time.monotonic() + max(0.5, timeout)
     for url in SOURCES:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            break
         try:
-            r = requests.get(url.format(t=ticker), timeout=max(0.5, timeout))
-            if r.status_code == 200 and r.content[:8] == b"\x89PNG\r\n\x1a\n":
-                return r.content
+            with requests.get(url.format(t=ticker), timeout=(min(3.0, left), min(3.0, left)), stream=True) as r:
+                if r.status_code != 200:
+                    continue
+                buf = bytearray()
+                for chunk in r.iter_content(16384):
+                    buf += chunk
+                    if time.monotonic() > deadline or len(buf) > MAX_BYTES:
+                        buf = bytearray()
+                        break
+                if bytes(buf[:8]) == b"\x89PNG\r\n\x1a\n":
+                    return bytes(buf)
         except Exception:
             continue
     return None
@@ -80,11 +97,15 @@ def fetch(ticker: str, timeout: float = 6.0) -> Optional[bytes]:
 
 def encode(png: bytes) -> Optional[dict]:
     """PNG -> {"src": 48 px WebP data URI, "light": True when the visible pixels are mostly white}."""
-    from PIL import Image
     try:
-        im = Image.open(io.BytesIO(png)).convert("RGBA")
-    except Exception:
+        return _encode(png)
+    except Exception:   # no Pillow, no WebP codec, an odd image: this one logo falls back to the monogram
         return None
+
+
+def _encode(png: bytes) -> Optional[dict]:
+    from PIL import Image
+    im = Image.open(io.BytesIO(png)).convert("RGBA")
     bbox = im.getchannel("A").getbbox()   # trim empty transparent margins so every logo fills its tile alike
     if not bbox:
         return None
@@ -106,7 +127,7 @@ def encode(png: bytes) -> Optional[dict]:
 def _load() -> dict:
     try:
         p = cache_path()
-        return json.loads(p.read_text()) if p.exists() else {}
+        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
     except Exception:
         return {}
 
@@ -142,7 +163,7 @@ def logos_section(d: dict, lookup: Optional[bool] = None, fetcher: Callable[[str
     if changed:
         try:
             cache_path().parent.mkdir(parents=True, exist_ok=True)
-            cache_path().write_text(json.dumps(cache, separators=(",", ":")))
+            cache_path().write_text(json.dumps(cache, separators=(",", ":")), encoding="utf-8")
         except Exception:
             pass
     return {t: {"src": cache[t]["src"], "light": bool(cache[t].get("light"))} for t in tickers if (cache.get(t) or {}).get("src")}

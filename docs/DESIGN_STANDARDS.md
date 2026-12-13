@@ -31,7 +31,7 @@ A change that adds any of these should be sent back, unless the pull request exp
 | Giant icons, icon-in-a-circle feature tiles | Wastes space, says nothing the label doesn't | 14-18px line icons only where they speed scanning; usually just a word |
 | Emoji in the interface | Inconsistent rendering, unserious | Words, or a small drawn shape (dot, diamond) with a label |
 | Generic card grids (three equal cards with an icon, title and blurb) | Hides hierarchy, everything weighs the same | Tables, lists and one clear primary number; group by meaning |
-| Decorative animation (floating, pulsing, shimmering, parallax, looping particles) | Implies activity that isn't happening; distracting | Motion only for a state change (150-200 ms) or a labeled replay; respect `prefers-reduced-motion` |
+| Decorative animation (floating, pulsing, shimmering, parallax, looping particles, count-ups) | Implies activity that isn't happening; distracting | Motion only for a state change (150-200 ms), the one-time data reveal listed under "Motion" (first view of a page, never looping, real values only), or a labeled replay; respect `prefers-reduced-motion` |
 | Fake "live" signals (pulsing dots, tickers, "real-time" badges on nightly data) | Untrue: Scrip updates once a night | State the data's time: "Prices through the Dec 10 close" |
 | Glassmorphism, heavy blur, frosted panels | Low contrast, slow, dated | Opaque surfaces from the token scale |
 | Oversized rounded corners and pill-shaped everything | Toy-like | 4-10px radius; pills only for status |

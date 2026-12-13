@@ -507,7 +507,7 @@ function pageOverview(root) {
   const held = withTarget.filter((d) => TARGET_ACTIONS.has(d.action)).sort((a, b) => b.target_usd - a.target_usd);
   const atTarget = held.length > 0 && withTarget.every((d) => d.action === "hold");
   const bookVal = isNum(last.book_value) ? last.book_value : DATA.paper?.last_run?.book_value;   // $0 is a real value
-  const heldTxt = held.length ? held.slice(0, 3).map((d) => `<span class="tkl">${logo(d.ticker, 24)}<span>${esc(d.ticker)}</span></span>`).join("") + (held.length > 3 ? `<span class="muted">+${held.length - 3}</span>` : "") : "–";
+  const heldTxt = held.length ? held.slice(0, 3).map((d) => `<span class="tkl">${logo(d.ticker, 24)}<span class="tk">${esc(d.ticker)}</span></span>`).join("") + (held.length > 3 ? `<span class="muted">+${held.length - 3}</span>` : "") : "–";
   const heldFoot = !held.length ? "" : atTarget ? "at target in tonight's run" : "tonight's target, not confirmed fills";
   const start = e.dates[0];
   const verdict = !isNum(vs) ? "The paper book has no history yet. It starts with the first nightly run that trades."
@@ -951,7 +951,7 @@ function pageGraph(root) {
     } else {
       const n = selected;
       const groups = layers.filter((l) => on.has(l.id)).map((l) => ({ l, list: n.nb.filter((e) => e.layer === l.id).map((e) => ({ o: e.A === n ? e.B : e.A, w: e.w })).sort((a, b) => (b.w || 0) - (a.w || 0)) })).filter((g) => g.list.length);
-      p.innerHTML = `<div class="card-head"><div><h2 class="tkl" style="font-size:18px">${logo(n.ticker, 28)}${esc(n.ticker)}</h2><p class="sub">${esc(n.name || "")}</p></div><button class="icon-btn" id="gx" aria-label="Close">✕</button></div>
+      p.innerHTML = `<div class="card-head"><div><h2 class="tkl" style="font-size:18px">${logo(n.ticker, 28)}<span class="tk">${esc(n.ticker)}</span></h2><p class="sub">${esc(n.name || "")}</p></div><button class="icon-btn" id="gx" aria-label="Close">✕</button></div>
         <dl class="kv">${isNum(n["held_%"]) ? `<dt>You own</dt><dd>${fx(n["held_%"], 1)}% of your holdings</dd>` : ""}<dt>Sector</dt><dd>${esc(n.sector || "–")}</dd><dt>Sub-industry</dt><dd>${esc(n.sub_industry || "–")}</dd><dt>5 days vs SPY</dt><dd class="${tone(n["ret_5d_vs_spy_%"])}">${sgn(n["ret_5d_vs_spy_%"])}</dd><dt>Reddit mentions (7d)</dt><dd>${int(n.mentions_7d || 0)}</dd><dt>Model pick tonight</dt><dd>${n.pick ? pill("pick", "yes") : "no"}</dd></dl>
         ${groups.map((g) => `<h2 style="margin-top:16px;display:flex;align-items:center;gap:8px"><i style="width:14px;height:2px;background:${cssVar(g.l.color)};display:inline-block"></i>${esc(g.l.name)}</h2><ul class="nbr-list">${g.list.slice(0, 8).map((x) => `<li data-t="${esc(x.o.ticker)}"><span><span class="tk">${esc(x.o.ticker)}</span> <span class="muted small">${esc((x.o.name || "").slice(0, 26))}</span></span><span class="num small ${tone(x.o["ret_5d_vs_spy_%"])}">${sgn(x.o["ret_5d_vs_spy_%"], 1)}</span></li>`).join("")}</ul>`).join("") || `<p class="note">No links on the layers shown.</p>`}`;
       $("#gx").onclick = () => select(null);
