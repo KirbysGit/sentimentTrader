@@ -174,6 +174,7 @@ kbd { font-family: var(--mono); font-size: 11px; color: var(--ink-2); background
 .px-does-flush, .px-note { margin: 0; line-height: 1.55; color: var(--ink); }
 .px-status { display: flex; align-items: baseline; gap: 8px; margin: 12px 0 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--page); color: var(--ink-2); font-size: 12.5px; line-height: 1.5; }
 .px-status .pill { flex: none; }
+.px-asof { color: var(--ink-3); white-space: nowrap; }
 .px-can { margin: 14px 0 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 12px; font-size: 12.5px; line-height: 1.5; }
 .px-can dt { color: var(--ink-2); }
 .px-can dd { margin: 0; color: var(--ink); }

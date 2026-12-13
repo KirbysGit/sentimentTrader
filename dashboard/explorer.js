@@ -25,6 +25,7 @@
     return e;
   };
   const slug = (h) => String(h).toLowerCase().replace(/[^\w\- ]+/g, "").trim().replace(/ /g, "-");
+  const fmtDay = (iso) => { const d = new Date(iso + "T12:00:00"); return isNaN(d) ? iso : d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }); };
   const fmtWhen = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); };
 
   // ------------------------------------------------------------------ layout (pure: definition + collapsed -> geometry)
@@ -474,6 +475,9 @@
       if (s && !inspOpen && innerWidth > 900) setInsp(true);
     }
 
+    // the (i), or Enter on a component: its note, from the top, even if it was already selected on another tab
+    function openNote(id) { tab = "overview"; select({ type: "node", id }); $("#px-insp").scrollTop = 0; }
+
     // ---------------------------------------------------------------- inspector
     const nodeRef = (id) => {
       const n = defById[id] || L.byId[id];
@@ -500,7 +504,7 @@
       if (!a) return "";
       const word = a.status?.[0];
       return `<p class="px-does">${esc(a.what)}</p>
-        ${word ? `<div class="px-status"><span class="pill${word === "watching" ? " info" : ""}" title="${esc(def.statusWords?.[word] || "")}">${esc(word)}</span><span>${esc(a.status[1])}</span></div>` : ""}
+        ${word ? `<div class="px-status"><span class="pill${word === "watching" ? " info" : ""}" title="${esc(def.statusWords?.[word] || "")}">${esc(word)}</span><span>${esc(a.status[1])}${def.updated ? ` <span class="px-asof">As of ${esc(fmtDay(def.updated))}.</span>` : ""}</span></div>` : ""}
         <h4>Why it's here</h4><p class="px-note">${esc(a.why)}</p>
         <dl class="px-can"><dt>Can tell us</dt><dd>${esc(a.tells)}</dd><dt>Can't tell us</dt><dd>${esc(a.cant)}</dd></dl>`;
     }
@@ -582,7 +586,7 @@
         <h4>Shapes</h4><ul class="px-legend">${["source", "processor", "storage", "gate", "output"].map((t) => `<li>${glyph(t)}<span>${KIND[t]}</span></li>`).join("")}
           <li><svg viewBox="0 0 24 20" width="24" height="20" aria-hidden="true"><path class="g-fb" d="M2 10h20"/></svg><span>Feedback (dashed)</span></li></ul>
         <h4>Notes</h4><p class="px-muted px-note-intro"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle class="px-info-ring" cx="8" cy="8" r="6.5"/><path class="px-info-i" d="M8 7.4V11.2M8 4.8v.1"/></svg>
-          on a component: hover for why it's in the system, click for the full note (what it is, what it can and can't tell us). Each note ends with an honest status:</p>
+          on a component: hover for why it's in the system, click for the full note (what it is, what it can and can't tell us). Each note ends with an honest status, written by hand from the latest research results${def.updated ? ` (as of ${esc(fmtDay(def.updated))})` : ""}:</p>
         <dl class="px-words">${Object.entries(def.statusWords || {}).map(([w, m]) => `<dt><span class="pill${w === "watching" ? " info" : ""}">${esc(w)}</span></dt><dd>${esc(m)}</dd>`).join("")}</dl>
         <h4>Lights</h4><p class="px-muted">From the last nightly run only, never live.</p>
         <ul class="px-legend px-lights"><li><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><circle class="px-light ok" cx="6" cy="6" r="4"/></svg><span>ok</span></li>
@@ -717,7 +721,7 @@
       const c = t?.closest("[data-collapse]");
       if (c) { toggleStage(c.dataset.collapse); return; }
       const n = t?.closest("[data-node]");
-      if (n) { if (t.closest("[data-info]")) tab = "overview"; select({ type: "node", id: n.dataset.node }); return; }
+      if (n) { if (t.closest("[data-info]")) openNote(n.dataset.node); else select({ type: "node", id: n.dataset.node }); return; }
       const e = t?.closest("[data-edge]");
       if (e) { select({ type: "edge", id: e.dataset.edge }); return; }
       const h = t?.closest(".px-shead");
@@ -744,7 +748,7 @@
       if (ev.key !== "Enter" && ev.key !== " ") return;
       ev.preventDefault(); ev.stopPropagation();
       if (c) toggleStage(c.dataset.collapse);
-      else if (n) { tab = "overview"; select({ type: "node", id: n.dataset.node }); }   // like clicking the (i): open the note
+      else if (n) openNote(n.dataset.node);   // like clicking the (i)
       else if (h) select({ type: "stage", id: h.dataset.stage });
     });
     svg.addEventListener("focusin", (ev) => {

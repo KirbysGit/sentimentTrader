@@ -401,7 +401,8 @@ def test_every_pipeline_component_says_why_it_is_there():
     words = d["statusWords"]
     assert words and all(isinstance(m, str) and m for m in words.values())
     jargon = re.compile(r"\bt[ -]?(stat|value)|\bt [<>=~-]*\d|\bOOS\b|out[- ]of[- ]sample|walk[- ]forward|\bbeta\b|\balpha\b"
-                        r"|z[- ]?score|point[- ]in[- ]time|\bPIT\b|survivorship|\bregime\b|\bbps\b|\bstd\b|q-value", re.I)
+                        r"|z[- ]?score|point[- ]in[- ]time|\bPIT\b|survivorship|\bregime\b|\bbps\b|\bstd\b|[pq][- ]value|cross[- ]validat|sharpe"
+                        r"|\bOLS\b|regression|heteroskedastic|autocorrelat", re.I)
     problems = []
     for n in d["nodes"]:
         a = n.get("about")
@@ -416,8 +417,9 @@ def test_every_pipeline_component_says_why_it_is_there():
         if not (isinstance(st, list) and len(st) == 2 and st[0] in words and isinstance(st[1], str) and 5 <= len(st[1]) <= 220):
             problems.append(f"{n['id']}.status: must be [one of {sorted(words)}, a sentence up to 220 characters]")
         text = " ".join(str(a.get(k, "")) for k in ("what", "why", "tells", "cant")) + " " + (st[1] if isinstance(st, list) and len(st) > 1 else "")
-        if jargon.search(text):
-            problems.append(f"{n['id']}: jargon in its note ({jargon.search(text).group(0)!r}); say it in plain words")
+        hit = jargon.search(text)
+        if hit:
+            problems.append(f"{n['id']}: jargon in its note ({hit.group(0)!r}); say it in plain words")
     assert not problems, problems
 
 
