@@ -59,11 +59,20 @@ class AlpacaPaper:
     def clock(self) -> dict:
         return self._req("GET", "/v2/clock")
 
+    def calendar(self, start: str, end: str) -> list[dict]:
+        """Trading sessions between two dates (YYYY-MM-DD): [{date, open, close}], holidays left out."""
+        return self._req("GET", "/v2/calendar", params={"start": start, "end": end})
+
     def positions(self) -> list[dict]:
         return self._req("GET", "/v2/positions")
 
     def open_orders(self) -> list[dict]:
         return self._req("GET", "/v2/orders", params={"status": "open", "limit": 500})
+
+    def orders_since(self, after_iso: str) -> list[dict]:
+        """Every order (open, filled, cancelled, expired) submitted after a UTC time, newest first."""
+        return self._req("GET", "/v2/orders", params={"status": "all", "after": after_iso, "limit": 500,
+                                                       "direction": "desc"})
 
     def asset(self, symbol: str) -> dict | None:
         try:

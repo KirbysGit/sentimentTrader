@@ -1,0 +1,175 @@
+"""The order window in front of every paper order (src/h_trade/timing.py): orders go in only while the market is closed,
+before the open of the session right after the signals' session, once per session. Fake clock, no network."""
+import pandas as pd
+import pytest
+
+from src.h_trade import paper_trader as PT
+from src.h_trade import timing
+from src.i_pipeline import paths
+
+# December 2026 sessions (NY open 9:30 = 14:30 UTC), plus Thanksgiving week (no session on Thu Nov 26)
+SESSIONS = ["2026-11-24", "2026-11-25", "2026-11-27", "2026-11-30",
+            "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-14", "2026-12-15"]
+
+
+class ClockClient:
+    """Alpaca paper client with a market clock fixed at `now` (UTC)."""
+
+    def __init__(self, now, prior_orders=(), positions=None, equity=100_000.0, fail_clock=False):
+        self.now = pd.Timestamp(now, tz="UTC")
+        self.prior = [{"client_order_id": c} for c in prior_orders]
+        self._positions = positions or {}
+        self.equity, self.fail_clock = equity, fail_clock
+        self.sent = []   # (symbol, side, client_order_id)
+
+    def clock(self):
+        if self.fail_clock:
+            raise RuntimeError("alpaca GET /v2/clock -> 503")
+        ny = self.now.tz_convert("America/New_York")
+        opens = [pd.Timestamp(f"{d} 09:30", tz="America/New_York") for d in SESSIONS]
+        is_open = any(o <= ny < o.replace(hour=16, minute=0) for o in opens)
+        nxt = next(o for o in opens if o > ny)
+        return {"timestamp": self.now.isoformat(), "is_open": is_open, "next_open": nxt.isoformat()}
+
+    def calendar(self, start, end):
+        return [{"date": d, "open": "09:30", "close": "16:00"} for d in SESSIONS if start <= d <= end]
+
+    def orders_since(self, after):
+        return self.prior + [{"client_order_id": c} for _, _, c in self.sent]
+
+    def account(self):
+        return {"status": "ACTIVE", "equity": str(self.equity), "last_equity": str(self.equity)}
+
+    def positions(self):
+        return [{"symbol": s, "side": "long", "qty": "2", "market_value": str(v), "current_price": "100"}
+                for s, v in self._positions.items()]
+
+    def open_orders(self):
+        return []
+
+    def asset(self, sym):
+        return {"tradable": True, "fractionable": True}
+
+    def submit_market_order(self, sym, side, cid, qty=None, notional=None):
+        self.sent.append((sym, side, cid))
+        return {"id": f"o{len(self.sent)}", "status": "accepted"}
+
+    def close_position(self, sym):
+        raise AssertionError("closes must carry a session-tagged id (submit_market_order), not close_position")
+
+    def cancel_all_orders(self):
+        pass
+
+
+# ---------------------------------------------------------------- the gate on its own
+
+def test_friday_signals_sent_on_saturday_target_monday_open():
+    w = timing.check(ClockClient("2026-12-12 11:30"), "2026-12-11")
+    assert w.ok and w.status == "open_window" and w.target == "2026-12-14"
+
+
+def test_weekday_morning_before_the_open_is_fine():
+    w = timing.check(ClockClient("2026-12-11 12:40"), "2026-12-10")   # 7:40 AM ET
+    assert w.ok and w.target == "2026-12-11" and w.minutes_to_open == pytest.approx(110)
+
+
+def test_after_the_open_is_late():
+    w = timing.check(ClockClient("2026-12-11 14:45"), "2026-12-10")   # 9:45 AM ET, market open
+    assert not w.ok and w.status == "late" and "mid-session" in w.reason
+
+
+def test_too_close_to_the_open_is_late():
+    w = timing.check(ClockClient("2026-12-11 14:20"), "2026-12-10")   # 9:20 AM ET, 10 min before the open
+    assert not w.ok and w.status == "late"
+    assert timing.check(ClockClient("2026-12-11 14:20"), "2026-12-10", cutoff_min=5).ok
+
+
+def test_a_session_that_already_happened_is_missed():
+    # Wednesday's signals target Thursday; a run on Friday morning must not trade them at Friday's open
+    w = timing.check(ClockClient("2026-12-11 12:00"), "2026-12-09")
+    assert not w.ok and w.status == "missed" and w.target == "2026-12-10"
+    # same during Friday's session
+    assert timing.check(ClockClient("2026-12-11 16:00"), "2026-12-09").status == "missed"
+
+
+def test_holiday_is_skipped_by_the_calendar():
+    # Wednesday before Thanksgiving: the next session is Friday Nov 27, and a run on Thanksgiving Day may send
+    w = timing.check(ClockClient("2026-11-26 15:00"), "2026-11-25")
+    assert w.ok and w.target == "2026-11-27"
+
+
+def test_orders_already_sent_for_the_session_block_a_second_send():
+    c = ClockClient("2026-12-12 11:30", prior_orders=["rtsa-20261214-SPY", "rtsa-20261211-AAA"])
+    w = timing.check(c, "2026-12-11")
+    assert not w.ok and w.status == "already_placed"
+    # an order for an earlier session doesn't count
+    assert timing.check(ClockClient("2026-12-12 11:30", prior_orders=["rtsa-20261211-SPY"]), "2026-12-11").ok
+
+
+def test_unreachable_clock_fails_closed():
+    w = timing.check(ClockClient("2026-12-12 11:30", fail_clock=True), "2026-12-11")
+    assert not w.ok and w.status == "unchecked"
+
+
+# ---------------------------------------------------------------- the gate inside the paper step
+
+@pytest.fixture(autouse=True)
+def tmp_trading(tmp_path, monkeypatch):
+    for name, fn in (("trading_dir", ""), ("kill_switch_path", "KILL_SWITCH"), ("decisions_log", "d.csv"),
+                     ("runs_log", "r.csv"), ("equity_log", "e.csv"), ("state_path", "state.json")):
+        monkeypatch.setattr(PT, name, tmp_path / fn if fn else tmp_path)
+    monkeypatch.setattr(paths, "prices_path", tmp_path / "no_prices.csv")
+    monkeypatch.setattr(paths, "signals_dir", tmp_path / "signals")
+    return tmp_path
+
+
+def sig(date):
+    return pd.DataFrame({"ticker": ["AAA"], "date": date, "score": [1.0], "rank": [1], "pick": [False], "inputs_used": ""})
+
+
+THU, FRI = pd.Timestamp("2026-12-10"), pd.Timestamp("2026-12-11")
+
+
+def test_orders_carry_the_target_session_in_their_id():
+    c = ClockClient("2026-12-11 12:00")
+    s = PT.run_paper_trading(sig("2026-12-10"), today=THU, client=c)
+    assert s["status"] == "rebalanced" and s["target_session"] == "2026-12-11"
+    assert [cid for _, _, cid in c.sent] == ["rtsa-20261211-SPY"]
+
+
+def test_late_run_places_nothing_and_the_next_run_retries():
+    c = ClockClient("2026-12-11 15:10")   # 10:10 AM ET: market open
+    s = PT.run_paper_trading(sig("2026-12-10"), today=THU, client=c)
+    assert s["status"] == "deferred" and s["order_window"] == "late" and c.sent == []
+    assert PT.load_state()["rebalance_incomplete"] is True
+    d = pd.read_csv(PT.decisions_log)
+    assert "deferred" in set(d["action"]) and d["reason"].str.contains("mid-session").any()
+    # the next night (Friday's signals, Saturday morning) rebalances for Monday's open
+    c2 = ClockClient("2026-12-12 11:30")
+    s = PT.run_paper_trading(sig("2026-12-11"), today=FRI, client=c2)
+    assert s["status"] == "rebalanced" and [cid for _, _, cid in c2.sent] == ["rtsa-20261214-SPY"]
+
+
+def test_rerun_for_the_same_session_sends_nothing_twice():
+    c = ClockClient("2026-12-11 12:00")
+    PT.run_paper_trading(sig("2026-12-10"), today=THU, client=c)
+    PT.state_path.unlink()   # as if the first run's data push failed: state lost, the orders are still at Alpaca
+    s = PT.run_paper_trading(sig("2026-12-10"), today=THU, client=c)
+    assert s["status"] == "already_placed" and len(c.sent) == 1
+
+
+def test_late_exit_is_deferred_not_sent_mid_session(monkeypatch):
+    PT.save_state({"start_equity": 100_000.0, "start_mode": "paper", "capital_usd": 1000.0, "mode": "baseline",
+                   "last_rebalance": "2026-12-09", "entries": {"SPY": {"date": "2026-12-09", "sleeve": "core"}}})
+    monkeypatch.setattr(PT.R, "daily_exits", lambda *a, **k: {"SPY": (1.0, "test exit")})
+    c = ClockClient("2026-12-11 15:10", positions={"SPY": 980.0})
+    s = PT.run_paper_trading(sig("2026-12-10"), today=THU, client=c)
+    assert c.sent == [] and s["status"] == "hold"
+    d = pd.read_csv(PT.decisions_log)
+    assert "exit_deferred" in set(d["action"])
+    assert "SPY" in PT.load_state()["entries"]   # nothing changed: tomorrow's run looks at the exit again
+
+
+def test_simulated_book_needs_no_clock():
+    s = PT.run_paper_trading(sig("2026-12-10"), today=THU, client=None)
+    assert s["mode"] == "dry_run" and s["order_window"] == "simulated"

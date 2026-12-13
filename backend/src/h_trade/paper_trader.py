@@ -14,6 +14,9 @@ Checks, in order, every run:
   3. account blocked / not active     -> do nothing.
   4. book down >= daily loss limit    -> cancel orders, close everything, trip the kill switch.
   5. signals missing or stale         -> keep what we hold, place nothing.
+  5a. order window (timing.py): orders are sent only while the market is closed, before the open of the session
+     right after the signals' session, and only if none were sent for that session yet. Otherwise the run places
+     nothing (exits wait for the next run, a due rebalance is marked for retry) and says why.
   6. exit rules, every evening (config.risk_variants[live_variant], option B): discovery stop, pre-earnings
      exit, and the book-vs-SPY drawdown brake. Rules live in risk.py and are shared with the shadow books.
   7. rebalance day? (weekly, or the book is empty, or it switches between baseline, model picks and brake)
@@ -36,6 +39,7 @@ import pandas as pd
 
 from src.h_trade.alpaca_paper import AlpacaPaper, paper_keys
 from src.h_trade import risk as R
+from src.h_trade import timing
 from src.h_trade.config import live_variant, paper_trading as CFG, risk_variants
 from src.i_pipeline import paths
 
@@ -46,7 +50,7 @@ runs_log = trading_dir / "paper_runs.csv"
 equity_log = trading_dir / "paper_equity.csv"
 state_path = trading_dir / "paper_state.json"
 
-ORDER_TAG = "rtsa"
+ORDER_TAG = timing.ORDER_TAG
 
 
 # ---------------------------------------------------------------- kill switch + state
@@ -227,12 +231,25 @@ def flatten(client: AlpacaPaper, log: _Log, reason: str) -> None:
             log.add(sym, "close_failed", f"{reason}; error: {e}")
 
 
+def _close(client: AlpacaPaper, sym: str, p: dict, cid: str) -> dict:
+    """Close a whole position with a market day order that carries our session-tagged id (Alpaca's own
+    close-position call can't take one, and the id is how timing.check spots orders already sent)."""
+    side = "sell" if p.get("side", "long") == "long" else "buy"
+    return client.submit_market_order(sym, side, cid, qty=abs(float(p["qty"])))
+
+
 # ---------------------------------------------------------------- main step
 
 def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = None, dry_run: bool = False,
                       today: pd.Timestamp | None = None, client: AlpacaPaper | None = None) -> dict:
     run_id = run_id or datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-    today = pd.Timestamp(today or datetime.now(timezone.utc).astimezone().date()).normalize()
+    # "today" is the market session the run belongs to (the latest weekday whose close has passed), not the runner's
+    # calendar date: GitHub starts the nightly anywhere from 6 PM to the next morning, and the weekly rebalance day,
+    # stale-signal check and equity row must not depend on how late it started.
+    if today is None:
+        from src.i_pipeline.fetch import session_day
+        today = session_day()
+    today = pd.Timestamp(today).normalize()
     signals = latest_signals() if signals is None else signals
     signal_date = pd.to_datetime(signals["date"]).max() if signals is not None and not signals.empty else None
     signal_date_s = "" if signal_date is None else f"{signal_date:%Y-%m-%d}"
@@ -281,6 +298,17 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
     day_pnl_pct = (book - book_prev) / book_prev if book_prev > 0 else 0.0
     base = {"account_equity": round(equity, 2), "book_value": round(book, 2), "book_day_pnl_pct": round(day_pnl_pct, 5)}
 
+    # 2b. order window: may orders built from these signals go in right now? (asked of Alpaca's clock + calendar)
+    sig_day = signal_date if signal_date is not None else today
+    if mode == "paper":
+        gate = timing.check(client, sig_day, cutoff_min=float(CFG.get("order_cutoff_min", 15)))
+    else:
+        gate = timing.simulated(sig_day)
+    base.update({"target_session": gate.target, "order_window": gate.status})
+    if not gate.ok:
+        log.add("*", "note", f"order window {gate.status}: {gate.reason}")
+    cid_prefix = timing.order_prefix(gate.target or today.date().isoformat())
+
     # 3. daily loss limit on the book.
     limit = float(CFG["daily_loss_limit_pct"])
     if day_pnl_pct <= -limit:
@@ -318,12 +346,15 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
         usd = mv * frac
         if mode != "paper":
             log.add(sym, "would_sell", why, usd=usd, side="sell")
+        elif not gate.ok:
+            log.add(sym, "exit_deferred", f"{why}; not sent: {gate.reason}", usd=usd, side="sell")
+            continue
         else:
             try:
                 if frac >= 1.0:
-                    o = client.close_position(sym)
+                    o = _close(client, sym, positions[sym], f"{cid_prefix}{sym}-x")
                 else:
-                    o = client.submit_market_order(sym, "sell", f"{ORDER_TAG}-{run_id}-{sym}-x", notional=round(usd, 2))
+                    o = client.submit_market_order(sym, "sell", f"{cid_prefix}{sym}-x", notional=round(usd, 2))
                 orders += 1
                 log.add(sym, "exit", why, usd=usd, side="sell", order_id=(o or {}).get("id", ""), status=(o or {}).get("status", ""))
             except Exception as e:
@@ -381,6 +412,24 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
         f"no input passes its out-of-sample test, so the book holds the {CFG['baseline_symbol']} baseline"
     sleeves = dict(zip(picks["ticker"], picks["sleeve"])) if "sleeve" in picks.columns else {}
 
+    # outside the order window: record what the rebalance would do, send nothing. "already placed" means an earlier
+    # run already sent this session's orders (state is left as it is); late / missed / unchecked mark the rebalance
+    # for retry, so the next run rebalances for its own next open whatever weekday it is.
+    if mode == "paper" and not gate.ok:
+        for sym, p in positions.items():
+            if sym not in targets:
+                log.add(sym, "deferred_close", f"{why_rb}; not sent: {gate.reason}", target_usd=0.0,
+                        usd=abs(float(p["market_value"])))
+        for sym, tgt in targets.items():
+            cur = abs(float(positions[sym]["market_value"])) if sym in positions else 0.0
+            log.add(sym, "deferred", f"{why_rb}; ${cur:,.2f} -> ${tgt:,.2f}; not sent: {gate.reason}", target_usd=tgt,
+                    usd=abs(tgt - cur))
+        if gate.status != "already_placed":
+            state["rebalance_incomplete"] = True
+        _save(today, equity, book, state, persist)
+        return _finish(log, {**base, "status": "already_placed" if gate.status == "already_placed" else "deferred",
+                             "orders": orders, "strategy": state.get("mode", new_mode)})
+
     # cancel this bot's own unfilled orders from earlier runs so they don't stack up.
     if mode == "paper":
         for o in client.open_orders():
@@ -394,7 +443,7 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
             continue
         mv = abs(float(p["market_value"]))
         try:
-            o = client.close_position(sym)
+            o = _close(client, sym, p, f"{cid_prefix}{sym}-c")
             orders += 1
             log.add(sym, "close", f"{why_rb}; not in today's targets ({why_target})", target_usd=0.0, usd=mv,
                     side="sell" if p["side"] == "long" else "buy", order_id=(o or {}).get("id", ""), status=(o or {}).get("status", ""))
@@ -425,7 +474,7 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
             log.add(sym, "skip", "not tradable on alpaca", target_usd=tgt)
             continue
         try:
-            cid = f"{ORDER_TAG}-{run_id}-{sym}"
+            cid = f"{cid_prefix}{sym}"
             if a.get("fractionable"):
                 o = client.submit_market_order(sym, side, cid, notional=abs(diff))
             else:
@@ -478,6 +527,10 @@ def status() -> dict:
     if keys:
         c = AlpacaPaper(*keys)
         a = c.account()
+        sig = latest_signals()
+        if sig is not None and not sig.empty:
+            w = timing.check(c, pd.to_datetime(sig["date"]).max(), cutoff_min=float(CFG.get("order_cutoff_min", 15)))
+            out["order_window"] = f"{w.status}: {w.reason}"
         out.update({"equity": a.get("equity"), "last_equity": a.get("last_equity"), "cash": a.get("cash"),
                     "positions": [(p["symbol"], p["side"], p["qty"], p["market_value"], p["unrealized_pl"]) for p in c.positions()],
                     "open_orders": [(o["symbol"], o["side"], o.get("qty") or o.get("notional"), o["status"]) for o in c.open_orders()]})

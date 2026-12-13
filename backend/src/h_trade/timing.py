@@ -1,0 +1,131 @@
+"""When paper orders may be sent: the safety gate in front of every Alpaca order.
+
+Why it exists: GitHub starts the 6:17 PM ET nightly anywhere from on time to ~13 h late, usually 6-7 AM ET the next
+morning, and the paper step runs near its end. Market day orders sent while the market is closed wait and fill at
+the next 9:30 AM open, which is what the backtests and the 5-day labels assume. A slower morning would push the
+step past the open: the same orders would then fill mid-session at whatever the price is, or, if the run slipped
+past a whole session, trade one day's signals at the wrong session. (Fractional orders can only be "day" orders at
+Alpaca, so the broker can't enforce "opening auction only" for us; this gate does.)
+
+The rule, asked of Alpaca's own clock and calendar (so exchange holidays and early closes are handled):
+
+  target session  = the first trading session after the session the signals were built from
+  send orders     only if the market is closed now, its next open IS the target session, and that open is more
+                  than `order_cutoff_min` minutes away
+  late            (market already open, or too close to the open) -> place nothing; the rebalance is retried by
+                  the next run, which targets its own next open
+  missed          (the target session already happened)            -> place nothing, same retry
+  already placed  (an order tagged for the target session exists)  -> place nothing new: a re-run, or a run whose
+                  data push failed after it traded, can never send the same orders twice
+  can't check     (clock / calendar / order list unreachable)      -> place nothing (fail closed)
+
+Order ids carry the target session (rtsa-YYYYMMDD-SYMBOL...), which is what makes "already placed" checkable from
+Alpaca itself, not from our saved state.
+
+The daily loss-limit flatten in paper_trader.py does not wait for this gate: it is an emergency exit.
+"""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from datetime import date, datetime, timedelta, timezone
+from typing import Optional
+
+import pandas as pd
+
+NY_TZ = "America/New_York"
+ORDER_TAG = "rtsa"
+
+
+@dataclass
+class Window:
+    ok: bool                 # True -> orders may be sent now
+    status: str              # open_window | late | missed | already_placed | unchecked | simulated
+    reason: str              # plain-language reason, logged with every skipped order
+    target: str = ""         # target session, YYYY-MM-DD ("" when unknown)
+    minutes_to_open: Optional[float] = None
+
+    def as_dict(self) -> dict:
+        return asdict(self)
+
+
+def order_prefix(target: str) -> str:
+    """Prefix of every client_order_id meant for the `target` session (YYYY-MM-DD)."""
+    return f"{ORDER_TAG}-{target.replace('-', '')}-"
+
+
+def _ny(ts) -> pd.Timestamp:
+    t = pd.Timestamp(ts)
+    return (t if t.tzinfo else t.tz_localize("UTC")).tz_convert(NY_TZ)
+
+
+def _sessions(cal: list) -> list[tuple[date, pd.Timestamp]]:
+    """Alpaca /v2/calendar rows -> [(session date, its open as a NY timestamp)], sorted."""
+    out = []
+    for row in cal or []:
+        d = pd.Timestamp(row["date"]).date()
+        o = str(row.get("open") or "09:30")
+        out.append((d, pd.Timestamp(f"{d} {o}").tz_localize(NY_TZ)))
+    return sorted(out)
+
+
+def target_session(signal_day, cal: list) -> Optional[date]:
+    """First trading session strictly after the signals' session."""
+    sd = pd.Timestamp(signal_day).date()
+    for d, _ in _sessions(cal):
+        if d > sd:
+            return d
+    return None
+
+
+def check(client, signal_day, cutoff_min: float = 15.0, now: Optional[datetime] = None) -> Window:
+    """Ask Alpaca whether orders built from `signal_day`'s signals may be sent right now (see module doc)."""
+    sd = pd.Timestamp(signal_day).date()
+    try:
+        clock = client.clock()
+        cal = client.calendar(sd.isoformat(), (sd + timedelta(days=14)).isoformat())
+    except Exception as ex:
+        return Window(False, "unchecked", f"could not read Alpaca's market clock/calendar ({type(ex).__name__}); "
+                                          "placing nothing rather than guessing")
+    tgt = target_session(sd, cal)
+    if tgt is None:
+        return Window(False, "unchecked", f"Alpaca's calendar shows no session after {sd}; placing nothing")
+    t = tgt.isoformat()
+    now_ny = _ny(now or clock.get("timestamp") or datetime.now(timezone.utc))
+    next_open = _ny(clock["next_open"])
+    retry = "the next run retries the rebalance for its own next open"
+
+    if clock.get("is_open"):
+        today_open = dict(_sessions(cal)).get(now_ny.date())
+        if now_ny.date() == tgt:
+            return Window(False, "late", f"the market opened at {today_open:%H:%M} ET for the {t} session these signals "
+                                         f"target; it is {now_ny:%H:%M} ET, so orders now would fill mid-session, not "
+                                         f"at the open the book is measured on; {retry}", t)
+        return Window(False, "missed", f"signals from {sd} target the {t} session, which has passed (the market is "
+                                       f"open for {now_ny.date()}); {retry}", t)
+    if next_open.date() != tgt:
+        if next_open.date() > tgt:
+            return Window(False, "missed", f"signals from {sd} target the {t} session, but the next open is "
+                                           f"{next_open.date()}: that session has passed; {retry}", t)
+        return Window(False, "unchecked", f"signals from {sd} target {t}, but the next open is already "
+                                          f"{next_open.date()} (signals older than the latest session?); placing nothing", t)
+    mins = (next_open - now_ny).total_seconds() / 60.0
+    if mins < cutoff_min:
+        return Window(False, "late", f"{mins:.0f} min before the {t} open (cutoff {cutoff_min:.0f} min): too close "
+                                     f"for a market order to be sure of the open; {retry}", t, round(mins, 1))
+    try:
+        mine = [o for o in client.orders_since((now_ny - pd.Timedelta(days=7)).tz_convert("UTC").isoformat())
+                if str(o.get("client_order_id", "")).startswith(order_prefix(t))]
+    except Exception as ex:
+        return Window(False, "unchecked", f"could not list recent orders to rule out a double send "
+                                          f"({type(ex).__name__}); placing nothing", t, round(mins, 1))
+    if mine:
+        return Window(False, "already_placed", f"{len(mine)} order(s) for the {t} session already sent by an earlier "
+                                               "run; placing nothing new", t, round(mins, 1))
+    return Window(True, "open_window", f"market closed, next open {t} {next_open:%H:%M} ET in {mins / 60:.1f} h", t,
+                  round(mins, 1))
+
+
+def simulated(signal_day) -> Window:
+    """Dry runs / the simulated book: no broker, nothing to protect; target = next weekday."""
+    d = pd.Timestamp(signal_day) + pd.offsets.BDay(1)
+    return Window(True, "simulated", "simulated book, no orders sent", d.date().isoformat())
