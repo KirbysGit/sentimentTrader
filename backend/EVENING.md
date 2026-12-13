@@ -77,6 +77,10 @@ python scripts/pipeline/run_paper_trade.py --resume     # kill switch off
   empty or switches between SPY and model picks. Small drifts (< 15% of a target or < $5) aren't traded.
 * Safety: kill switch file `data/trading/KILL_SWITCH`; a 5% one-day loss on the book closes everything and trips
   it; signals older than 4 days are not traded. Assumes the paper account is used only by this bot.
+* Order window (`src/h_trade/timing.py`): orders go in only while the market is closed and at least 15 minutes before
+  the open of the session right after the signals' session, once per session (order ids are `rtsa-YYYYMMDD-SYMBOL`).
+  A run that is too late, or missed that session, sends nothing, logs why and retries the rebalance next run.
+  `run_paper_trade.py --status` shows the window right now.
 * `data/trading/paper_equity.csv` tracks the book next to SPY since the first run.
 
 ## Exit and risk rules (`src/h_trade/risk.py`, numbers in `risk_variants` in `src/h_trade/config.py`)

@@ -86,6 +86,36 @@ def _evening_rows(started: str) -> List[dict]:
     return [_row("evening steps", "OK", f"{len(row) - 1} steps ok ({rid})")]
 
 
+def paper_rows(started: str = "") -> List[dict]:
+    """Did tonight's paper orders go in before the open? (src/h_trade/timing.py) A run that was too late, missed its
+    session or couldn't check the clock placed nothing and retries next run: a WARN (dashboard + run summary, no
+    email), since the book simply waits a day; repeated WARNs mean the nightly keeps starting too late."""
+    log = paths.trading_dir / "paper_runs.csv"
+    if not log.exists():
+        return []
+    try:
+        runs = pd.read_csv(log)
+    except pd.errors.EmptyDataError:   # zero-byte file
+        return []
+    if runs.empty:                     # header only
+        return []
+    row = runs.iloc[-1]
+    if started and str(row.get("run_id", "")) < started:
+        return []   # the paper step didn't run tonight; the evening-steps row already says why
+    win = str(row.get("order_window")) if pd.notna(row.get("order_window", None)) else ""
+    tgt = row.get("target_session", "")
+    if win in ("late", "missed", "unchecked"):
+        return [_row("paper orders", "WARN", f"not sent ({win}) for the {tgt} open; the next run retries")]
+    if str(row.get("status", "")) == "exits_deferred":
+        return [_row("paper orders", "WARN", f"exit(s) due but not sent before the {tgt} open; re-checked next run")]
+    if str(row.get("status", "")) == "rebalance_incomplete":
+        return [_row("paper orders", "WARN", f"rebalance for the {tgt} open incomplete (an order failed or the cutoff "
+                                             "passed mid-batch); the next run retries")]
+    if win:
+        return [_row("paper orders", "OK", f"{row.get('status', '')}, window {win}, target {tgt}")]
+    return []
+
+
 def social_rows(started: str = "") -> List[dict]:
     """Storage-only social collectors (scripts/pipeline/run_social.py -> data/reports/social_latest.json). A collector
     that errored is a WARN (dashboard + run summary, no email); "blocked" (an optional source refusing us) stays OK
@@ -157,7 +187,8 @@ def assess(started: str = "", today: Optional[pd.Timestamp] = None, log_text: Op
     for name, fn in (("evening steps", lambda: _evening_rows(started)),
                      ("collection", lambda: _collection_rows(facts, _history())),
                      ("data feeds", lambda: _feed_rows(today)),
-                     ("social collectors", lambda: social_rows(started))):
+                     ("social collectors", lambda: social_rows(started)),
+                     ("paper orders", lambda: paper_rows(started))):
         if name == "collection":
             try:
                 if log_text is None:
