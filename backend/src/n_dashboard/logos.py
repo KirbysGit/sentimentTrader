@@ -11,8 +11,9 @@ for dark screens (dark logos were turned white). Funds, ETFs and anything missin
 Each logo is checked for being "light" (mostly white) so the light theme can put it on a dark tile.
 
 Cache: data/private/logos.json, {ticker: {"src": data-URI or null, "light": bool, "as_of": date}}. A found logo
-is kept 60 days, a miss is retried after 14. Lookups run only when RTSA_LOGOS=1 (set on the dashboard build steps of
-nightly.yml and dashboard.yml); everywhere else, tests on Actions included, only the cache is read.
+is kept 60 days, a miss is retried after 14. Lookups run only when RTSA_LOGOS=1 (set on nightly.yml's dashboard build,
+the one job that pushes the data and so keeps the cache); everywhere else, the read-only dashboard.yml rebuild and
+tests included, only the cache is read. Index funds and ETFs are never looked up: they keep the monogram.
 """
 from __future__ import annotations
 
@@ -34,6 +35,10 @@ MAX_LOGOS = 160           # cap on what one summary carries (about 1.5 KB each)
 HIT_DAYS, MISS_DAYS = 60, 14
 FETCH_BUDGET_S = 90       # never let logos hold up the build
 TICKER_RE = re.compile(r"^[A-Z][A-Z0-9.\-]{0,9}$")
+# index funds and ETFs always show the monogram (the icon set has few, and a fund's "logo" is its issuer's)
+FUNDS = {"SPY", "VOO", "IVV", "VTI", "QQQ", "QQQM", "IWM", "DIA", "SCHD", "VXUS", "VEA", "VWO", "BND", "AGG", "TLT",
+         "GLD", "SLV", "VUG", "VTV", "VIG", "VYM", "XLK", "XLF", "XLE", "XLV", "XLY", "XLP", "XLI", "XLU", "XLB", "XLRE",
+         "XLC", "SMH", "SOXX", "ARKK", "FXAIX", "FSKAX", "FZROX", "FTIHX", "SPLG", "RSP", "IJH", "IJR", "VNQ", "VGT"}
 
 
 def cache_path() -> Path:
@@ -43,24 +48,19 @@ def cache_path() -> Path:
 def wanted(d: dict) -> List[str]:
     """Tickers the site shows with a logo, most important first: your holdings, the paper book, tonight's picks,
     leads, then the research tables. The graph's hundreds of nodes don't get one."""
-    H = d.get("holdings") or {}
-    groups: List[Iterable] = [
-        (p.get("ticker") for p in H.get("positions") or []),
-        (p.get("ticker") for p in H.get("by_name") or []),
-        (p.get("ticker") for p in (d.get("paper") or {}).get("decisions") or []),
-        (p.get("ticker") for p in (d.get("picks") or {}).get("picks") or []),
-        (p.get("ticker") for p in (d.get("leads") or {}).get("watchlist") or []),
-        (p.get("ticker") for p in (d.get("leads") or {}).get("viral_peaks") or []),
-        (p.get("ticker") for p in (d.get("discovery") or {}).get("candidates") or []),
-        (p.get("ticker") for p in (d.get("discovery") or {}).get("picks") or []),
-        (p.get("ticker") for p in (d.get("hype") or {}).get("reddit") or []),
-        (p.get("ticker") for p in (d.get("hype") or {}).get("news") or []),
-    ]
+    def rows(sec, key):
+        v = (d.get(sec) or {}).get(key) if isinstance(d.get(sec), dict) else None
+        return [r for r in v if isinstance(r, dict)] if isinstance(v, list) else []   # a malformed row is skipped, not fatal
+
+    held_funds = {str(r.get("ticker", "")).upper() for r in rows("holdings", "positions") if r.get("is_fund")}
+    groups = [rows("holdings", "positions"), rows("holdings", "by_name"), rows("paper", "decisions"), rows("picks", "picks"),
+              rows("leads", "watchlist"), rows("leads", "viral_peaks"), rows("discovery", "candidates"),
+              rows("discovery", "picks"), rows("hype", "reddit"), rows("hype", "news")]
     out, seen = [], set()
     for g in groups:
-        for t in g:
-            t = str(t or "").strip().upper()
-            if t and t not in seen and TICKER_RE.match(t):
+        for r in g:
+            t = str(r.get("ticker") or "").strip().upper()
+            if t and t not in seen and t not in FUNDS and t not in held_funds and TICKER_RE.match(t):
                 seen.add(t)
                 out.append(t)
     return out[:MAX_LOGOS]
@@ -70,7 +70,7 @@ def fetch(ticker: str, timeout: float = 6.0) -> Optional[bytes]:
     import requests
     for url in SOURCES:
         try:
-            r = requests.get(url.format(t=ticker), timeout=timeout)
+            r = requests.get(url.format(t=ticker), timeout=max(0.5, timeout))
             if r.status_code == 200 and r.content[:8] == b"\x89PNG\r\n\x1a\n":
                 return r.content
         except Exception:
@@ -126,13 +126,14 @@ def logos_section(d: dict, lookup: Optional[bool] = None, fetcher: Callable[[str
     browser draws a monogram."""
     if lookup is None:
         lookup = os.getenv("RTSA_LOGOS") == "1"
-    fetcher = fetcher or fetch
+    fetcher = fetcher or (lambda t: fetch(t, timeout=min(6.0, FETCH_BUDGET_S - (time.monotonic() - t0))))   # deadline holds mid-request
+    t0 = time.monotonic()
     tickers = wanted(d)
-    cache, today, changed, t0 = _load(), date.today(), False, time.monotonic()
+    cache, today, changed = _load(), date.today(), False
     for t in tickers:
         if not lookup or not _stale(cache.get(t), today):
             continue
-        if time.monotonic() - t0 > FETCH_BUDGET_S:
+        if time.monotonic() - t0 > FETCH_BUDGET_S - 1:
             break
         png = fetcher(t)
         enc = encode(png) if png else None

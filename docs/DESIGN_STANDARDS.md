@@ -68,16 +68,16 @@ Motion in Scrip either **reveals data that just arrived** or **confirms a state 
 |---|---|---|
 | Page fade + 4 px rise on a tab change | `#page` | 220 ms |
 | Sections arrive in reading order | first visit of a page | 50 ms apart, 320 ms each |
-| Key numbers count up from zero | first visit of a page (hero, stat tiles) | 650 ms, ease-out |
-| Chart lines draw left to right, end labels follow | first visit, or a range change the user picked | 800 ms |
+| Key numbers fade up (at their real value; never counted up from zero) | first visit of a page (hero, stat tiles) | 400 ms |
+| Chart lines draw left to right, end labels follow | first visit of a page only (a range change redraws in place) | 800 ms |
 | Bars grow from their left edge | first visit | 600 ms |
 | Active-tab marker slides to the new tab | top navigation | 200 ms |
 | Hover: row tint, arrow nudges 2 px | rows, "→" links | 120-150 ms |
 
 - A reveal plays **once per page per visit**. A theme switch, resize, re-sort or re-render never replays it.
 - Nothing loops, pulses or shimmers. The loading skeleton is static: it shows the page's shape, not activity.
-- The final value is in the HTML before any animation starts, so reduced motion, no JavaScript and screen readers
-  get the real number. Counting numbers use tabular figures and a fixed width so nothing around them shifts.
+- A number is only ever shown at its real value: no count-ups through values the data never had. The value is in
+  the HTML from the start, so reduced motion, no JavaScript and screen readers get it too.
 - The Pipeline Explorer keeps its own rule: dots move only in Replay.
 
 ## Company logos

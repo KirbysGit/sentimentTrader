@@ -413,9 +413,11 @@ def _png(color=(200, 30, 30, 255), size=(120, 60)):
 def test_logos_ship_inside_summary_with_cache(tmp_path, monkeypatch):
     from src.n_dashboard import logos
     monkeypatch.setattr(paths, "data_dir", tmp_path)
-    d = {"holdings": {"positions": [{"ticker": "AAA"}, {"ticker": "VOO"}], "by_name": [{"ticker": "AAA"}]},
-         "paper": {"decisions": [{"ticker": "WHT"}]}, "hype": {"reddit": [{"ticker": "bad/../x"}]}}
-    assert logos.wanted(d) == ["AAA", "VOO", "WHT"]   # holdings first, de-duplicated, junk dropped
+    d = {"holdings": {"positions": [{"ticker": "AAA"}, {"ticker": "VOO"}, {"ticker": "FUNDX", "is_fund": True}, "junk"],
+                      "by_name": [{"ticker": "AAA"}, {"ticker": "ZZZ"}]},
+         "paper": {"decisions": [{"ticker": "WHT"}, {"ticker": "SPY"}]}, "hype": {"reddit": [{"ticker": "bad/../x"}]}}
+    # holdings first, de-duplicated; funds/ETFs (known list or is_fund) keep the monogram; junk rows dropped
+    assert logos.wanted(d) == ["AAA", "ZZZ", "WHT"]
     calls = []
     art = {"AAA": _png(), "WHT": _png((250, 250, 250, 255))}
     def fake(t):
@@ -424,9 +426,9 @@ def test_logos_ship_inside_summary_with_cache(tmp_path, monkeypatch):
     out = logos.logos_section(d, lookup=True, fetcher=fake)
     assert set(out) == {"AAA", "WHT"} and out["AAA"]["src"].startswith("data:image/webp;base64,")
     assert out["WHT"]["light"] is True and out["AAA"]["light"] is False
-    assert calls == ["AAA", "VOO", "WHT"]
+    assert calls == ["AAA", "ZZZ", "WHT"]
     cache = json.loads((tmp_path / "private" / "logos.json").read_text())
-    assert cache["VOO"]["src"] is None   # a miss is remembered (retried after MISS_DAYS)
+    assert cache["ZZZ"]["src"] is None   # a miss is remembered (retried after MISS_DAYS)
     calls.clear()
     assert logos.logos_section(d, lookup=True, fetcher=fake) == out and calls == []   # served from cache
     assert logos.logos_section(d, lookup=False) == out   # tests / offline: cache only, no network
@@ -437,3 +439,7 @@ def test_logos_never_become_public_files(tmp_path, monkeypatch):
     app = (backend.parent / "dashboard" / "app.js").read_text(encoding="utf-8")
     assert "DATA?.logos" in app and not re.search(r"https?://[^\"'`]*(logo|icon)", app, re.I)
     assert not (backend.parent / "dashboard" / "logos").exists()
+    # only the nightly (which pushes the data, keeping the cache) fetches; the read-only rebuild and tests don't
+    wf = backend.parent / ".github" / "workflows"
+    assert 'RTSA_LOGOS: "1"' in (wf / "nightly.yml").read_text() and "RTSA_LOGOS" not in (wf / "dashboard.yml").read_text()
+    assert "RTSA_LOGOS" not in (wf / "tests.yml").read_text()

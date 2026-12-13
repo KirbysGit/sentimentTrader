@@ -45,14 +45,16 @@ function logo(t, size = 20) {
   const T = String(t || "").trim().toUpperCase();
   const L = DATA?.logos?.[T];
   const st = size === 20 ? "" : ` style="--lg:${size}px"`;
-  if (L?.src && /^data:image\/(webp|png);base64,/.test(L.src)) return `<span class="lg${L.light ? " lt" : ""}"${st} aria-hidden="true"><img src="${L.src}" alt="" decoding="async"></span>`;
+  // only a complete base64 image data URI is accepted, so nothing from the summary can break out of the attribute
+  if (typeof L?.src === "string" && /^data:image\/(webp|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(L.src)) return `<span class="lg${L.light ? " lt" : ""}"${st} aria-hidden="true"><img src="${esc(L.src)}" alt="" decoding="async"></span>`;
   return `<span class="lg mono"${st} aria-hidden="true">${esc(monogram(T))}</span>`;
 }
 
 // ---------------------------------------------------------------- motion
-// Motion only reveals data or confirms a state change (docs/DESIGN_STANDARDS.md, "Motion"): numbers count up and
-// lines draw in the first time a page opens in a visit, never on a theme switch, a resize or a re-sort, and never
-// in a loop. prefers-reduced-motion turns all of it off (the final values are in the HTML from the start).
+// Motion only reveals data or confirms a state change (docs/DESIGN_STANDARDS.md, "Motion"): key numbers fade up and
+// lines draw in the first time a page opens in a visit, never on a theme switch, a resize, a re-sort or a range
+// change, and never in a loop. A number is never shown at a value it doesn't have (no count-up from zero).
+// prefers-reduced-motion turns all of it off.
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)");
 const SEEN = new Set();          // pages already opened this visit: their numbers don't count up again
 let REVEAL = false;              // true while a page renders for the first time this visit
@@ -60,22 +62,8 @@ const FMT = {
   money: (v) => money(v), money0: (v) => money0(v), int: (v) => int(v),
   pct: (v) => sgn(v), pts: (v) => sgn(v, 2, " pts"),
 };
-/* a number that counts up on first view; its final text is already correct, so no-JS and reduced motion are fine */
-const cnt = (v, f) => (isNum(v) && FMT[f] ? `<span class="num" data-count="${v}" data-fmt="${f}">${FMT[f](v)}</span>` : (FMT[f] || String)(v));
-function countUp(root) {
-  if (REDUCED.matches) return;
-  const els = [...root.querySelectorAll("[data-count]")];
-  if (!els.length) return;
-  const t0 = performance.now(), dur = 650, ease = (x) => 1 - Math.pow(1 - x, 3);
-  const jobs = els.map((el) => ({ el, to: +el.dataset.count, f: FMT[el.dataset.fmt] }));
-  jobs.forEach((j) => { j.el.style.minWidth = j.el.getBoundingClientRect().width + "px"; j.el.textContent = j.f(0); });   // no layout jump
-  const step = (now) => {
-    const k = Math.min(1, (now - t0) / dur), e = ease(k);
-    jobs.forEach((j) => { j.el.textContent = j.f(k < 1 ? j.to * e : j.to); });
-    if (k < 1) requestAnimationFrame(step); else jobs.forEach((j) => { j.el.style.minWidth = ""; });
-  };
-  requestAnimationFrame(step);
-}
+/* a key number: shown at its real value from the start; on first view it fades up with its card (CSS .reveal) */
+const cnt = (v, f) => (isNum(v) && FMT[f] ? `<span class="num kv-num">${FMT[f](v)}</span>` : (FMT[f] || String)(v));
 const SERIES = ["--s1", "--s2", "--s3", "--s4", "--s5", "--s6", "--s7", "--s8"];
 
 const STATUS_TONE = {
@@ -218,7 +206,7 @@ function route() {
   const el = $("#page");
   if (REVEAL) el.classList.add("reveal");
   teardown = PAGES[page](el) || null;
-  if (REVEAL) { countUp(el); setTimeout(() => el.classList.remove("reveal"), 1200); }   // a later re-sort doesn't replay
+  if (REVEAL) setTimeout(() => el.classList.remove("reveal"), 1200);   // a later re-sort doesn't replay
   SEEN.add(page);
   REVEAL = false;
   moveTabMark();
@@ -581,9 +569,10 @@ function pageOverview(root) {
       { name: "SPY", color: cssVar("--neutral"), values: rebase(e.spy.slice(i0), e.spy[i0]) }], height: 220, animate });
   };
   root.querySelectorAll(".seg [data-r]").forEach((btn) => btn.addEventListener("click", () => {
+    if (OV_RANGE === btn.dataset.r) return;
     OV_RANGE = btn.dataset.r;
     root.querySelectorAll(".seg [data-r]").forEach((x) => { x.classList.toggle("on", x === btn); x.setAttribute("aria-pressed", x === btn); });
-    draw(true);
+    draw(false);   // a range change redraws in place: the draw-in is for first view only
   }));
   draw(REVEAL);
   const onResize = () => draw(false);
