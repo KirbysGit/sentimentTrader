@@ -15,7 +15,7 @@ backend = Path(__file__).resolve().parents[1]
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
-    for name in ("reports_dir", "market_dir", "pipeline_dir"):
+    for name in ("reports_dir", "market_dir", "pipeline_dir", "trading_dir"):
         (tmp_path / name).mkdir()
         monkeypatch.setattr(paths, name, tmp_path / name)
     monkeypatch.setattr(paths, "data_dir", tmp_path)
@@ -146,3 +146,26 @@ def test_watchdog_waits_for_a_late_github_start():
     # a full day later with still nothing new: that IS a missed night
     late = datetime(2026, 12, 10, 17, 40, tzinfo=timezone.utc)
     assert "no nightly run has started" in W.assess(fake_api([prev]), late)[0]
+
+
+def test_paper_orders_too_late_is_a_warning_not_an_email(env):
+    pd.DataFrame({"run_id": ["20261208_081500"], "status": ["deferred"], "order_window": ["late"],
+                  "target_session": ["2026-12-08"]}).to_csv(env / "trading_dir" / "paper_runs.csv", index=False)
+    rows = H.paper_rows("20261208_080000")
+    assert rows[0]["level"] == "WARN" and "2026-12-08" in rows[0]["detail"]
+    assert H.paper_rows("20261209_080000") == []   # tonight's paper step didn't run: the step row covers it
+    pd.DataFrame({"run_id": ["20261208_081500"], "status": ["rebalanced"], "order_window": ["open_window"],
+                  "target_session": ["2026-12-08"]}).to_csv(env / "trading_dir" / "paper_runs.csv", index=False)
+    assert H.paper_rows("20261208_080000")[0]["level"] == "OK"
+
+
+def test_paper_orders_empty_log_is_fine(env):
+    (env / "trading_dir" / "paper_runs.csv").write_text("")
+    assert H.paper_rows("") == []
+    (env / "trading_dir" / "paper_runs.csv").write_text("run_id,status,order_window\n")
+    assert H.paper_rows("") == []
+
+
+def test_paper_orders_old_log_without_window_column(env):
+    pd.DataFrame({"run_id": ["20261208_081500"], "status": ["hold"]}).to_csv(env / "trading_dir" / "paper_runs.csv", index=False)
+    assert H.paper_rows("") == []
