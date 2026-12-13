@@ -17,6 +17,10 @@
 // Edge kinds: data (default), feedback (a result that flows back up and changes an earlier step).
 window.SCRIP_PIPELINE = {
   updated: "2026-12-13",
+  // when a person last checked every `about` status against the research write-ups (docs/ARCHITECTURE.md
+  // "Where the system stands today", docs/FEATURES.md). Not an evidence date: each status sums up the latest
+  // research run for that input. Change it when you re-check them all.
+  notesReviewed: "2026-12-13",
   // the status words an `about` note may use, and what each means (shown in the inspector's legend)
   statusWords: {
     "in use": "a working part of the system, or something every step relies on",
@@ -65,7 +69,7 @@ window.SCRIP_PIPELINE = {
         why: "Not to trade the news itself but to see how the crowd reacts to it. Big news that barely moves the price says the crowd already expected it.",
         tells: "How much news a company got and when, which the system compares with Reddit talk and the price move.",
         cant: "Whether a story matters to the business. The free archive only starts in late April 2026, about seven months of history.",
-        status: ["no edge yet", "All news inputs are parked for lack of history. News that gets a shrug from the price is followed as a small-company lead."] } },
+        status: ["too new", "About seven months of history, too little to judge; every news input is parked for now. News that gets a shrug from the price is followed as a small-company lead."] } },
     { id: "prices", stage: "collect", type: "source", group: "market", step: "1", row: 0, x: -405, name: "Prices", sub: "Yahoo, Alpaca fills gaps",
       does: "Daily bars for the S&P 500, SPY and the small-cap universe. Yahoo first; Alpaca daily bars fill what Yahoo misses. A bar for a session that hasn't closed is dropped.",
       parts: ["Open, close, volume", "Point-in-time S&P 500 members", "Half-day closes refused"], outputs: ["daily bars"],

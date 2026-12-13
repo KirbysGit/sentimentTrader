@@ -176,7 +176,7 @@
     let tab = "overview";
     let query = "";
     let replay = null;
-    let raf = 0, tween = 0;
+    let raf = 0, tween = 0, focusTip = 0;
 
     root.innerHTML = `
       <div class="px" id="px">
@@ -340,6 +340,7 @@
 
     // ---------------------------------------------------------------- view
     function applyView() {
+      window.hideTip?.();   // a note card never floats away from its component when the view moves
       world.setAttribute("transform", `translate(${view.x},${view.y}) scale(${view.k})`);
       const bg = svg.querySelector(".px-bg");
       const pat = svg.querySelector("#px-grid");
@@ -504,7 +505,7 @@
       if (!a) return "";
       const word = a.status?.[0];
       return `<p class="px-does">${esc(a.what)}</p>
-        ${word ? `<div class="px-status"><span class="pill${word === "watching" ? " info" : ""}" title="${esc(def.statusWords?.[word] || "")}">${esc(word)}</span><span>${esc(a.status[1])}${def.updated ? ` <span class="px-asof">As of ${esc(fmtDay(def.updated))}.</span>` : ""}</span></div>` : ""}
+        ${word ? `<div class="px-status"><span class="pill${word === "watching" ? " info" : ""}" title="${esc(def.statusWords?.[word] || "")}">${esc(word)}</span><span>${esc(a.status[1])}${def.notesReviewed ? ` <span class="px-asof">Reviewed by hand ${esc(fmtDay(def.notesReviewed))}.</span>` : ""}</span></div>` : ""}
         <h4>Why it's here</h4><p class="px-note">${esc(a.why)}</p>
         <dl class="px-can"><dt>Can tell us</dt><dd>${esc(a.tells)}</dd><dt>Can't tell us</dt><dd>${esc(a.cant)}</dd></dl>`;
     }
@@ -586,7 +587,7 @@
         <h4>Shapes</h4><ul class="px-legend">${["source", "processor", "storage", "gate", "output"].map((t) => `<li>${glyph(t)}<span>${KIND[t]}</span></li>`).join("")}
           <li><svg viewBox="0 0 24 20" width="24" height="20" aria-hidden="true"><path class="g-fb" d="M2 10h20"/></svg><span>Feedback (dashed)</span></li></ul>
         <h4>Notes</h4><p class="px-muted px-note-intro"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle class="px-info-ring" cx="8" cy="8" r="6.5"/><path class="px-info-i" d="M8 7.4V11.2M8 4.8v.1"/></svg>
-          on a component: hover for why it's in the system, click for the full note (what it is, what it can and can't tell us). Each note ends with an honest status, written by hand from the latest research results${def.updated ? ` (as of ${esc(fmtDay(def.updated))})` : ""}:</p>
+          on a component: hover for why it's in the system, click for the full note (what it is, what it can and can't tell us). Each note ends with an honest status, summed up by hand from the latest research run for that part${def.notesReviewed ? ` (all last reviewed ${esc(fmtDay(def.notesReviewed))})` : ""}; it is not recomputed each night:</p>
         <dl class="px-words">${Object.entries(def.statusWords || {}).map(([w, m]) => `<dt><span class="pill${w === "watching" ? " info" : ""}">${esc(w)}</span></dt><dd>${esc(m)}</dd>`).join("")}</dl>
         <h4>Lights</h4><p class="px-muted">From the last nightly run only, never live.</p>
         <ul class="px-legend px-lights"><li><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><circle class="px-light ok" cx="6" cy="6" r="4"/></svg><span>ok</span></li>
@@ -759,11 +760,12 @@
       if (sx < 40 || sx > vw() - 40 || sy < 40 || sy > vh() - 40) centerOn(d, 200);
       // keyboard users get the same hover card as pointing at the (i): under the focused component
       const tipHtml = n.querySelector("[data-info]")?.dataset.tip;
+      clearTimeout(focusTip);
       if (tipHtml && wrap.classList.contains("kbd") && window.showTip) {
-        setTimeout(() => { if (document.activeElement !== n) return; const r = n.getBoundingClientRect(); window.showTip(tipHtml, r.left - 14, r.bottom - 6); }, 220);
+        focusTip = setTimeout(() => { if (document.activeElement !== n) return; const r = n.getBoundingClientRect(); window.showTip(tipHtml, r.left - 14, r.bottom - 6); }, 220);
       }
     });
-    svg.addEventListener("focusout", () => window.hideTip?.());
+    svg.addEventListener("focusout", () => { clearTimeout(focusTip); window.hideTip?.(); });
     // the canvas focus ring shows only for keyboard users (a click on the canvas also focuses it)
     canvas.addEventListener("pointerdown", () => wrap.classList.remove("kbd"));
     function onKey(ev) {
@@ -917,7 +919,7 @@
       document.removeEventListener("keydown", onKey);
       removeEventListener("resize", onResize);
       cancelAnimationFrame(raf); cancelAnimationFrame(tween);
-      window.hideTip?.();
+      clearTimeout(focusTip); window.hideTip?.();
     };
   }
 
