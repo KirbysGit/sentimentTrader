@@ -157,3 +157,10 @@ def test_paper_orders_too_late_is_a_warning_not_an_email(env):
     pd.DataFrame({"run_id": ["20261208_081500"], "status": ["rebalanced"], "order_window": ["open_window"],
                   "target_session": ["2026-12-08"]}).to_csv(env / "trading_dir" / "paper_runs.csv", index=False)
     assert H.paper_rows("20261208_080000")[0]["level"] == "OK"
+
+
+def test_paper_orders_empty_log_is_fine(env):
+    (env / "trading_dir" / "paper_runs.csv").write_text("")
+    assert H.paper_rows("") == []
+    (env / "trading_dir" / "paper_runs.csv").write_text("run_id,status,order_window\n")
+    assert H.paper_rows("") == []

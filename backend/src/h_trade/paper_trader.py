@@ -300,17 +300,6 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
     day_pnl_pct = (book - book_prev) / book_prev if book_prev > 0 else 0.0
     base = {"account_equity": round(equity, 2), "book_value": round(book, 2), "book_day_pnl_pct": round(day_pnl_pct, 5)}
 
-    # 2b. order window: may orders built from these signals go in right now? (asked of Alpaca's clock + calendar)
-    sig_day = signal_date if signal_date is not None else today
-    if mode == "paper":
-        gate = timing.check(client, sig_day, cutoff_min=float(CFG.get("order_cutoff_min", 15)))
-    else:
-        gate = timing.simulated(sig_day)
-    base.update({"target_session": gate.target, "order_window": gate.status})
-    if not gate.ok:
-        log.add("*", "note", f"order window {gate.status}: {gate.reason}")
-    cid_prefix = timing.order_prefix(gate.target or today.date().isoformat())
-
     # 3. daily loss limit on the book.
     limit = float(CFG["daily_loss_limit_pct"])
     if day_pnl_pct <= -limit:
@@ -321,6 +310,17 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
         log.add("*", "kill", reason + ". closed all positions and turned the kill switch on.")
         _save(today, equity, book, state, persist)
         return _finish(log, {**base, "status": "loss_limit_tripped", "orders": 0})
+
+    # 3b. order window (after the loss-limit flatten, which must never wait on the broker's clock): may orders built from these signals go in right now? (asked of Alpaca's clock + calendar)
+    sig_day = signal_date if signal_date is not None else today
+    if mode == "paper":
+        gate = timing.check(client, sig_day, cutoff_min=float(CFG.get("order_cutoff_min", 15)))
+    else:
+        gate = timing.simulated(sig_day)
+    base.update({"target_session": gate.target, "order_window": gate.status})
+    if not gate.ok:
+        log.add("*", "note", f"order window {gate.status}: {gate.reason}")
+    cid_prefix = timing.order_prefix(gate.target or today.date().isoformat())
 
     # 4. stale or missing signals -> hold what we have.
     if signal_date is not None:
@@ -348,8 +348,9 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
         usd = mv * frac
         if mode != "paper":
             log.add(sym, "would_sell", why, usd=usd, side="sell")
-        elif not gate.ok:
-            log.add(sym, "exit_deferred", f"{why}; not sent: {gate.reason}", usd=usd, side="sell")
+        elif not gate.ok or not gate.still_open():
+            log.add(sym, "exit_deferred", f"{why}; not sent: {gate.reason if not gate.ok else timing.CROSSED}",
+                    usd=usd, side="sell")
             continue
         else:
             try:
@@ -439,11 +440,17 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
                 client.cancel_order(o["id"])
                 log.add(o["symbol"], "cancel", "unfilled order from an earlier run", order_id=o["id"])
 
-    # 6a. close what the targets no longer include.
+    # 6a. close what the targets no longer include. The window is re-checked before every order: a batch that started
+    # in time but ran into the cutoff stops there and the rest is retried next run (never sent mid-session).
+    crossed = 0
     for sym, p in positions.items():
         if sym in targets:
             continue
         mv = abs(float(p["market_value"]))
+        if not gate.still_open():
+            crossed += 1
+            log.add(sym, "deferred_close", f"{why_rb}; not sent: {timing.CROSSED}", target_usd=0.0, usd=mv)
+            continue
         try:
             o = _close(client, sym, p, f"{cid_prefix}{sym}-c")
             orders += 1
@@ -471,6 +478,10 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
             log.add(sym, "would_" + ("open" if cur == 0 else side), why, target_usd=tgt, usd=abs(diff), side=side)
             held_dry[sym] = tgt
             continue
+        if not gate.still_open():
+            crossed += 1
+            log.add(sym, "deferred", f"{why}; not sent: {timing.CROSSED}", target_usd=tgt, usd=abs(diff), side=side)
+            continue
         a = client.asset(sym)
         if not a or not a.get("tradable"):
             log.add(sym, "skip", "not tradable on alpaca", target_usd=tgt)
@@ -493,8 +504,9 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
             failed += 1
             log.add(sym, "order_failed", f"{why}; error: {e}", target_usd=tgt, usd=abs(diff), side=side)
 
-    if failed:
-        # keep the old mode/date so the next run rebalances again and retries what failed.
+    if failed or crossed:
+        # keep the old mode/date so the next run rebalances again and retries what failed or wasn't sent. Orders
+        # that were accepted aren't resent: the next run sizes against the positions they produced.
         state["rebalance_incomplete"] = True
     else:
         state.update({"mode": new_mode, "last_rebalance": today.date().isoformat(), "rebalance_incomplete": False})
@@ -502,7 +514,8 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
         state["dry_holdings"] = held_dry
     state["entries"] = {t: e for t, e in entries.items() if t in targets}
     _save(today, equity, book, state, persist)
-    return _finish(log, {**base, "status": "rebalance_incomplete" if failed else "rebalanced", "orders": orders, "strategy": new_mode,
+    return _finish(log, {**base, "status": "rebalance_incomplete" if failed or crossed else "rebalanced", "orders": orders,
+                         "failed": failed, "not_sent_cutoff": crossed, "strategy": new_mode,
                          "targets": ";".join(f"{t}:{v:.2f}" for t, v in targets.items())})
 
 

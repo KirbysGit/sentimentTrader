@@ -26,7 +26,8 @@ The daily loss-limit flatten in paper_trader.py does not wait for this gate: it 
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+import time
+from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
@@ -34,6 +35,8 @@ import pandas as pd
 
 NY_TZ = "America/New_York"
 ORDER_TAG = "rtsa"
+CROSSED = "the order cutoff before the open passed while this run was sending; the next run retries"
+ORDER_SCAN_LIMIT = 500   # Alpaca's page size for the order list; a full page can't prove "none sent" -> fail closed
 
 
 @dataclass
@@ -43,9 +46,23 @@ class Window:
     reason: str              # plain-language reason, logged with every skipped order
     target: str = ""         # target session, YYYY-MM-DD ("" when unknown)
     minutes_to_open: Optional[float] = None
+    _budget_min: Optional[float] = field(default=None, repr=False)   # minutes this window stays open after _t0
+    _t0: float = field(default_factory=time.monotonic, repr=False)
+
+    def still_open(self) -> bool:
+        """Re-checked before every order: still more than the cutoff before the open? Measured on this machine's
+        monotonic clock from the moment Alpaca's clock was read, so a slow batch can't cross the cutoff unnoticed."""
+        if not self.ok:
+            return False
+        if self.status == "simulated" or self.minutes_to_open is None or self._budget_min is None:
+            return True
+        return (time.monotonic() - self._t0) / 60.0 < self._budget_min
 
     def as_dict(self) -> dict:
-        return asdict(self)
+        d = asdict(self)
+        d.pop("_t0", None)
+        d.pop("_budget_min", None)
+        return d
 
 
 def order_prefix(target: str) -> str:
@@ -113,16 +130,19 @@ def check(client, signal_day, cutoff_min: float = 15.0, now: Optional[datetime] 
         return Window(False, "late", f"{mins:.0f} min before the {t} open (cutoff {cutoff_min:.0f} min): too close "
                                      f"for a market order to be sure of the open; {retry}", t, round(mins, 1))
     try:
-        mine = [o for o in client.orders_since((now_ny - pd.Timedelta(days=7)).tz_convert("UTC").isoformat())
-                if str(o.get("client_order_id", "")).startswith(order_prefix(t))]
+        recent = client.orders_since((now_ny - pd.Timedelta(days=7)).tz_convert("UTC").isoformat())
+        mine = [o for o in recent if str(o.get("client_order_id", "")).startswith(order_prefix(t))]
     except Exception as ex:
         return Window(False, "unchecked", f"could not list recent orders to rule out a double send "
                                           f"({type(ex).__name__}); placing nothing", t, round(mins, 1))
+    if not mine and len(recent) >= ORDER_SCAN_LIMIT:
+        return Window(False, "unchecked", f"{len(recent)} orders in the last week fill a whole page, so the list can't "
+                                          "prove none was sent for this session; placing nothing", t, round(mins, 1))
     if mine:
         return Window(False, "already_placed", f"{len(mine)} order(s) for the {t} session already sent by an earlier "
                                                "run; placing nothing new", t, round(mins, 1))
     return Window(True, "open_window", f"market closed, next open {t} {next_open:%H:%M} ET in {mins / 60:.1f} h", t,
-                  round(mins, 1))
+                  round(mins, 1), _budget_min=mins - cutoff_min)
 
 
 def simulated(signal_day) -> Window:

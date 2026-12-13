@@ -93,13 +93,22 @@ def paper_rows(started: str = "") -> List[dict]:
     log = paths.trading_dir / "paper_runs.csv"
     if not log.exists():
         return []
-    row = pd.read_csv(log).iloc[-1]
+    try:
+        runs = pd.read_csv(log)
+    except pd.errors.EmptyDataError:   # zero-byte file
+        return []
+    if runs.empty:                     # header only
+        return []
+    row = runs.iloc[-1]
     if started and str(row.get("run_id", "")) < started:
         return []   # the paper step didn't run tonight; the evening-steps row already says why
     win = str(row.get("order_window", "") if row.get("order_window") == row.get("order_window") else "")
     tgt = row.get("target_session", "")
     if win in ("late", "missed", "unchecked"):
         return [_row("paper orders", "WARN", f"not sent ({win}) for the {tgt} open; the next run retries")]
+    if str(row.get("status", "")) == "rebalance_incomplete":
+        return [_row("paper orders", "WARN", f"rebalance for the {tgt} open incomplete (an order failed or the cutoff "
+                                             "passed mid-batch); the next run retries")]
     if win:
         return [_row("paper orders", "OK", f"{row.get('status', '')}, window {win}, target {tgt}")]
     return []

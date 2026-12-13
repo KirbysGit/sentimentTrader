@@ -746,11 +746,15 @@ shares, SPY when there are no picks. Exit and risk rules are **option B** (`src/
   `order_cutoff_min` (15) minutes away. Otherwise nothing is sent and the reason is logged: **late** (market open
   or too close), **missed** (the target session already happened), **already placed** (an order id for that
   session exists at Alpaca: ids are `rtsa-YYYYMMDD-SYMBOL`, so a re-run or a run whose data push failed after
-  trading can't double up), **unchecked** (clock unreachable: fail closed). Late, missed and unchecked mark the
+  trading can't double up), **unchecked** (clock unreachable, or a full page of recent orders that can't prove
+  none was sent: fail closed). The window is re-checked before every single order, so a batch that starts in time
+  but runs into the cutoff stops there (status `rebalance_incomplete`, retried next run; accepted orders aren't
+  resent because the next run sizes against the positions they made). Late, missed and unchecked mark the
   rebalance for retry, so the next run rebalances for its own next open; exits that were due wait for the next
   run and are re-checked there. Closes use our own tagged market orders, not Alpaca's close-position call. The 5%
-  loss-limit flatten skips the window (emergency). `paper_runs.csv` records `target_session` and `order_window`;
-  the health check shows a **paper orders** warning (dashboard, no email) when orders weren't sent.
+  loss-limit flatten runs before the window is even looked up (an emergency exit never waits on the broker's clock). `paper_runs.csv` records `target_session` and `order_window`;
+  the health check shows a **paper orders** warning (dashboard, no email) when orders weren't sent or a batch was
+  left incomplete.
 - Shadow books (`src/h_trade/shadow.py`) run options A (time exits only), B and C (tight stops) on the same
   picks so the exit rules can be compared after 8-12 weeks of picks.
 

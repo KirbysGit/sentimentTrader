@@ -182,3 +182,56 @@ def test_close_sends_the_exact_fractional_qty(monkeypatch):
     monkeypatch.setattr(a, "_req", lambda m, path, **kw: sent.update(kw["json"]) or {"id": "o"})
     PT._close(a, "SPY", {"symbol": "SPY", "side": "long", "qty": "1.123456789"}, "rtsa-20261214-SPY-c")
     assert sent["qty"] == "1.123456789" and sent["side"] == "sell" and sent["client_order_id"] == "rtsa-20261214-SPY-c"
+
+
+def test_loss_limit_flatten_never_waits_on_the_clock():
+    PT.save_state({"start_equity": 100_000.0, "start_mode": "paper", "capital_usd": 1000.0, "mode": "baseline",
+                   "last_rebalance": "2026-12-09"})
+    c = ClockClient("2026-12-11 15:10", positions={"SPY": 900.0}, fail_clock=True)
+    c.flattened = []
+    c.cancel_all_orders = lambda: None
+    c.close_position = lambda sym: c.flattened.append(sym) or {"id": "x", "status": "accepted"}
+    c.account = lambda: {"status": "ACTIVE", "equity": "99900", "last_equity": "100000"}   # book -10% today
+    s = PT.run_paper_trading(sig("2026-12-10"), today=THU, client=c)
+    assert s["status"] == "loss_limit_tripped" and c.flattened == ["SPY"]
+
+
+def test_cutoff_crossed_mid_batch_stops_sending(monkeypatch):
+    c = ClockClient("2026-12-11 12:00", positions={"SPY": 980.0})
+    PT.save_state({"start_equity": 100_000.0, "start_mode": "paper", "capital_usd": 1000.0, "mode": "baseline",
+                   "last_rebalance": "2026-12-04"})
+    real = timing.check
+
+    def check(*a, **k):
+        w = real(*a, **k)
+        calls = {"n": 0}
+
+        def still_open():
+            calls["n"] += 1
+            return calls["n"] <= 1   # the first order goes out, then the cutoff passes
+        w.still_open = still_open
+        return w
+    monkeypatch.setattr(timing, "check", check)
+    picks = pd.DataFrame({"ticker": ["AAA", "BBB"], "date": "2026-12-10", "score": [2.0, 1.0], "rank": [1, 2],
+                          "pick": [True, True], "inputs_used": "x(+)"})
+    s = PT.run_paper_trading(picks, today=THU, client=c)
+    assert s["status"] == "rebalance_incomplete" and s["not_sent_cutoff"] >= 1 and len(c.sent) == 1
+    assert PT.load_state()["rebalance_incomplete"] is True
+    assert PT.load_state()["last_rebalance"] == "2026-12-04"   # not marked done
+
+
+def test_deferred_rebalance_retries_on_a_non_rebalance_day():
+    PT.save_state({"start_equity": 100_000.0, "start_mode": "paper", "capital_usd": 1000.0, "mode": "baseline",
+                   "last_rebalance": "2026-12-07", "rebalance_incomplete": True})
+    # same strategy (SPY baseline), Tuesday, rebalanced yesterday: only the retry flag makes this a rebalance
+    c = ClockClient("2026-12-09 12:00", positions={"SPY": 500.0})   # Wednesday morning, Tuesday's signals
+    s = PT.run_paper_trading(sig("2026-12-08"), today=pd.Timestamp("2026-12-08"), client=c)
+    assert s["status"] == "rebalanced" and [x[0] for x in c.sent] == ["SPY"]
+    assert PT.load_state()["rebalance_incomplete"] is False
+    d = pd.read_csv(PT.decisions_log)
+    assert d["reason"].str.contains("retrying").any()
+
+
+def test_a_full_page_of_orders_fails_closed():
+    c = ClockClient("2026-12-12 11:30", prior_orders=[f"other-{i}" for i in range(timing.ORDER_SCAN_LIMIT)])
+    assert timing.check(c, "2026-12-11").status == "unchecked"
