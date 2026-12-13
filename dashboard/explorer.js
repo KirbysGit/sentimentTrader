@@ -477,7 +477,7 @@
     }
 
     // the (i), or Enter on a component: its note, from the top, even if it was already selected on another tab
-    function openNote(id) { tab = "overview"; select({ type: "node", id }); $("#px-insp").scrollTop = 0; }
+    function openNote(id) { tab = "overview"; select({ type: "node", id }); if (!inspOpen) setInsp(true); $("#px-insp").scrollTop = 0; }   // asked for the note: show it on any width
 
     // ---------------------------------------------------------------- inspector
     const nodeRef = (id) => {

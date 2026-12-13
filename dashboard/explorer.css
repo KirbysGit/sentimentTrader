@@ -246,5 +246,5 @@ kbd { font-family: var(--mono); font-size: 11px; color: var(--ink-2); background
   .px-mini { padding: 4px; right: 8px; bottom: 8px; }
   .px-results { width: 100%; }
 }
-@media (prefers-reduced-motion: reduce) { .px, .px-toggle, .px-node, .px-edge, .px-eline { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .px, .px-toggle, .px-node, .px-edge, .px-eline, .px-info-ring, .px-info-i { transition: none; } }
 @media (forced-colors: active) { .px-light, .px-hist i, .px-accent, .px-rail, .px-rule { forced-color-adjust: none; } }
