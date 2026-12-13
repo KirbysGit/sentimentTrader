@@ -97,7 +97,7 @@ class AlpacaPaper:
     def close_position(self, symbol: str):
         return self._req("DELETE", f"/v2/positions/{symbol}")
 
-    def submit_market_order(self, symbol: str, side: str, client_order_id: str, qty: float | None = None,
+    def submit_market_order(self, symbol: str, side: str, client_order_id: str, qty: float | str | None = None,
                             notional: float | None = None) -> dict:
         """Market day order. Sent after the close it waits and fills at the next open. Fractional qty or a
         dollar notional is allowed for market day orders on fractionable assets."""
@@ -105,6 +105,8 @@ class AlpacaPaper:
                 "client_order_id": client_order_id}
         if notional is not None:
             body["notional"] = f"{notional:.2f}"
+        elif isinstance(qty, str):
+            body["qty"] = qty.lstrip("-")   # the broker's own position qty, sent exactly (closes the whole holding)
         else:
             body["qty"] = f"{qty:.6f}".rstrip("0").rstrip(".")
         return self._req("POST", "/v2/orders", json=body)

@@ -173,3 +173,12 @@ def test_late_exit_is_deferred_not_sent_mid_session(monkeypatch):
 def test_simulated_book_needs_no_clock():
     s = PT.run_paper_trading(sig("2026-12-10"), today=THU, client=None)
     assert s["mode"] == "dry_run" and s["order_window"] == "simulated"
+
+
+def test_close_sends_the_exact_fractional_qty(monkeypatch):
+    from src.h_trade.alpaca_paper import AlpacaPaper
+    sent = {}
+    a = AlpacaPaper("PKx", "y")
+    monkeypatch.setattr(a, "_req", lambda m, path, **kw: sent.update(kw["json"]) or {"id": "o"})
+    PT._close(a, "SPY", {"symbol": "SPY", "side": "long", "qty": "1.123456789"}, "rtsa-20261214-SPY-c")
+    assert sent["qty"] == "1.123456789" and sent["side"] == "sell" and sent["client_order_id"] == "rtsa-20261214-SPY-c"

@@ -235,7 +235,9 @@ def _close(client: AlpacaPaper, sym: str, p: dict, cid: str) -> dict:
     """Close a whole position with a market day order that carries our session-tagged id (Alpaca's own
     close-position call can't take one, and the id is how timing.check spots orders already sent)."""
     side = "sell" if p.get("side", "long") == "long" else "buy"
-    return client.submit_market_order(sym, side, cid, qty=abs(float(p["qty"])))
+    # Alpaca's own qty string (up to 9 decimals) is passed through untouched: rounding it would sell more than is held
+    # (order rejected) or leave a sliver behind.
+    return client.submit_market_order(sym, side, cid, qty=str(p["qty"]).strip().lstrip("-"))
 
 
 # ---------------------------------------------------------------- main step
