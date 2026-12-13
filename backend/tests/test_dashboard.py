@@ -17,6 +17,9 @@ backend = Path(__file__).resolve().parents[1]
 
 
 def _setup(tmp, monkeypatch):
+    monkeypatch.delenv("RTSA_LOGOS", raising=False)   # no network in tests: logos come from the (empty) cache only
+    from src.n_dashboard import logos
+    monkeypatch.setattr(logos, "fetch", lambda t, timeout=6.0: pytest.fail(f"network logo lookup for {t} in a test"))
     for name in ("ledger_dir", "trading_dir", "reports_dir", "signals_dir", "discovery_dir", "market_dir", "pipeline_dir"):
         (tmp / name).mkdir(exist_ok=True)
         monkeypatch.setattr(paths, name, tmp / name)

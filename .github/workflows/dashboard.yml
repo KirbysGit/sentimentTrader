@@ -55,6 +55,8 @@ jobs:
       - name: Pull data (read only)
         run: python scripts/ci/data_store.py pull
       - name: Build dashboard
+        env:
+          RTSA_LOGOS: "1"   # fetch company logos missing from the cache (src/n_dashboard/logos.py)
         run: python scripts/ci/build_dashboard.py --site ../_site
       - uses: actions/upload-pages-artifact@v3
         with:

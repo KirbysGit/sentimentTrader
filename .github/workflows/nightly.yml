@@ -183,6 +183,7 @@ jobs:
           ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
           ALERT_SMTP_HOST: ${{ secrets.ALERT_SMTP_HOST }}   # optional, default smtp.gmail.com
           ALERT_SMTP_PORT: ${{ secrets.ALERT_SMTP_PORT }}   # optional, default 465
+          RTSA_LOGOS: "1"   # fetch new company logos (src/n_dashboard/logos.py); the cache rides in the data push below
         run: python scripts/ci/build_dashboard.py --site ../_site --email
 
       - name: Push data

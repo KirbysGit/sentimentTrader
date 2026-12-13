@@ -921,8 +921,8 @@ when the site changes (or by hand).
   (`logos`: ticker -> data URI + a "light" flag for logos drawn white for dark screens, which get a dark tile in the
   light theme). Why not load logos in the browser: a request for "VOO.png" would tell the logo host what you hold;
   separate image files on the public site would leak the list through their names. Cache:
-  `data/private/logos.json` (found: 60 days, missing: retried after 14). Lookups run only on Actions (or with
-  `RTSA_LOGOS=1`), capped at 90 s per build. Funds, ETFs, crypto and misses show a neutral two-letter monogram.
+  `data/private/logos.json` (found: 60 days, missing: retried after 14). Lookups run only when `RTSA_LOGOS=1`
+  (set on the two dashboard build steps, never in tests), capped at 90 s per build. Funds, ETFs, crypto and misses show a neutral two-letter monogram.
 - **Motion (2026-12-13).** The first time a page opens in a visit, its sections fade in 50 ms apart, key numbers
   count up (650 ms), chart lines draw left to right and bars grow; switching tabs slides the active-tab marker and
   fades the page in (220 ms). A theme switch, resize or re-sort never replays it, nothing loops, and

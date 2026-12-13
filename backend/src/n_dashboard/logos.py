@@ -11,8 +11,8 @@ for dark screens (dark logos were turned white). Funds, ETFs and anything missin
 Each logo is checked for being "light" (mostly white) so the light theme can put it on a dark tile.
 
 Cache: data/private/logos.json, {ticker: {"src": data-URI or null, "light": bool, "as_of": date}}. A found logo
-is kept 60 days, a miss is retried after 14. Lookups run on GitHub Actions (or with RTSA_LOGOS=1); elsewhere,
-and in tests, only the cache is read.
+is kept 60 days, a miss is retried after 14. Lookups run only when RTSA_LOGOS=1 (set on the dashboard build steps of
+nightly.yml and dashboard.yml); everywhere else, tests on Actions included, only the cache is read.
 """
 from __future__ import annotations
 
@@ -125,7 +125,7 @@ def logos_section(d: dict, lookup: Optional[bool] = None, fetcher: Callable[[str
     """{ticker: {"src", "light"}} for the tickers on the site that have a logo. Missing ones are left out: the
     browser draws a monogram."""
     if lookup is None:
-        lookup = bool(os.getenv("GITHUB_ACTIONS") or os.getenv("RTSA_LOGOS") == "1")
+        lookup = os.getenv("RTSA_LOGOS") == "1"
     fetcher = fetcher or fetch
     tickers = wanted(d)
     cache, today, changed, t0 = _load(), date.today(), False, time.monotonic()
