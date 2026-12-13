@@ -2,7 +2,7 @@
 already wrote. The static site in /dashboard (repo root) reads it.
 
     build()        -> dict with: meta, runs, checks, paper, shadow, ledger, inputs, confidence, picks, hype,
-                      discovery, leads, graph, holdings, flow
+                      discovery, leads, graph, holdings, logos, flow
     encrypt(d, pw) -> the same dict, encrypted for the public site (AES-256-GCM, key = PBKDF2-SHA256(pw)),
                       decrypted in the browser with the Web Crypto API after you type the passphrase once.
 
@@ -642,6 +642,11 @@ def flow_section(out: dict, extras: Optional[dict] = None) -> dict:
             "bottleneck": {"stage": neck["key"], "num": neck["num"], "name": neck["name"], "why": why, "note": note} if neck else None}
 
 
+def _logos(out: dict) -> dict:
+    from src.n_dashboard import logos
+    return logos.logos_section(out)
+
+
 # ---- assemble -------------------------------------------------------------------------------------
 
 def build() -> dict:
@@ -669,6 +674,7 @@ def build() -> dict:
     sec("leads", leads_section, {"watchlist": [], "viral_peaks": [], "weights": [], "adjustments": []})
     sec("graph", lambda: graph_section(out.get("hype"), out.get("picks"), out.get("leads")), {"nodes": [], "edges": [], "layers": []})
     sec("holdings", lambda: holdings_section(out), {})
+    sec("logos", lambda: _logos(out), {})   # after every section that lists tickers
     try:
         if paths.prices_path.exists():
             out["meta"]["prices_through"] = pd.read_csv(paths.prices_path, usecols=["date"])["date"].astype(str).str[:10].max()

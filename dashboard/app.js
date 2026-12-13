@@ -34,6 +34,36 @@ const when = (iso) => {
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + ", " + d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 };
 const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+// ---------------------------------------------------------------- logos
+// Company logos ride inside the encrypted summary (backend/src/n_dashboard/logos.py fetches them at build time), so
+// the browser never asks a third party for "AAPL.png": that request would tell it what you hold. Funds, ETFs and
+// anything without a logo get a neutral monogram. Logos made for dark screens ("light") sit on a dark tile in the
+// light theme so they stay visible.
+const monogram = (t) => (String(t).replace(/[^A-Z0-9]/gi, "").toUpperCase() || "?").slice(0, 2);
+function logo(t, size = 20) {
+  const T = String(t || "").trim().toUpperCase();
+  const L = DATA?.logos?.[T];
+  const st = size === 20 ? "" : ` style="--lg:${size}px"`;
+  // only a complete base64 image data URI is accepted, so nothing from the summary can break out of the attribute
+  if (typeof L?.src === "string" && /^data:image\/(webp|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(L.src)) return `<span class="lg${L.light ? " lt" : ""}"${st} aria-hidden="true"><img src="${esc(L.src)}" alt="" decoding="async"></span>`;
+  return `<span class="lg mono"${st} aria-hidden="true">${esc(monogram(T))}</span>`;
+}
+
+// ---------------------------------------------------------------- motion
+// Motion only reveals data or confirms a state change (docs/DESIGN_STANDARDS.md, "Motion"): key numbers fade up and
+// lines draw in the first time a page opens in a visit, never on a theme switch, a resize, a re-sort or a range
+// change, and never in a loop. A number is never shown at a value it doesn't have (no count-up from zero).
+// prefers-reduced-motion turns all of it off.
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)");
+const SEEN = new Set();          // pages already opened this visit: their numbers don't count up again
+let REVEAL = false;              // true while a page renders for the first time this visit
+const FMT = {
+  money: (v) => money(v), money0: (v) => money0(v), int: (v) => int(v),
+  pct: (v) => sgn(v), pts: (v) => sgn(v, 2, " pts"),
+};
+/* a key number: shown at its real value from the start; on first view it fades up with its card (CSS .reveal) */
+const cnt = (v, f) => (isNum(v) && FMT[f] ? `<span class="num kv-num">${FMT[f](v)}</span>` : (FMT[f] || String)(v));
 const SERIES = ["--s1", "--s2", "--s3", "--s4", "--s5", "--s6", "--s7", "--s8"];
 
 const STATUS_TONE = {
@@ -170,10 +200,35 @@ function route() {
     const errs = Object.entries(DATA.meta?.errors || {});
     extra = healthBanner() + (errs.length ? `<div class="banner">${errs.length} section${errs.length > 1 ? "s" : ""} couldn't be built tonight: ${esc(errs.map(([k]) => k).join(", "))}.</div>` : "");
   }
-  app.innerHTML = banner + extra + sub + `<div id="page"></div>`;
-  teardown = PAGES[page]($("#page")) || null;
-  window.scrollTo(0, 0);
+  const changed = page !== LAST_PAGE;
+  REVEAL = !SEEN.has(page) && !REDUCED.matches;
+  app.innerHTML = banner + extra + sub + `<div id="page"${changed && !REDUCED.matches ? ' class="enter"' : ""}></div>`;
+  const el = $("#page");
+  if (REVEAL) el.classList.add("reveal");
+  teardown = PAGES[page](el) || null;
+  // drop both classes together: removing only .reveal would switch #page's animation and replay the page fade
+  if (REVEAL || changed) setTimeout(() => el.classList.remove("enter", "reveal"), 1200);   // a later re-sort doesn't replay
+  SEEN.add(page);
+  REVEAL = false;
+  moveTabMark();
+  if (changed) window.scrollTo(0, 0);
+  LAST_PAGE = page;
 }
+let LAST_PAGE = null;
+/* the active-tab background slides between the top tabs (a state change, 200 ms) */
+function moveTabMark() {
+  const nav = $("#tabs"), on = nav.querySelector("a.on");
+  let mark = nav.querySelector(".tab-mark");
+  if (!mark) { mark = document.createElement("i"); mark.className = "tab-mark"; mark.setAttribute("aria-hidden", "true"); nav.prepend(mark); }
+  if (!on) { mark.style.opacity = "0"; return; }
+  const first = !mark.dataset.ready;
+  if (first) mark.style.transition = "none";
+  mark.style.width = on.offsetWidth + "px";
+  mark.style.transform = `translateX(${on.offsetLeft}px)`;
+  mark.style.opacity = "1";
+  if (first) { mark.offsetWidth; mark.style.transition = ""; mark.dataset.ready = "1"; }
+}
+addEventListener("resize", () => { const m = $("#tabs .tab-mark"); if (m) { m.style.transition = "none"; moveTabMark(); m.offsetWidth; m.style.transition = ""; } });
 
 // Nightly health (backend/src/n_dashboard/health.py): a missed or empty collection, a failed step or a stale feed
 // shows on every page. The data itself going stale (no nightly run rebuilt the site) is checked here in the browser.
@@ -242,7 +297,7 @@ function table(cols, rows, opts = {}) {
 
 // ---------------------------------------------------------------- charts
 /* Line chart with one y-axis, crosshair + tooltip. series: [{name, color, values}] aligned with dates. */
-function lineChart(el, { dates, series, height = 240, yFmt = (v) => sgn(v, 1), zero = true, endLabels = true }) {
+function lineChart(el, { dates, series, height = 240, yFmt = (v) => sgn(v, 1), zero = true, endLabels = true, animate = REVEAL }) {
   if (!dates || dates.length < 2) { el.innerHTML = `<div class="empty">Needs at least two nights of data.</div>`; return; }
   el.classList.add("chart");
   const W = Math.max(320, el.clientWidth || 600), H = height;
@@ -261,11 +316,12 @@ function lineChart(el, { dates, series, height = 240, yFmt = (v) => sgn(v, 1), z
   let svg = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${esc(series.map((s) => s.name).join(", "))} over time">`;
   ticks.forEach((t) => { svg += `<line class="${Math.abs(t) < 1e-9 && zero ? "baseline" : "gridline"}" x1="${m.l}" x2="${W - m.r}" y1="${Y(t)}" y2="${Y(t)}"/><text class="tick" x="${m.l - 8}" y="${Y(t) + 4}" text-anchor="end">${esc(yFmt(t))}</text>`; });
   xt.forEach((i) => { svg += `<text class="tick" x="${X(i)}" y="${H - 6}" text-anchor="${i === 0 ? "start" : i === dates.length - 1 ? "end" : "middle"}">${esc(shortDate(dates[i]))}</text>`; });
-  series.forEach((s) => { svg += `<path class="line" d="${path(s.values)}" stroke="${s.color}"/>`; });
+  const anim = animate && !REDUCED.matches;
+  series.forEach((s) => { svg += `<path class="line${anim ? " draw" : ""}" d="${path(s.values)}" stroke="${s.color}"${anim ? ' pathLength="1"' : ""}/>`; });
   if (endLabels) {
     const ends = series.map((s) => { let i = s.values.length - 1; while (i >= 0 && !isNum(s.values[i])) i--; return i >= 0 ? { s, y: Y(s.values[i]), v: s.values[i] } : null; }).filter(Boolean).sort((a, b) => a.y - b.y);
     for (let k = 1; k < ends.length; k++) if (ends[k].y - ends[k - 1].y < 14) ends[k].y = ends[k - 1].y + 14;
-    ends.forEach((e) => { svg += `<text class="label" x="${W - m.r + 8}" y="${e.y + 4}">${esc(e.s.name)}</text>`; });
+    ends.forEach((e) => { svg += `<text class="label${anim ? " late" : ""}" x="${W - m.r + 8}" y="${e.y + 4}">${esc(e.s.name)}</text>`; });
   }
   svg += `<line class="cross" id="cx" x1="0" x2="0" y1="${m.t}" y2="${H - m.b}" visibility="hidden"/>`;
   series.forEach((s, k) => { svg += `<circle id="cd${k}" r="4" fill="${s.color}" stroke="${cssVar("--surface")}" stroke-width="2" visibility="hidden"/>`; });
@@ -318,7 +374,7 @@ function runsStrip(runs) {
   return `<div class="runs-strip">${[...runs].reverse().map((r) => `<a href="#runs/${esc(r.run_id)}" class="${runFailures(r) ? "bad" : ""}" data-tip="${esc(`<div class='t'>${when(r.when)}</div>${runFailures(r) ? runFailures(r) + " step(s) failed" : "all steps ok"} · ${Math.round(r.secs / 60)} min`)}"></a>`).join("")}</div>`;
 }
 function head(title, sub, right = "") { return `<div class="page-head"><div><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ""}</div>${right}</div>`; }
-const tkCell = (v) => `<span class="tk">${esc(v)}</span>`;
+const tkCell = (v) => `<span class="tkl">${logo(v)}<span class="tk">${esc(v)}</span></span>`;
 
 // ---------------------------------------------------------------- Pipeline (System > Pipeline)
 // The Pipeline Explorer (explorer.js) draws the whole system from dashboard/pipeline.js, the one definition of the
@@ -392,7 +448,7 @@ function attentionItems() {
   const sorted = [...alerts].sort((x, y) => (y.level === "WARN") - (x.level === "WARN"));
   sorted.slice(0, 4).forEach((al) => out.push({
     tone: al.level === "WARN" ? "warn" : "info",
-    text: al.ticker === "ACCOUNT" ? `Your account: ${esc(ALERT_NAME[al.kind] || al.kind)}` : `<span class="tk">${esc(al.ticker)}</span> · ${esc(ALERT_NAME[al.kind] || al.kind)}`,
+    text: al.ticker === "ACCOUNT" ? `Your account: ${esc(ALERT_NAME[al.kind] || al.kind)}` : `<span class="tkl">${logo(al.ticker, 18)}<span class="tk">${esc(al.ticker)}</span></span> · ${esc(ALERT_NAME[al.kind] || al.kind)}`,
     why: esc(al.detail), href: "#holdings" }));
   if (sorted.length > 4) out.push({ tone: "info", text: `${sorted.length - 4} more heads-up${sorted.length > 5 ? "s" : ""} on your holdings`, href: "#holdings" });
   const rank = { bad: 0, warn: 1, info: 2 };
@@ -452,7 +508,7 @@ function pageOverview(root) {
   const held = withTarget.filter((d) => TARGET_ACTIONS.has(d.action)).sort((a, b) => b.target_usd - a.target_usd);
   const atTarget = held.length > 0 && withTarget.every((d) => d.action === "hold");
   const bookVal = isNum(last.book_value) ? last.book_value : DATA.paper?.last_run?.book_value;   // $0 is a real value
-  const heldTxt = held.length ? held.slice(0, 3).map((d) => esc(d.ticker)).join(", ") + (held.length > 3 ? ` +${held.length - 3}` : "") : "–";
+  const heldTxt = held.length ? held.slice(0, 3).map((d) => `<span class="tkl">${logo(d.ticker, 24)}<span class="tk">${esc(d.ticker)}</span></span>`).join("") + (held.length > 3 ? `<span class="muted">+${held.length - 3}</span>` : "") : "–";
   const heldFoot = !held.length ? "" : atTarget ? "at target in tonight's run" : "tonight's target, not confirmed fills";
   const start = e.dates[0];
   const verdict = !isNum(vs) ? "The paper book has no history yet. It starts with the first nightly run that trades."
@@ -465,9 +521,9 @@ function pageOverview(root) {
   const pos = (H.positions || []).slice().sort((a, b) => (b.value || 0) - (a.value || 0));
   const maxW = Math.max(...pos.map((p) => p["weight_%"] || 0), 1);
   const holdCard = pos.length ? `
-    <div class="hold-total"><b>${money0(H.total_value)}</b><span class="muted small">${int(H.n_positions || pos.length)} positions, watch only</span></div>
+    <div class="hold-total"><b>${cnt(H.total_value, "money0")}</b><span class="muted small">${int(H.n_positions || pos.length)} positions, watch only</span></div>
     <div class="hold-row hold-head"><span>Name</span><span>Share of account</span><span class="r">Value</span><span class="r">5d vs SPY</span></div>
-    ${pos.slice(0, 5).map((p) => `<div class="hold-row"><span class="tk">${esc(p.ticker)}</span>
+    ${pos.slice(0, 5).map((p) => `<div class="hold-row">${tkCell(p.ticker)}
       <span style="display:flex;align-items:center;gap:10px"><span class="w" style="flex:1"><i style="width:${(100 * (p["weight_%"] || 0) / maxW).toFixed(1)}%"></i></span><span class="num small muted" style="width:44px;text-align:right">${fx(p["weight_%"], 1)}%</span></span>
       <span class="r">${money0(p.value)}</span><span class="r ${tone(p["ret_5d_vs_spy_%"])}">${sgn(p["ret_5d_vs_spy_%"], 1)}</span></div>`).join("")}
     ${pos.length > 5 ? `<p class="ref"><a class="more" href="#holdings">All ${pos.length} positions, sectors and funds →</a></p>` : ""}`
@@ -478,9 +534,9 @@ function pageOverview(root) {
     <section class="card hero" aria-label="Paper book vs SPY">
       <div class="hero-top">
         <div class="hero-nums">
-          <div><div class="k-label">Paper book</div><div class="k-big">${money(bookVal)}</div>${start ? `<div class="k-foot"><span class="${tone(last["book_return_%"])}">${sgn(last["book_return_%"])}</span> since ${esc(shortDate(start))}</div>` : ""}</div>
-          <div><div class="k-label">vs SPY, since start</div><div class="k-mid ${tone(vs)}">${sgn(vs, 2, " pts")}</div><div class="k-foot">SPY ${sgn(last["spy_return_%"])}</div></div>
-          ${held.length ? `<div><div class="k-label">${atTarget ? "Holding" : "Target"}</div><div class="k-mid">${heldTxt}</div><div class="k-foot">${heldFoot}</div></div>` : ""}
+          <div><div class="k-label">Paper book</div><div class="k-big">${cnt(bookVal, "money")}</div>${start ? `<div class="k-foot"><span class="${tone(last["book_return_%"])}">${sgn(last["book_return_%"])}</span> since ${esc(shortDate(start))}</div>` : ""}</div>
+          <div><div class="k-label">vs SPY, since start</div><div class="k-mid ${tone(vs)}">${cnt(vs, "pts")}</div><div class="k-foot">SPY ${sgn(last["spy_return_%"])}</div></div>
+          ${held.length ? `<div><div class="k-label">${atTarget ? "Holding" : "Target"}</div><div class="k-mid held">${heldTxt}</div><div class="k-foot">${heldFoot}</div></div>` : ""}
         </div>
         <div class="seg small" role="group" aria-label="Chart range (chart only; the numbers are since the start)" title="Chart range only">${RANGES.map(([k, l]) => `<button data-r="${k}" class="${OV_RANGE === k ? "on" : ""}" aria-pressed="${OV_RANGE === k}">${l}</button>`).join("")}</div>
       </div>
@@ -503,7 +559,7 @@ function pageOverview(root) {
       ${holdCard}
     </section>
   </div>`;
-  const draw = () => {
+  const draw = (animate = false) => {
     const n = e.dates.length, days = RANGES.find((r) => r[0] === OV_RANGE)[2];
     let i0 = Math.max(0, n - 1 - Math.min(days, n - 1));
     // both lines start from the same day: the first day in the range where book and SPY both have a value
@@ -511,16 +567,18 @@ function pageOverview(root) {
     if (n - i0 < 2) { $("#eq").innerHTML = `<div class="empty">Not enough nights with both a book and an SPY value to draw this range.</div>`; return; }
     lineChart($("#eq"), { dates: e.dates.slice(i0), series: [
       { name: "Book", color: cssVar("--s1"), values: rebase(e.book.slice(i0), e.book[i0]) },
-      { name: "SPY", color: cssVar("--neutral"), values: rebase(e.spy.slice(i0), e.spy[i0]) }], height: 220 });
+      { name: "SPY", color: cssVar("--neutral"), values: rebase(e.spy.slice(i0), e.spy[i0]) }], height: 220, animate });
   };
   root.querySelectorAll(".seg [data-r]").forEach((btn) => btn.addEventListener("click", () => {
+    if (OV_RANGE === btn.dataset.r) return;
     OV_RANGE = btn.dataset.r;
     root.querySelectorAll(".seg [data-r]").forEach((x) => { x.classList.toggle("on", x === btn); x.setAttribute("aria-pressed", x === btn); });
-    draw();
+    draw(false);   // a range change redraws in place: the draw-in is for first view only
   }));
-  draw();
-  addEventListener("resize", draw);
-  return () => removeEventListener("resize", draw);
+  draw(REVEAL);
+  const onResize = () => draw(false);
+  addEventListener("resize", onResize);
+  return () => removeEventListener("resize", onResize);
 }
 
 // ---------------------------------------------------------------- Runs
@@ -601,9 +659,9 @@ function pagePerformance(root) {
   const sl = DATA.discovery?.sleeve || {};
   root.innerHTML = head("Paper book", "The $1,000 Alpaca paper book against simply holding SPY, plus the exit-rule shadow books and the discovery sleeve.") + `
     <div class="grid g4">
-      ${statTile("Book value", money(last.book_value), `<span class="${tone(last["book_return_%"])}">${sgn(last["book_return_%"])}</span> total`)}
-      ${statTile("SPY, same period", sgn(last["spy_return_%"]), "the bar to beat")}
-      ${statTile("Book minus SPY", sgn(last["book_vs_spy_%"], 2, " pts"), "positive = beating the index", tone(last["book_vs_spy_%"]))}
+      ${statTile("Book value", cnt(last.book_value, "money"), `<span class="${tone(last["book_return_%"])}">${sgn(last["book_return_%"])}</span> total`)}
+      ${statTile("SPY, same period", cnt(last["spy_return_%"], "pct"), "the bar to beat")}
+      ${statTile("Book minus SPY", cnt(last["book_vs_spy_%"], "pts"), "positive = beating the index", tone(last["book_vs_spy_%"]))}
       ${statTile("Last paper run", pr ? esc(String(pr.status ?? "–")) : "–", pr ? `${esc(pr.mode ?? "")} · ${int(pr.orders || 0)} orders` : "")}
     </div>
     <div class="grid g2" style="margin-top:16px">
@@ -619,14 +677,15 @@ function pagePerformance(root) {
     <div class="card flush" style="margin-top:16px"><h2>Last paper-trading decisions</h2><p class="sub">${esc(pr?.run_id || "")}</p>
       ${table([{ k: "ticker", label: "Ticker", fmt: tkCell }, { k: "action", label: "Action" }, { k: "side", label: "Side" }, { k: "usd", label: "USD", n: true, fmt: (v) => money(v) }, { k: "target_usd", label: "Target", n: true, fmt: (v) => money(v) }, { k: "reason", label: "Reason", cls: "small muted" }], DATA.paper?.decisions, { empty: "No orders on the last run." })}
     </div>`;
-  const draw = () => {
-    lineChart($("#c1"), { dates: e.dates, series: [{ name: "Book", color: cssVar("--s1"), values: e.book }, { name: "SPY", color: cssVar("--neutral"), values: e.spy }] });
-    lineChart($("#c2"), { dates: e.dates, series: [{ name: "vs SPY", color: cssVar("--s1"), values: e.vs }], yFmt: (v) => sgn(v, 1, ""), endLabels: false });
-    lineChart($("#c3"), { dates: shDates, series: variants.map((v, i) => ({ name: v, color: cssVar(SERIES[i]), values: shDates.map((d) => sh.find((r) => r.date === d && r.variant === v)?.["vs_spy_%"] ?? null) })), yFmt: (v) => sgn(v, 1, "") });
+  const draw = (animate = false) => {
+    lineChart($("#c1"), { dates: e.dates, series: [{ name: "Book", color: cssVar("--s1"), values: e.book }, { name: "SPY", color: cssVar("--neutral"), values: e.spy }], animate });
+    lineChart($("#c2"), { dates: e.dates, series: [{ name: "vs SPY", color: cssVar("--s1"), values: e.vs }], yFmt: (v) => sgn(v, 1, ""), endLabels: false, animate });
+    lineChart($("#c3"), { dates: shDates, series: variants.map((v, i) => ({ name: v, color: cssVar(SERIES[i]), values: shDates.map((d) => sh.find((r) => r.date === d && r.variant === v)?.["vs_spy_%"] ?? null) })), yFmt: (v) => sgn(v, 1, ""), animate });
   };
-  draw();
-  addEventListener("resize", draw);
-  return () => removeEventListener("resize", draw);
+  draw(REVEAL);
+  const onResize = () => draw(false);
+  addEventListener("resize", onResize);
+  return () => removeEventListener("resize", onResize);
 }
 
 // ---------------------------------------------------------------- Signals
@@ -635,7 +694,7 @@ function pageSignals(root) {
   const bar = inp.pass_bar;
   root.innerHTML = head("Signals", "Every input's backtest verdict, its live paper record, and how sure we are. Inputs earn weight only by beating SPY out of sample.") + `
     <div class="grid g4">
-      ${["PASS", "FAIL", "PARKED", "NEW"].map((k) => statTile(`Inputs: ${k.toLowerCase()}`, int(inp.counts?.[k] || 0), k === "PASS" && isNum(bar) ? `t ≥ ${fx(bar)} needed` : "")).join("")}
+      ${["PASS", "FAIL", "PARKED", "NEW"].map((k) => statTile(`Inputs: ${k.toLowerCase()}`, cnt(inp.counts?.[k] || 0, "int"), k === "PASS" && isNum(bar) ? `t ≥ ${fx(bar)} needed` : "")).join("")}
     </div>
     <div class="grid g2" style="margin-top:16px">
       <div class="card flush"><h2>Strongest inputs (backtest)</h2><p class="sub">Out-of-sample t over the last 12 months; the tick marks the pass bar</p>
@@ -880,7 +939,7 @@ function pageGraph(root) {
       const max = Math.max(...(H.by_sector || []).map((r) => r["weight_%"] || 0), 1);
       p.innerHTML = `<h2>My holdings</h2><p class="sub">${money(H.total_value)} across ${int(H.n_positions)} positions. Ringed = you own it, size = its weight. Funds aren't on the graph.</p>
         <h2 style="margin-top:8px">Exposure by sector</h2>${(H.by_sector || []).map((r) => `<div style="margin:8px 0" data-tip="${esc(`${r.sector}: ${money(r.value)}, ${int(r.names)} positions${isNum(r["move_5d_vs_spy_%"]) ? `, sector ${sgn(r["move_5d_vs_spy_%"])} vs SPY over 5 days` : ""}`)}"><div style="display:flex;justify-content:space-between;font-size:12.5px"><span>${esc(r.sector)}</span><span class="num">${fx(r["weight_%"], 1)}%</span></div><div class="bar" style="margin-top:4px"><i style="left:0;width:${(100 * (r["weight_%"] || 0)) / max}%"></i></div></div>`).join("")}
-        <h2 style="margin-top:14px">Biggest positions</h2><ul class="nbr-list">${(H.positions || []).filter((x) => !x.is_fund).slice(0, 8).map((x) => `<li data-t="${esc(x.ticker)}"><span><span class="tk">${esc(x.ticker)}</span> ${x.alerts ? pill("WARN", x.alerts + " heads-up") : ""}</span><span class="num">${fx(x["weight_%"], 1)}%</span></li>`).join("")}</ul>`;
+        <h2 style="margin-top:14px">Biggest positions</h2><ul class="nbr-list">${(H.positions || []).filter((x) => !x.is_fund).slice(0, 8).map((x) => `<li data-t="${esc(x.ticker)}"><span class="tkl">${logo(x.ticker)}<span class="tk">${esc(x.ticker)}</span> ${x.alerts ? pill("WARN", x.alerts + " heads-up") : ""}</span><span class="num">${fx(x["weight_%"], 1)}%</span></li>`).join("")}</ul>`;
     } else if (!selected) {
       const inSec = sectorSel ? nodes.filter((n) => (n.sector || "Other") === sectorSel) : nodes;
       const movers = [...inSec].filter((n) => isNum(n["ret_5d_vs_spy_%"])).sort((a, b) => b["ret_5d_vs_spy_%"] - a["ret_5d_vs_spy_%"]);
@@ -893,7 +952,7 @@ function pageGraph(root) {
     } else {
       const n = selected;
       const groups = layers.filter((l) => on.has(l.id)).map((l) => ({ l, list: n.nb.filter((e) => e.layer === l.id).map((e) => ({ o: e.A === n ? e.B : e.A, w: e.w })).sort((a, b) => (b.w || 0) - (a.w || 0)) })).filter((g) => g.list.length);
-      p.innerHTML = `<div class="card-head"><div><h2 style="font-size:18px">${esc(n.ticker)}</h2><p class="sub">${esc(n.name || "")}</p></div><button class="icon-btn" id="gx" aria-label="Close">✕</button></div>
+      p.innerHTML = `<div class="card-head"><div><h2 class="tkl" style="font-size:18px">${logo(n.ticker, 28)}<span class="tk">${esc(n.ticker)}</span></h2><p class="sub">${esc(n.name || "")}</p></div><button class="icon-btn" id="gx" aria-label="Close">✕</button></div>
         <dl class="kv">${isNum(n["held_%"]) ? `<dt>You own</dt><dd>${fx(n["held_%"], 1)}% of your holdings</dd>` : ""}<dt>Sector</dt><dd>${esc(n.sector || "–")}</dd><dt>Sub-industry</dt><dd>${esc(n.sub_industry || "–")}</dd><dt>5 days vs SPY</dt><dd class="${tone(n["ret_5d_vs_spy_%"])}">${sgn(n["ret_5d_vs_spy_%"])}</dd><dt>Reddit mentions (7d)</dt><dd>${int(n.mentions_7d || 0)}</dd><dt>Model pick tonight</dt><dd>${n.pick ? pill("pick", "yes") : "no"}</dd></dl>
         ${groups.map((g) => `<h2 style="margin-top:16px;display:flex;align-items:center;gap:8px"><i style="width:14px;height:2px;background:${cssVar(g.l.color)};display:inline-block"></i>${esc(g.l.name)}</h2><ul class="nbr-list">${g.list.slice(0, 8).map((x) => `<li data-t="${esc(x.o.ticker)}"><span><span class="tk">${esc(x.o.ticker)}</span> <span class="muted small">${esc((x.o.name || "").slice(0, 26))}</span></span><span class="num small ${tone(x.o["ret_5d_vs_spy_%"])}">${sgn(x.o["ret_5d_vs_spy_%"], 1)}</span></li>`).join("")}</ul>`).join("") || `<p class="note">No links on the layers shown.</p>`}`;
       $("#gx").onclick = () => select(null);
@@ -919,13 +978,13 @@ function pageHoldings(root) {
   const stocksOnly = pos.filter((p) => !p.is_fund);
   root.innerHTML = head("Portfolio", "Your long-term positions, watch only. What you're exposed to, and heads-ups when one of your names gets loud or moves hard.", `<a class="chip on" href="#graph/holdings" style="text-decoration:none">See them on the graph →</a>`) + `
     <div class="grid g4">
-      ${statTile("Total value", money(H.total_value), `${int(H.n_positions)} positions · ${int(stocksOnly.length)} stocks`)}
+      ${statTile("Total value", cnt(H.total_value, "money"), `${int(H.n_positions)} positions · ${int(stocksOnly.length)} stocks`)}
       ${statTile("Biggest sector", esc(top.sector || "–"), isNum(top["weight_%"]) ? `${fx(top["weight_%"], 1)}% of the total` : "")}
       ${(() => { const top = (H.by_name || []).length ? H.by_name.slice(0, 2) : stocksOnly.slice(0, 2); return statTile("Top 2 names", esc(top.map((p) => p.ticker).join(" + ")), `${fx(top.reduce((a, p) => a + (p["weight_%"] || 0), 0), 1)}% of the total${(H.by_name || []).length ? ", funds included" : ""}`); })()}
       ${statTile("Heads-ups tonight", int(alerts.length), alerts.length ? esc([...new Set(alerts.map((a) => (a.ticker === "ACCOUNT" ? "concentration" : a.ticker)))].slice(0, 5).join(", ")) : "nothing unusual")}
     </div>
     <div class="card flush" style="margin-top:16px"><h2>Positions</h2><p class="sub">All accounts combined. Click a column to sort.</p>
-      ${table([{ k: "ticker", label: "Ticker", fmt: (v, r) => `<a href="#graph/holdings" class="tk" style="text-decoration:none">${esc(v)}</a>` }, { k: "description", label: "Name", fmt: (v) => `<span class="small muted clip" style="display:inline-block;max-width:240px">${esc(v)}</span>` }, { k: "sector", label: "Sector", cls: "small" }, { k: "value", label: "Value", n: true, fmt: (v) => money(v) }, { k: "weight_%", label: "Weight", n: true, fmt: (v) => fx(v, 1) + "%" }, { k: "gain_%", label: "Gain", n: true, fmt: (v) => `<span class="${tone(v)}">${sgn(v, 0)}</span>` }, { k: "ret_5d_vs_spy_%", label: "5d vs SPY", n: true, fmt: (v) => `<span class="${tone(v)}">${sgn(v, 1)}</span>` }, { k: "alerts", label: "", fmt: (v) => (v ? pill("WARN", String(v)) : "") }], pos)}
+      ${table([{ k: "ticker", label: "Ticker", fmt: (v, r) => `<a href="#graph/holdings" class="tkl" style="text-decoration:none">${logo(v)}<span class="tk">${esc(v)}</span></a>` }, { k: "description", label: "Name", fmt: (v) => `<span class="small muted clip" style="display:inline-block;max-width:240px">${esc(v)}</span>` }, { k: "sector", label: "Sector", cls: "small" }, { k: "value", label: "Value", n: true, fmt: (v) => money(v) }, { k: "weight_%", label: "Weight", n: true, fmt: (v) => fx(v, 1) + "%" }, { k: "gain_%", label: "Gain", n: true, fmt: (v) => `<span class="${tone(v)}">${sgn(v, 0)}</span>` }, { k: "ret_5d_vs_spy_%", label: "5d vs SPY", n: true, fmt: (v) => `<span class="${tone(v)}">${sgn(v, 1)}</span>` }, { k: "alerts", label: "", fmt: (v) => (v ? pill("WARN", String(v)) : "") }], pos)}
     </div>
     <div class="grid g21" style="margin-top:16px">
       <div class="card flush"><h2>Heads-ups</h2><p class="sub">Loud crowd, viral peaks, big moves vs SPY, sector swings, earnings this week. Info only.</p>

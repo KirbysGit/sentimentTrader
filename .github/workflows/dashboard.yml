@@ -54,7 +54,7 @@ jobs:
           pip install -r requirements.txt
       - name: Pull data (read only)
         run: python scripts/ci/data_store.py pull
-      - name: Build dashboard
+      - name: Build dashboard   # logos come from the snapshot's cache only (fetching happens in nightly, which saves it)
         run: python scripts/ci/build_dashboard.py --site ../_site
       - uses: actions/upload-pages-artifact@v3
         with:

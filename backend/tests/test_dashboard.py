@@ -17,6 +17,9 @@ backend = Path(__file__).resolve().parents[1]
 
 
 def _setup(tmp, monkeypatch):
+    monkeypatch.delenv("RTSA_LOGOS", raising=False)   # no network in tests: logos come from the (empty) cache only
+    from src.n_dashboard import logos
+    monkeypatch.setattr(logos, "fetch", lambda t, timeout=6.0: pytest.fail(f"network logo lookup for {t} in a test"))
     for name in ("ledger_dir", "trading_dir", "reports_dir", "signals_dir", "discovery_dir", "market_dir", "pipeline_dir"):
         (tmp / name).mkdir(exist_ok=True)
         monkeypatch.setattr(paths, name, tmp / name)
@@ -395,3 +398,48 @@ def test_site_scripts_are_cache_busted():
         assert f"{f}?v=dev" in html, f   # build_dashboard.py stamps these (cache-busting)
     build = (backend / "scripts" / "ci" / "build_dashboard.py").read_text(encoding="utf-8")
     assert all(f'"{f}"' in build for f in ("pipeline.js", "explorer.js", "explorer.css"))
+
+
+def _png(color=(200, 30, 30, 255), size=(120, 60)):
+    import io
+    from PIL import Image
+    im = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+    im.paste(Image.new("RGBA", size, color), (40, 70))
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def test_logos_ship_inside_summary_with_cache(tmp_path, monkeypatch):
+    from src.n_dashboard import logos
+    monkeypatch.setattr(paths, "data_dir", tmp_path)
+    d = {"holdings": {"positions": [{"ticker": "AAA"}, {"ticker": "VOO"}, {"ticker": "FUNDX", "is_fund": True}, "junk"],
+                      "by_name": [{"ticker": "AAA"}, {"ticker": "ZZZ"}]},
+         "paper": {"decisions": [{"ticker": "WHT"}, {"ticker": "SPY"}]}, "hype": {"reddit": [{"ticker": "bad/../x"}]}}
+    # holdings first, de-duplicated; funds/ETFs (known list or is_fund) keep the monogram; junk rows dropped
+    assert logos.wanted(d) == ["AAA", "ZZZ", "WHT"]
+    calls = []
+    art = {"AAA": _png(), "WHT": _png((250, 250, 250, 255))}
+    def fake(t):
+        calls.append(t)
+        return art.get(t)
+    out = logos.logos_section(d, lookup=True, fetcher=fake)
+    assert set(out) == {"AAA", "WHT"} and out["AAA"]["src"].startswith("data:image/webp;base64,")
+    assert out["WHT"]["light"] is True and out["AAA"]["light"] is False
+    assert calls == ["AAA", "ZZZ", "WHT"]
+    cache = json.loads((tmp_path / "private" / "logos.json").read_text())
+    assert cache["ZZZ"]["src"] is None   # a miss is remembered (retried after MISS_DAYS)
+    calls.clear()
+    assert logos.logos_section(d, lookup=True, fetcher=fake) == out and calls == []   # served from cache
+    assert logos.logos_section(d, lookup=False) == out   # tests / offline: cache only, no network
+
+
+def test_logos_never_become_public_files(tmp_path, monkeypatch):
+    # tickers in file names would leak holdings from the public site: logos only ever live in the summary
+    app = (backend.parent / "dashboard" / "app.js").read_text(encoding="utf-8")
+    assert "DATA?.logos" in app and not re.search(r"https?://[^\"'`]*(logo|icon)", app, re.I)
+    assert not (backend.parent / "dashboard" / "logos").exists()
+    # only the nightly (which pushes the data, keeping the cache) fetches; the read-only rebuild and tests don't
+    wf = backend.parent / ".github" / "workflows"
+    assert 'RTSA_LOGOS: "1"' in (wf / "nightly.yml").read_text() and "RTSA_LOGOS" not in (wf / "dashboard.yml").read_text()
+    assert "RTSA_LOGOS" not in (wf / "tests.yml").read_text()
