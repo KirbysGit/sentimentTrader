@@ -294,7 +294,9 @@
     function drawNode(parent, n) {
       const st = n.step && live[n.step] && live[n.step].status !== "none" ? live[n.step].status : "";
       const label = n.type === "stage" ? `${n.name} stage, collapsed, ${n.sub}` : `${n.step ? "Step " + n.step + ", " : ""}${n.name}, ${KIND[n.type].toLowerCase()} in ${L.stageOf[n.stage].name}${st ? ", last run " + ST_WORD[st] : ""}`;
-      const g = el("g", { class: `px-node t-${n.type} st-${n.stage}`, transform: `translate(${n.x},${n.y})`, tabindex: 0, role: "button", "aria-label": label, "data-node": n.id }, parent);
+      const note = n.type !== "stage" && defById[n.id]?.about;
+      const g = el("g", { class: `px-node t-${n.type} st-${n.stage}`, transform: `translate(${n.x},${n.y})`, tabindex: 0, role: "button", "aria-label": label, "data-node": n.id,
+        "aria-description": note ? `Why it's here: ${note.why} Status: ${note.status?.[0] || ""}. Enter opens the full note.` : undefined }, parent);
       const w = n.w, h = n.h, x = -w / 2, y = -h / 2;
       if (n.type === "storage") {
         const ry = 7;
@@ -321,7 +323,7 @@
       if (about) {   // the (i): hover for why it's here, click for the full note in the inspector
         const ix = -x - 13, iy = y + 13;
         const tipHtml = `<div class='t'>Why it's here</div>${esc(about.why)}${about.status ? `<div class='px-tip-st'><b>${esc(about.status[0])}</b> · ${esc(about.status[1])}</div>` : ""}`;
-        const ig = el("g", { class: "px-info", "data-tip": tipHtml, "data-info": "1" }, g);
+        const ig = el("g", { class: "px-info", "data-tip": tipHtml, "data-info": "1", "aria-hidden": "true" }, g);   // keyboard: the component itself (focus shows this card, Enter opens the note)
         el("circle", { class: "px-info-hit", cx: ix, cy: iy, r: 11 }, ig);
         el("circle", { class: "px-info-ring", cx: ix, cy: iy, r: 6.5 }, ig);
         el("path", { class: "px-info-i", d: `M${ix},${iy - 0.6} V${iy + 3.2} M${ix},${iy - 3.2} v0.1` }, ig);
@@ -742,7 +744,7 @@
       if (ev.key !== "Enter" && ev.key !== " ") return;
       ev.preventDefault(); ev.stopPropagation();
       if (c) toggleStage(c.dataset.collapse);
-      else if (n) select({ type: "node", id: n.dataset.node });
+      else if (n) { tab = "overview"; select({ type: "node", id: n.dataset.node }); }   // like clicking the (i): open the note
       else if (h) select({ type: "stage", id: h.dataset.stage });
     });
     svg.addEventListener("focusin", (ev) => {
@@ -751,7 +753,13 @@
       const d = L.byId[n.dataset.node];
       const sx = view.x + d.x * view.k, sy = view.y + d.y * view.k;
       if (sx < 40 || sx > vw() - 40 || sy < 40 || sy > vh() - 40) centerOn(d, 200);
+      // keyboard users get the same hover card as pointing at the (i): under the focused component
+      const tipHtml = n.querySelector("[data-info]")?.dataset.tip;
+      if (tipHtml && wrap.classList.contains("kbd") && window.showTip) {
+        setTimeout(() => { if (document.activeElement !== n) return; const r = n.getBoundingClientRect(); window.showTip(tipHtml, r.left - 14, r.bottom - 6); }, 220);
+      }
     });
+    svg.addEventListener("focusout", () => window.hideTip?.());
     // the canvas focus ring shows only for keyboard users (a click on the canvas also focuses it)
     canvas.addEventListener("pointerdown", () => wrap.classList.remove("kbd"));
     function onKey(ev) {
