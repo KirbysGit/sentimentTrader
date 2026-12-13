@@ -146,7 +146,7 @@ window.SCRIP_PIPELINE = {
       parts: ["Scored 6 days later", "Losers turned down"], outputs: ["live weights", "status changes"],
       code: ["backend/src/j_ledger/ledger.py"], doc: "7. Signal ledger (the self-correcting loop)" },
     { id: "trading", stage: "act", type: "processor", step: "9", row: 0, x: 300, name: "Paper trading", sub: "$1,000 book, Alpaca paper",
-      does: "A fake-money $1,000 book follows the picks with size limits, wide stops and time exits; a 20% sleeve holds discovery and leads. Orders go in only while the market is closed, before the next open, once per session; only the 5% one-day loss stop sells right away. Shadow books test other exit rules.",
+      does: "A fake-money $1,000 book follows the picks with size limits, wide stops and time exits; a 20% sleeve holds discovery and leads. Orders go in only while the market is closed, before the next open, once per session; only the 5% one-day loss stop is sent right away. Shadow books test other exit rules.",
       parts: ["Option B exits live", "20% discovery sleeve", "Orders only before the open", "A and C shadow books"], outputs: ["orders", "book value"],
       code: ["backend/src/h_trade/paper_trader.py", "backend/src/h_trade/timing.py", "backend/src/h_trade/risk.py", "backend/src/h_trade/shadow.py"], doc: "9. Paper trading" },
     { id: "confidence", stage: "act", type: "processor", step: "8", row: 1, x: -300, name: "Confidence", sub: "how sure, what range",

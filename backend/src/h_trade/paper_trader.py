@@ -238,7 +238,10 @@ def _close(client: AlpacaPaper, sym: str, p: dict, cid: str) -> dict:
     # Alpaca's own qty string (up to 9 decimals) is passed through untouched: rounding it would sell more than is held
     # (order rejected) or leave a sliver behind.
     from decimal import Decimal
-    qty = format(Decimal(str(p["qty"]).strip()).copy_abs().normalize(), "f")   # exact, fixed-point (no "1E+1")
+    q = Decimal(str(p["qty"]).strip()).copy_abs()
+    if q == 0:
+        raise ValueError(f"{sym}: position quantity is 0, nothing to close")
+    qty = format(q.normalize(), "f")   # exact, fixed-point (no "1E+1")
     return client.submit_market_order(sym, side, cid, qty=qty)
 
 
@@ -339,6 +342,27 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
     calendar = R.latest_earnings_calendar()
     entries = _refresh_entries(state, positions if mode == "paper" else None, stats, today)
 
+    # 5. did the last rebalance really happen? Orders the broker rejected, cancelled or let expire unfilled after the
+    # run that sent them saw "accepted" mean it didn't: retry it now (accepted fills are not resent: the retry sizes
+    # against the positions they made).
+    last_sess = state.get("last_order_session")
+    if mode == "paper" and last_sess and last_sess != gate.target and gate.bot_orders:
+        bad = timing.unfilled_rebalance_orders(gate.bot_orders, last_sess)
+        if bad:
+            state["rebalance_incomplete"] = True
+            log.add("*", "note", f"{len(bad)} rebalance order(s) for the {last_sess} open were rejected, cancelled or "
+                                 "expired unfilled; rebalancing again")
+        state.pop("last_order_session", None)
+
+    # 5a. cancel this bot's own unfilled orders for EARLIER sessions (before any exit or close, so none of them can
+    # block a sell for lack of shares). Orders already tagged for tonight's target session are kept.
+    if mode == "paper" and gate.ok:
+        for o in client.open_orders():
+            cid = str(o.get("client_order_id", ""))
+            if cid.startswith(ORDER_TAG + "-") and not cid.startswith(cid_prefix):
+                client.cancel_order(o["id"])
+                log.add(o["symbol"], "cancel", "unfilled order from an earlier run", order_id=o["id"])
+
     # 5b. exit rules that run every evening.
     exits = R.daily_exits(entries, stats, rules, today, calendar)
     cooldown = {t: d for t, d in (state.get("cooldown") or {}).items() if pd.Timestamp(d) > today}
@@ -350,6 +374,10 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
         usd = mv * frac
         if mode != "paper":
             log.add(sym, "would_sell", why, usd=usd, side="sell")
+        elif f"{cid_prefix}{sym}-x" in gate.sent_ids:
+            log.add(sym, "hold", f"{why}; exit already sent for the {gate.target} open by an earlier run", usd=usd)
+            positions.pop(sym, None)   # its shares are already promised to that order: the rebalance leaves it alone
+            continue
         elif not gate.ok or not gate.still_open():
             log.add(sym, "exit_deferred", f"{why}; not sent: {gate.reason if not gate.ok else timing.CROSSED}",
                     usd=usd, side="sell")
@@ -377,6 +405,8 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
             entries[sym]["took_profit"] = True
             if mode != "paper":
                 held[sym] = mv - usd
+            else:   # the rebalance below must size against what is left, not sell the same shares again
+                positions[sym] = {**positions[sym], "market_value": str(mv - usd)}
 
     spy_date, spy = _spy_close()
     spy_ret = (spy / state["start_spy"] - 1) if spy and state.get("start_spy") else 0.0
@@ -436,13 +466,6 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
         _save(today, equity, book, state, persist)
         return _finish(log, {**base, "status": "already_placed" if gate.status == "already_placed" else "deferred",
                              "orders": orders, "exits_deferred": exits_deferred, "strategy": state.get("mode", new_mode)})
-
-    # cancel this bot's own unfilled orders from earlier runs so they don't stack up.
-    if mode == "paper":
-        for o in client.open_orders():
-            if str(o.get("client_order_id", "")).startswith(ORDER_TAG + "-"):
-                client.cancel_order(o["id"])
-                log.add(o["symbol"], "cancel", "unfilled order from an earlier run", order_id=o["id"])
 
     # 6a. close what the targets no longer include. The window is re-checked before every order: a batch that started
     # in time but ran into the cutoff stops there and the rest is retried next run (never sent mid-session).
@@ -514,6 +537,8 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
         state["rebalance_incomplete"] = True
     else:
         state.update({"mode": new_mode, "last_rebalance": today.date().isoformat(), "rebalance_incomplete": False})
+    if mode == "paper" and orders:
+        state["last_order_session"] = gate.target   # checked by the next run (step 5)
     if mode != "paper":
         state["dry_holdings"] = held_dry
     state["entries"] = {t: e for t, e in entries.items() if t in targets}

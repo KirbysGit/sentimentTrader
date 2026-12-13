@@ -754,7 +754,11 @@ shares, SPY when there are no picks. Exit and risk rules are **option B** (`src/
   (`exits_deferred`, a health warning) and re-checked on fresh prices by the next run, without forcing a rebalance.
   "Already placed" is checked before late / missed, so a late re-run of a night that did trade leaves the state alone,
   and any malformed clock, calendar or order-list answer counts as unchecked. The cutoff budget starts before the first
-  broker call and is checked right before each order is submitted. Closes use our own tagged market orders, not Alpaca's close-position call. The 5%
+  broker call and is checked right before each order is submitted. Exit orders alone don't count as "already placed" (a later
+  run may still owe the rebalance), but their ids are remembered so an exit is never sent twice, and the rebalance
+  leaves those shares alone. Unfilled bot orders from earlier sessions are cancelled before any exit, never tonight's.
+  A rebalance order the broker rejects, cancels or lets expire unfilled after accepting it makes the next run
+  rebalance again. Closes use our own tagged market orders, not Alpaca's close-position call. The 5%
   loss-limit flatten runs before the window is even looked up (an emergency exit never waits on the broker's clock). `paper_runs.csv` records `target_session` and `order_window`;
   the health check shows a **paper orders** warning (dashboard, no email) when orders weren't sent or a batch was
   left incomplete.

@@ -46,6 +46,8 @@ class Window:
     reason: str              # plain-language reason, logged with every skipped order
     target: str = ""         # target session, YYYY-MM-DD ("" when unknown)
     minutes_to_open: Optional[float] = None
+    sent_ids: list = field(default_factory=list)   # this session's order ids already at Alpaca (exits included)
+    bot_orders: list = field(default_factory=list)  # this bot's orders of the last week: {client_order_id, status, filled_qty}
     _budget_min: Optional[float] = field(default=None, repr=False)   # minutes this window stays open after _t0
     _t0: float = field(default_factory=time.monotonic, repr=False)
 
@@ -126,10 +128,16 @@ def _check(client, signal_day, cutoff_min: float, now: Optional[datetime]) -> Wi
     recent = client.orders_since((now_ny - pd.Timedelta(days=7)).tz_convert("UTC").isoformat())
     if not isinstance(recent, list):
         raise ValueError("order list is not a list")
-    mine = [o for o in recent if str(o.get("client_order_id", "")).startswith(order_prefix(t))]
-    if mine:
+    bot = [{"client_order_id": str(o.get("client_order_id", "")), "status": str(o.get("status", "")),
+            "filled_qty": str(o.get("filled_qty") or "0")}
+           for o in recent if str(o.get("client_order_id", "")).startswith(ORDER_TAG + "-")]
+    mine = [str(o.get("client_order_id", "")) for o in recent
+            if str(o.get("client_order_id", "")).startswith(order_prefix(t))]
+    # Exit orders (-x) alone don't make the session "placed": a later run may still owe the rebalance. Their ids are
+    # passed on so the same exit is never sent twice. Any rebalance order (open / resize / close) does.
+    if [c for c in mine if not c.endswith("-x")]:
         return Window(False, "already_placed", f"{len(mine)} order(s) for the {t} session already sent by an earlier "
-                                               "run; placing nothing new", t)
+                                               "run; placing nothing new", t, sent_ids=mine, bot_orders=bot)
     if len(recent) >= ORDER_SCAN_LIMIT:
         return Window(False, "unchecked", f"{len(recent)} orders in the last week fill a whole page, so the list can't "
                                           "prove none was sent for this session; placing nothing", t)
@@ -152,7 +160,16 @@ def _check(client, signal_day, cutoff_min: float, now: Optional[datetime]) -> Wi
         return Window(False, "late", f"{mins:.0f} min before the {t} open (cutoff {cutoff_min:.0f} min): too close "
                                      f"for a market order to be sure of the open; {retry}", t, round(mins, 1))
     return Window(True, "open_window", f"market closed, next open {t} {next_open:%H:%M} ET in {mins / 60:.1f} h", t,
-                  round(mins, 1), _budget_min=mins - cutoff_min)
+                  round(mins, 1), sent_ids=mine, bot_orders=bot, _budget_min=mins - cutoff_min)
+
+
+def unfilled_rebalance_orders(bot_orders: list, session: str) -> list:
+    """Rebalance orders (not exits) sent for `session` that the broker later rejected, cancelled or let expire with
+    nothing filled: that rebalance didn't happen, even though the run that sent it thought it did."""
+    pre = order_prefix(session)
+    return [o["client_order_id"] for o in bot_orders
+            if o["client_order_id"].startswith(pre) and not o["client_order_id"].endswith("-x")
+            and o["status"] in ("rejected", "canceled", "expired") and float(o["filled_qty"] or 0) == 0]
 
 
 def simulated(signal_day) -> Window:

@@ -17,10 +17,11 @@ class ClockClient:
 
     def __init__(self, now, prior_orders=(), positions=None, equity=100_000.0, fail_clock=False):
         self.now = pd.Timestamp(now, tz="UTC")
-        self.prior = [{"client_order_id": c} for c in prior_orders]
+        self.prior = [c if isinstance(c, dict) else {"client_order_id": c} for c in prior_orders]
         self._positions = positions or {}
         self.equity, self.fail_clock = equity, fail_clock
         self.sent = []   # (symbol, side, client_order_id)
+        self.cancelled = []
 
     def clock(self):
         if self.fail_clock:
@@ -44,8 +45,13 @@ class ClockClient:
         return [{"symbol": s, "side": "long", "qty": "2", "market_value": str(v), "current_price": "100"}
                 for s, v in self._positions.items()]
 
-    def open_orders(self):
-        return []
+    def open_orders(self):   # queued before the open: everything sent (this run or earlier) is still open
+        return [{"id": c, "symbol": c.split("-")[2] if c.count("-") >= 2 else "?", "client_order_id": c}
+                for c in [o["client_order_id"] for o in self.prior] + [c for _, _, c in self.sent]
+                if c not in self.cancelled]
+
+    def cancel_order(self, oid):
+        self.cancelled.append(oid)
 
     def asset(self, sym):
         return {"tradable": True, "fractionable": True}
@@ -262,3 +268,61 @@ def test_close_qty_in_scientific_notation_is_sent_fixed_point(monkeypatch):
     monkeypatch.setattr(a, "_req", lambda m, path, **kw: sent.update(kw["json"]) or {"id": "o"})
     PT._close(a, "SPY", {"symbol": "SPY", "side": "long", "qty": "1E+1"}, "rtsa-20261214-SPY-c")
     assert sent["qty"] == "10"
+
+
+def _rebalance_day_with_a_stop(monkeypatch, prior=()):
+    PT.save_state({"start_equity": 100_000.0, "start_mode": "paper", "capital_usd": 1000.0, "mode": "baseline",
+                   "last_rebalance": "2026-12-04", "entries": {"DDD": {"date": "2026-12-04", "sleeve": "discovery"}}})
+    monkeypatch.setattr(PT.R, "daily_exits", lambda *a, **k: {"DDD": (1.0, "discovery stop")})
+    c = ClockClient("2026-12-12 11:30", prior_orders=prior, positions={"DDD": 30.0, "SPY": 950.0})
+    s = PT.run_paper_trading(sig("2026-12-11"), today=FRI, client=c)   # Friday signals -> Monday open
+    return c, s
+
+
+def test_exit_and_rebalance_in_one_run_keep_the_exit(monkeypatch):
+    c, s = _rebalance_day_with_a_stop(monkeypatch, prior=["rtsa-20261211-SPY"])   # an old, unfilled order
+    ids = [cid for _, _, cid in c.sent]
+    assert ids.count("rtsa-20261214-DDD-x") == 1 and "rtsa-20261214-DDD-c" not in ids   # one sell, not two
+    assert c.cancelled == ["rtsa-20261211-SPY"]   # only the earlier session's order was cancelled
+    assert s["status"] == "rebalanced"
+
+
+def test_rerun_after_an_exit_only_run_still_rebalances_without_resending_the_exit(monkeypatch):
+    c, s = _rebalance_day_with_a_stop(monkeypatch, prior=["rtsa-20261214-DDD-x"])
+    ids = [cid for _, _, cid in c.sent]
+    assert "rtsa-20261214-DDD-x" not in ids and "rtsa-20261214-DDD-c" not in ids
+    assert s["order_window"] == "open_window" and s["status"] == "rebalanced"
+
+
+def test_rejected_rebalance_order_is_retried_next_session(monkeypatch):
+    c = ClockClient("2026-12-11 12:00")
+    real = c.submit_market_order
+    c.submit_market_order = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("422 rejected"))
+    s = PT.run_paper_trading(sig("2026-12-10"), today=THU, client=c)
+    assert s["status"] == "rebalance_incomplete" and PT.load_state()["rebalance_incomplete"] is True
+    c2 = ClockClient("2026-12-12 11:30")   # next night: Friday's signals, Monday's open
+    s = PT.run_paper_trading(sig("2026-12-11"), today=FRI, client=c2)
+    assert s["status"] == "rebalanced" and [cid for _, _, cid in c2.sent] == ["rtsa-20261214-SPY"]
+
+
+def test_zero_quantity_position_is_not_closed():
+    with pytest.raises(ValueError):
+        PT._close(None, "SPY", {"symbol": "SPY", "side": "long", "qty": "0"}, "x")
+
+
+def test_rebalance_order_rejected_after_acceptance_is_retried():
+    c = ClockClient("2026-12-09 12:00")   # Wednesday morning: Tuesday's signals, Wednesday's open
+    s = PT.run_paper_trading(sig("2026-12-08"), today=pd.Timestamp("2026-12-08"), client=c)
+    assert s["status"] == "rebalanced" and PT.load_state()["last_order_session"] == "2026-12-09"
+    # the broker rejected it after accepting it. Thursday morning is not a rebalance day (same strategy, rebalanced
+    # yesterday, not Friday), so only the rejected order makes this run rebalance again.
+    late_reject = [{"client_order_id": "rtsa-20261209-SPY", "status": "rejected", "filled_qty": "0"}]
+    c2 = ClockClient("2026-12-10 12:00", prior_orders=late_reject, positions={"SPY": 500.0})
+    s = PT.run_paper_trading(sig("2026-12-09"), today=pd.Timestamp("2026-12-09"), client=c2)
+    assert s["status"] == "rebalanced" and [cid for _, _, cid in c2.sent] == ["rtsa-20261210-SPY"]
+    d = pd.read_csv(PT.decisions_log)
+    assert d["reason"].str.contains("rejected, cancelled or expired").any()
+    # and without the rejection the same morning would just hold
+    PT.save_state({**PT.load_state(), "rebalance_incomplete": False, "last_rebalance": "2026-12-09"})
+    c3 = ClockClient("2026-12-10 12:00", positions={"SPY": 500.0})
+    assert PT.run_paper_trading(sig("2026-12-09"), today=pd.Timestamp("2026-12-09"), client=c3)["status"] == "hold"
