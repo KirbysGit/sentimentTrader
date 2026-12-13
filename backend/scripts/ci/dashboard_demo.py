@@ -259,8 +259,29 @@ def main() -> None:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     from src.n_dashboard.export import flow_section
     d["flow"] = flow_section(d, extras={"tickers_found": 214, "mentions": 1380, "headlines_1d": 236, "posts_normal": 488})
+    d["logos"] = demo_logos(d)
     out_path.write_text(json.dumps(d, separators=(",", ":")), encoding="utf-8")
     print(f"wrote {out_path} ({out_path.stat().st_size:,} bytes, synthetic)")
+
+
+def demo_logos(d: dict) -> dict:
+    """Real company logos for the demo's (public, made-up) tickers: fetched once (needs the internet), then kept from
+    the existing demo.json so a rerun offline doesn't lose them. Funds and missing ones show a monogram."""
+    from src.n_dashboard import logos
+    try:
+        old = json.loads(out_path.read_text(encoding="utf-8")).get("logos") or {}
+    except Exception:
+        old = {}
+    out = {}
+    for t in logos.wanted(d):
+        if t in old:
+            out[t] = old[t]
+            continue
+        png = logos.fetch(t)
+        enc = logos.encode(png) if png else None
+        if enc:
+            out[t] = enc
+    return out
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@ a tool a professional trading desk would keep open all day: quiet, dense where i
 it knows. This page is the checklist every interface change is held to. The design review panel
 (`backend/scripts/review/panel.py`) gives it to the reviewers whenever a pull request touches `dashboard/`.
 
-Last updated: 2026-12-11 (first version, written with the Pipeline Explorer).
+Last updated: 2026-12-13 (Motion and Company logos sections; first version 2026-12-11, written with the Pipeline Explorer).
 
 ## Principles
 
@@ -54,11 +54,43 @@ A change that adds any of these should be sent back, unless the pull request exp
   accents and tints; text on them uses the ink tokens.
 - **Status.** ok / warning / failed only, with a word or shape. "ok" reads calm (blue check or neutral), not
   celebratory.
-- **Motion.** 150-200 ms ease for state changes. Any animation that runs longer must be user-started (replay) and
-  stoppable, and must stop under `prefers-reduced-motion`.
+- **Motion.** 150-200 ms ease for state changes. Longer motion is allowed only as a one-time *reveal* of data
+  (see "Motion" below) or when user-started (replay) and stoppable. All of it stops under `prefers-reduced-motion`.
 - **Empty and error states** say what is missing, why, and when it will appear. Never a blank panel.
 - **Keyboard.** Everything clickable is reachable with Tab and has a visible focus ring; Esc closes or clears.
 - **Light theme** is checked for every change, not only dark.
+
+## Motion
+
+Motion in Scrip either **reveals data that just arrived** or **confirms a state change**. It never suggests activity.
+
+| Allowed | Where | Timing |
+|---|---|---|
+| Page fade + 4 px rise on a tab change | `#page` | 220 ms |
+| Sections arrive in reading order | first visit of a page | 50 ms apart, 320 ms each |
+| Key numbers count up from zero | first visit of a page (hero, stat tiles) | 650 ms, ease-out |
+| Chart lines draw left to right, end labels follow | first visit, or a range change the user picked | 800 ms |
+| Bars grow from their left edge | first visit | 600 ms |
+| Active-tab marker slides to the new tab | top navigation | 200 ms |
+| Hover: row tint, arrow nudges 2 px | rows, "→" links | 120-150 ms |
+
+- A reveal plays **once per page per visit**. A theme switch, resize, re-sort or re-render never replays it.
+- Nothing loops, pulses or shimmers. The loading skeleton is static: it shows the page's shape, not activity.
+- The final value is in the HTML before any animation starts, so reduced motion, no JavaScript and screen readers
+  get the real number. Counting numbers use tabular figures and a fixed width so nothing around them shifts.
+- The Pipeline Explorer keeps its own rule: dots move only in Replay.
+
+## Company logos
+
+- A logo appears only **beside a ticker**, in a 20 px tile (18 px inline in a sentence, 24-28 px as a heading),
+  with the ticker text always next to it. It never replaces the ticker.
+- Logos are the one place brand colors other than Scrip's appear: they identify a company, so they are not
+  recolored. Everything around them stays neutral (the tile is `--surface-2` in dark, white in light).
+- Missing logo (funds, ETFs, crypto, small names): a two-letter monogram in the mono font, `--ink-2` on the same
+  tile. Never a colored or generated avatar.
+- Logos drawn white for dark screens get a dark tile in the light theme.
+- **Privacy:** the browser never fetches a logo from a third party (that would reveal holdings). Logos come inside
+  the encrypted summary (`backend/src/n_dashboard/logos.py`).
 
 ## Pipeline Explorer specifics (System > Pipeline)
 

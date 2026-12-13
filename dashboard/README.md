@@ -30,6 +30,15 @@ default theme. Brand blues are for navigation, selection and chart series; **gre
 (a calm blue check means "ok"), and every status also has an icon shape or a word. Don't redraw the logo in CSS
 or text; replace the SVGs from a newer kit instead.
 
+## Logos and motion
+
+Tickers carry their company logo (holdings, orders, leads, research tables). The logos are fetched at build time by
+`backend/src/n_dashboard/logos.py` from the free `nvstly/icons` set on GitHub and travel **inside** the encrypted
+summary, so the browser never asks anyone for a logo by ticker (that would reveal what you hold). Funds and anything
+missing show a two-letter monogram. Motion is limited to a one-time reveal per page (count-up numbers, lines drawing
+in, bars growing), a sliding tab marker and hover states; `prefers-reduced-motion` turns it off. Rules:
+`docs/DESIGN_STANDARDS.md` ("Motion", "Company logos").
+
 ## How it gets data
 
 1. The nightly workflow runs as usual, then `backend/scripts/ci/build_dashboard.py` builds one JSON summary

@@ -159,8 +159,8 @@ window.SCRIP_PIPELINE = {
       code: ["backend/src/j_ledger/report.py", "backend/src/n_dashboard/health.py", "backend/scripts/ci/watchdog.py"], doc: "10. Evening report" },
     { id: "dashboard", stage: "act", type: "output", step: "11", row: 3, x: 0, name: "Scrip", sub: "this dashboard",
       does: "An encrypted nightly summary published to GitHub Pages and decrypted in your browser.",
-      parts: ["Encrypted summary", "Overview, Portfolio, Paper book, Research, System"], outputs: ["this site"],
-      code: ["backend/src/n_dashboard/export.py", "backend/scripts/ci/build_dashboard.py", "dashboard/explorer.js"],
+      parts: ["Encrypted summary", "Company logos (inside the summary)", "Overview, Portfolio, Paper book, Research, System"], outputs: ["this site"],
+      code: ["backend/src/n_dashboard/export.py", "backend/src/n_dashboard/logos.py", "backend/scripts/ci/build_dashboard.py", "dashboard/explorer.js"],
       doc: "11. Dashboard (seeing the system at a glance)" },
   ],
   // [from, to, what passes along it, kind]

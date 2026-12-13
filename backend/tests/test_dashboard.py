@@ -395,3 +395,42 @@ def test_site_scripts_are_cache_busted():
         assert f"{f}?v=dev" in html, f   # build_dashboard.py stamps these (cache-busting)
     build = (backend / "scripts" / "ci" / "build_dashboard.py").read_text(encoding="utf-8")
     assert all(f'"{f}"' in build for f in ("pipeline.js", "explorer.js", "explorer.css"))
+
+
+def _png(color=(200, 30, 30, 255), size=(120, 60)):
+    import io
+    from PIL import Image
+    im = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+    im.paste(Image.new("RGBA", size, color), (40, 70))
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def test_logos_ship_inside_summary_with_cache(tmp_path, monkeypatch):
+    from src.n_dashboard import logos
+    monkeypatch.setattr(paths, "data_dir", tmp_path)
+    d = {"holdings": {"positions": [{"ticker": "AAA"}, {"ticker": "VOO"}], "by_name": [{"ticker": "AAA"}]},
+         "paper": {"decisions": [{"ticker": "WHT"}]}, "hype": {"reddit": [{"ticker": "bad/../x"}]}}
+    assert logos.wanted(d) == ["AAA", "VOO", "WHT"]   # holdings first, de-duplicated, junk dropped
+    calls = []
+    art = {"AAA": _png(), "WHT": _png((250, 250, 250, 255))}
+    def fake(t):
+        calls.append(t)
+        return art.get(t)
+    out = logos.logos_section(d, lookup=True, fetcher=fake)
+    assert set(out) == {"AAA", "WHT"} and out["AAA"]["src"].startswith("data:image/webp;base64,")
+    assert out["WHT"]["light"] is True and out["AAA"]["light"] is False
+    assert calls == ["AAA", "VOO", "WHT"]
+    cache = json.loads((tmp_path / "private" / "logos.json").read_text())
+    assert cache["VOO"]["src"] is None   # a miss is remembered (retried after MISS_DAYS)
+    calls.clear()
+    assert logos.logos_section(d, lookup=True, fetcher=fake) == out and calls == []   # served from cache
+    assert logos.logos_section(d, lookup=False) == out   # tests / offline: cache only, no network
+
+
+def test_logos_never_become_public_files(tmp_path, monkeypatch):
+    # tickers in file names would leak holdings from the public site: logos only ever live in the summary
+    app = (backend.parent / "dashboard" / "app.js").read_text(encoding="utf-8")
+    assert "DATA?.logos" in app and not re.search(r"https?://[^\"'`]*(logo|icon)", app, re.I)
+    assert not (backend.parent / "dashboard" / "logos").exists()
