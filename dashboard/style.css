@@ -445,12 +445,16 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); 
 .src-bars li { display: grid; grid-template-columns: 170px minmax(0, 1fr) 40px; gap: 10px; align-items: center; font-size: 12.5px; }
 .src-bars .bar > i { background: var(--ink-3); }
 .src-bars .num { text-align: right; color: var(--ink-2); }
+.src-mood li { grid-template-columns: 110px minmax(0, 1fr) 40px 84px; }
+.src-bars .bar { position: relative; }
+.src-tick { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink); opacity: .55; }
+.src-moodline { margin: 0 0 10px; color: var(--ink-2); }
 .src-mini td, .src-mini th { padding: 6px 8px; }
 .src-mini td:first-child, .src-mini th:first-child { padding-left: 0; }
 .src-posts { margin: 0; padding: 0 0 0 18px; display: grid; gap: 8px; font-size: 13px; }
 .src-posts a { color: var(--ink); text-decoration: none; }
 .src-posts a:hover { text-decoration: underline; }
-@media (max-width: 560px) { .src-bars li { grid-template-columns: 120px minmax(0, 1fr) 36px; } }
+@media (max-width: 560px) { .src-bars li { grid-template-columns: 120px minmax(0, 1fr) 36px; } .src-mood li { grid-template-columns: 84px minmax(0, 1fr) 34px 34px; } .src-u { display: none; } }
 .nowrap { white-space: nowrap; }
 @media (max-width: 560px) { .src-tabs { flex-wrap: wrap; } .src-tabs .muted { display: none; } }
 

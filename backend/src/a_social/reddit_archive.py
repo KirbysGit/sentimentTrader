@@ -56,6 +56,40 @@ def _author(obj):
     return str(fid or ""), str(name or "[deleted]")
 
 
+MAX_IMAGES = 10   # gallery images kept per post (links only: the pictures themselves are never stored)
+
+
+def _loaded(p, name: str, default=None):
+    """An attribute only if the listing already carried it. getattr() on a missing PRAW attribute fetches the whole
+    submission (one extra API call per post), which would eat the collector's time budget."""
+    d = getattr(p, "__dict__", {}) or {}
+    return d.get(name, default)
+
+
+def image_urls(p) -> List[str]:
+    """Full-size image links of an image or gallery post (i.redd.it / preview links), in gallery order; [] otherwise.
+    Only links are stored: an image reader can fetch, read and drop them later (no screenshots in our storage)."""
+    import html
+    out: List[str] = []
+    try:
+        if _loaded(p, "is_gallery", False):
+            meta = _loaded(p, "media_metadata") or {}
+            items = (_loaded(p, "gallery_data") or {}).get("items", []) or []
+            for it in items:
+                m = meta.get(it.get("media_id"), {}) or {}
+                u = (m.get("s") or {}).get("u") or (m.get("s") or {}).get("gif")
+                if m.get("status", "valid") == "valid" and u:
+                    out.append(html.unescape(u))
+        else:
+            url = getattr(p, "url", "") or ""
+            dom = urlparse(url).netloc.lower() if url else ""
+            if str(_loaded(p, "post_hint", "")).lower() == "image" or dom in ("i.redd.it", "i.imgur.com"):
+                out.append(url)
+    except Exception:
+        return out
+    return out[:MAX_IMAGES]
+
+
 def post_row(p, sub: str) -> Dict:
     aid, aname = _author(p)
     title = getattr(p, "title", "") or ""
@@ -71,6 +105,9 @@ def post_row(p, sub: str) -> Dict:
         "domain": urlparse(url).netloc if url and not getattr(p, "is_self", False) else "",
         "over_18": bool(getattr(p, "over_18", False)), "stickied": bool(getattr(p, "stickied", False)),
         "permalink": getattr(p, "permalink", "") or "",
+        # added 2026-12-14 (older rows don't have them): what the post is and its image links, for reading images later
+        "post_hint": str(_loaded(p, "post_hint", "") or ""), "is_gallery": bool(_loaded(p, "is_gallery", False)),
+        "is_video": bool(_loaded(p, "is_video", False)), "image_urls": "|".join(image_urls(p)),
     }
 
 
