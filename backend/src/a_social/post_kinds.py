@@ -27,10 +27,11 @@ _NUM = r"\$?\s?(\d[\d,]*(?:\.\d+)?)\s?([kKmM])?"
 _FROM_TO = re.compile(_NUM + r"\s*(?:->|→|=>|to|➡️|turned into|into)\s*" + _NUM, re.I)
 _PLUS_PCT = re.compile(r"(?<![\w-])\+\s?\d[\d,]*(?:\.\d+)?\s?%")
 _MINUS_PCT = re.compile(r"(?<![\w+])-\s?\d[\d,]*(?:\.\d+)?\s?%")
-_GAIN_RX = re.compile(r"\b(gain porn|gains?\b|tendies|printed|printing|\d+\s?x\b|\d+[- ]?bagger|up \d+\s?%|"
-                      r"made \$?\d|profit of|paid off|cashed out|green day|first \$?\d+k)\b", re.I)
-_LOSS_RX = re.compile(r"\b(loss porn|losses?\b|guh|down \d+\s?%|lost \$?\d|wiped out|blew up|bag ?holding|"
-                      r"rekt|red day|margin call|account is dead|-\d+\s?k\b)\b", re.I)
+# word alternatives end on a word boundary; percent and money alternatives carry their own ends ("down 92%", "lost $50000")
+_GAIN_RX = re.compile(r"\b(?:gain porn|gains?|tendies|printed|printing|\d+\s?x|\d+[- ]?bagger|made \$?\d[\d,.]*\s?k?|"
+                      r"profit of|paid off|cashed out|green day|first \$?\d+k)\b|\bup \d[\d,.]*\s?%", re.I)
+_LOSS_RX = re.compile(r"\b(?:loss porn|losses?|guh|lost \$?\d[\d,.]*\s?k?|wiped out|blew up|bag ?holding|rekt|red day|"
+                      r"margin call|account is dead)\b|\bdown \d[\d,.]*\s?%|(?<![\w+])-\d+\s?k\b", re.I)
 _YOLO_RX = re.compile(r"\b(yolo|all in|all-in|full port|life savings|entire (account|portfolio|savings)|"
                       r"\d+\s?k (in|on) (calls|puts)|bet it all)\b", re.I)
 _DD_RX = re.compile(r"\b(dd|due diligence|thesis|deep dive|catalyst|valuation|10-?k|10-?q|earnings preview|"
