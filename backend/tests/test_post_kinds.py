@@ -16,6 +16,10 @@ def test_kinds_from_titles():
         "Cup and handle forming on the daily chart": "chart",
         "Should I sell my AAPL?": "question",
         "When the market opens on Monday": "other",
+        "Down 92% on weeklies, lesson learned": "loss",
+        "Up 340% on NVDA": "gain",
+        "Lost $50000 on calls": "loss",
+        "Made $12,500 today": "gain",
     }
     for title, want in cases.items():
         assert PK.kind(title) == want, (title, PK.kind(title))
@@ -53,3 +57,21 @@ def test_archive_keeps_image_links_only():
                                  "gone": {"status": "failed"}})
     assert image_urls(gallery) == ["https://preview.redd.it/b.jpg", "https://preview.redd.it/a.jpg?w=1&s=2"]
     assert image_urls(_P(url="https://www.reuters.com/x", post_hint="link")) == []
+
+
+def test_no_lazy_fetch_for_missing_fields():
+    """A self post's listing has no post_hint / gallery fields: reading them must not trigger PRAW's fetch."""
+    from src.a_social.reddit_archive import post_row
+
+    class Lazy:
+        def __init__(self, **kw):
+            self.__dict__.update(kw)
+
+        def __getattr__(self, name):          # PRAW would fetch the submission here
+            raise AssertionError(f"lazy fetch of {name}")
+
+    p = Lazy(id="abc", title="t", selftext="", url="https://www.reddit.com/r/x/comments/abc/t/", author=None,
+             author_fullname="t2_a", created_utc=0, link_flair_text=None, score=1, upvote_ratio=1.0, num_comments=0,
+             is_self=True, over_18=False, stickied=False, permalink="/r/x/comments/abc/t/")
+    row = post_row(p, "x")
+    assert row["post_hint"] == "" and row["is_gallery"] is False and row["image_urls"] == ""
