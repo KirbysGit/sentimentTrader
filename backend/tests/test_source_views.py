@@ -43,7 +43,7 @@ def _setup(tmp, monkeypatch, news=True):
     monkeypatch.setattr(T, "posts_path", tmp / "posts_all.csv")
     monkeypatch.setattr(T, "post_tickers_path", tmp / "post_tickers_all.csv")
     monkeypatch.setattr(T, "backfill_tickers_path", tmp / "none.csv.gz")
-    core = [{"post_id": f"old{k}", "created_at": f"{(LAST - pd.Timedelta(days=25 - k)).date()} 14:00:00", "subreddit": "investing",
+    core = [{"post_id": f"old{k}", "created_at": f"{(LAST - pd.Timedelta(days=25 - 5 * k)).date()} 14:00:00", "subreddit": "investing",
              "title": "Long term MSFT holders?", "text": "thoughts", "engagement": 3} for k in range(5)]
     pd.DataFrame(core).to_csv(T.posts_path, index=False)
     pd.DataFrame({"post_id": [c["post_id"] for c in core], "ticker": "MSFT"}).to_csv(T.post_tickers_path, index=False)
@@ -184,6 +184,29 @@ def test_steady_crowd_is_not_rising_and_followups_are_not_first(tmp_path, monkey
     aapl = next(r for r in nw["most_covered"] if r["ticker"] == "AAPL")
     assert aapl["first_headline"][:10] == (LAST - pd.Timedelta(days=5)).date().isoformat()   # the story, not the follow-up
     assert not aapl["crowd_first"]
+
+
+def test_report_stops_at_the_evening_cutoff_and_asked_names_are_not_discoveries(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch)
+    # GitHub starts the run the next morning: posts made after 6 PM on the priced session belong to the next report
+    late = []
+    for j, sub in enumerate(["pennystocks", "options", "stocks", "Daytrading"]):
+        t = (LAST + pd.Timedelta(hours=32)).tz_localize("America/New_York").tz_convert("UTC")
+        r = _post(3000 + j, sub, LAST, "AAON is about to run", f"z{j}")
+        r["created_utc"] = r["collected_utc"] = t.isoformat()
+        late.append(r)
+    _write(tmp_path, "reddit_posts", late)
+    from src.a_social import archive as A
+    monkeypatch.setattr(A, "state_dir", tmp_path / "social_state")
+    A.save_state("bluesky", {"since": {"$AARD": "2026-12-10T00:00:00Z"}})   # asked about before, found nothing tonight
+    out = S.section()
+    assert out["cutoff"].startswith(f"{(LAST + pd.Timedelta(days=1)).date()}T") or out["cutoff"].startswith(f"{LAST.date()}T")
+    assert out["reddit"]["as_of"] == LAST.date().isoformat()
+    assert not any(p["ticker"] == "AAON" for s in out["reddit"]["subs"] for p in s["popular"])
+    assert out["bluesky"]["theme_found"] == []
+    inv = next(s for s in out["reddit"]["subs"] if s["key"] == "investing")
+    assert inv["top_posts"] and all(p["title"] == "Long term MSFT holders?" for p in inv["top_posts"])   # core titles come from the title column
+    assert not list(S.sources_path().parent.glob("*.tmp"))
 
 
 def test_rebuild_without_archive_reuses_saved_or_says_so(tmp_path, monkeypatch):

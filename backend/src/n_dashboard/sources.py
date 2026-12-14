@@ -80,6 +80,25 @@ def _now() -> pd.Timestamp:
     return pd.Timestamp.now(tz="UTC")
 
 
+_CUTOFF: Optional[pd.Timestamp] = None
+
+
+def _cutoff() -> pd.Timestamp:
+    """The report's "as of": 6 PM New York on the last priced session (when the nightly is meant to run). GitHub often
+    starts the run the next morning, so anything posted or published after this belongs to the next night's report,
+    not this one. Falls back to now when there are no prices."""
+    return _CUTOFF if _CUTOFF is not None else _now()
+
+
+def report_cutoff(prices_through: Optional[str]) -> pd.Timestamp:
+    from src.i_pipeline.news import EVENING_RUN_HOUR
+    now = _now()
+    if not prices_through:
+        return now
+    c = (pd.Timestamp(prices_through) + pd.Timedelta(hours=EVENING_RUN_HOUR)).tz_localize("America/New_York").tz_convert("UTC")
+    return min(c, now)
+
+
 def sources_path():
     return paths.reports_dir / "sources.json"
 
@@ -201,8 +220,8 @@ def reddit_posts(days: int) -> pd.DataFrame:
     except Exception:
         p = pd.DataFrame()
     if len(p):
-        lo = _now() - pd.Timedelta(days=days + 2)
-        p = p[p["created_at"] >= lo]
+        lo = _cutoff() - pd.Timedelta(days=days + 2)
+        p = p[(p["created_at"] >= lo) & (p["created_at"] <= _cutoff())]
         if len(p):
             try:
                 pt = post_tickers(p, backfill=False)
@@ -212,7 +231,7 @@ def reddit_posts(days: int) -> pd.DataFrame:
                 tk = pt.groupby("post_id")["ticker"].agg(lambda s: list(dict.fromkeys(s)))
             except Exception:
                 tk = pd.Series(dtype=object)
-            title = p["text"].str.split("\n").str[0]
+            title = _core_titles().reindex(p["post_id"].astype(str)).fillna("").values
             parts.append(pd.DataFrame({
                 "id": "t3_" + p["post_id"].astype(str), "sub": p["subreddit"], "created": p["created_at"], "author": "",
                 "title": title, "text": p["text"], "flair": "", "score": p["engagement"], "comments": 0.0,
@@ -223,6 +242,7 @@ def reddit_posts(days: int) -> pd.DataFrame:
                                      "comments", "permalink", "tags", "tickers", "src"])
     d = pd.concat(parts, ignore_index=True).drop_duplicates("id", keep="first")   # archive row wins (it has the author)
     d = d.dropna(subset=["created"])
+    d = d[d["created"] <= _cutoff()]
     d = d[d["sub"].isin({s.lower() for s in SUBS})]
     d["day"] = _ny_day(d["created"])
     # unknown author (core posts from before the archive, deleted accounts) stays unknown: it never counts as a person
@@ -230,10 +250,21 @@ def reddit_posts(days: int) -> pd.DataFrame:
     return d.reset_index(drop=True)
 
 
+def _core_titles() -> pd.Series:
+    """post_id -> title, read from the processed posts' own title column (never the first line of the body)."""
+    try:
+        from src.l_nlp.texts import posts_path
+        t = pd.read_csv(posts_path, usecols=["post_id", "title"], dtype={"post_id": str})
+        return t.drop_duplicates("post_id", keep="last").set_index("post_id")["title"].fillna("").astype(str)
+    except Exception:
+        return pd.Series(dtype=str)
+
+
 def _news(days: int) -> pd.DataFrame:
     try:
         from src.i_pipeline.news import load_news
-        n = load_news(start=(_now() - pd.Timedelta(days=days)).isoformat())
+        n = load_news(start=(_cutoff() - pd.Timedelta(days=days)).isoformat())
+        n = n[n["created_at"] <= _cutoff()]
     except Exception:
         return pd.DataFrame()
     if n.empty:
@@ -384,11 +415,19 @@ def reddit_section(posts: pd.DataFrame, news: pd.DataFrame, moves: pd.DataFrame)
             g = g.sort_values(["authors", "posts", "ticker"], ascending=[False, False, True]).set_index("ticker")
             g = g[~g.index.isin(FUNDS)].head(POPULAR_TOP)
             bc = eb.groupby("ticker")["id"].nunique()
+            # people baseline: distinct known authors per 3-day block, only where the subreddit has author history
+            kb = eb[eb["author"].notna()]
+            people_base = None
+            if kb["day"].nunique() >= MIN_BASE_DAYS:
+                blk = (last - kb["day"]).dt.days // RECENT_DAYS
+                people_base = kb.assign(blk=blk).groupby(["blk", "ticker"])["author"].nunique().groupby("ticker").sum() / blk.nunique()
             for tk, row in g.iterrows():
                 bn = float(bc.get(tk, 0)) / bd * RECENT_DAYS if bd >= MIN_BASE_DAYS else None
                 m = moves.loc[tk] if tk in moves.index else None
                 pop.append({"ticker": tk, "posts": int(row["posts"]), "authors": int(row["authors"]),
                             "vs_normal": _num((row["posts"] + 1) / (bn + 1), 2) if bn is not None and row["posts"] >= MIN_FOR_RATIO else None,
+                            "people_vs_normal": _num((row["authors"] + 1) / (float(people_base.get(tk, 0)) + 1), 2)
+                                                if people_base is not None and row["authors"] >= MIN_FOR_RATIO else None,
                             "new_here": bool(bd >= MIN_BASE_DAYS and tk not in bc.index),
                             "headlines_3d": int(headlines_3d.get(tk, 0)),
                             "vs_spy_5d": _num(m.get("vs_spy_5d"), 2) if m is not None else None})
@@ -461,7 +500,7 @@ def early_spread(ex_recent: pd.DataFrame, ex_base: pd.DataFrame, base_days: pd.S
                     **nt, "vs_spy_1d": _num(m.get("vs_spy_1d"), 2) if m is not None else None,
                     "vs_spy_5d": _num(m.get("vs_spy_5d"), 2) if m is not None else None, "examples": examples,
                     "already_moved": bool(m is not None and _num(m.get("vs_spy_5d")) is not None and abs(float(m.get("vs_spy_5d"))) >= MOVED),
-                    "_rank": (authors > 1, nt["timing"] != "after news", len(new), len(order), authors)})
+                    "_rank": (who != "one account", nt["timing"] != "after news", len(new), len(order), authors)})
     out.sort(key=lambda r: r["ticker"])                      # ties break by ticker, so the order never wobbles
     out.sort(key=lambda r: r["_rank"], reverse=True)
     for r in out:
@@ -476,6 +515,7 @@ def _platform_counts(d: pd.DataFrame, time_col: str) -> pd.DataFrame:
     if "collected_utc" in d.columns:
         t = t.fillna(pd.to_datetime(d["collected_utc"], utc=True, errors="coerce", format="mixed"))
     d = d.assign(created=t).dropna(subset=["created"])
+    d = d[d["created"] <= _cutoff()]
     d["day"] = _ny_day(d["created"])
     d["author"] = d["author_id"].fillna("").astype(str)
     d["author"] = d["author"].where(d["author"] != "", d["id"])   # Stocktwits/Bluesky always carry an author id
@@ -551,6 +591,12 @@ def bluesky_section() -> dict:
     q = rec["query"].fillna("").astype(str)
     rows = _attention(d, last)
     asked = {x[1:].upper() for x in q if x.startswith("$")}
+    tonight = len(asked)
+    try:   # every cashtag the collector has searched (its per-query cursors), including ones that returned nothing
+        from src.a_social import archive as A
+        asked |= {k[1:].upper() for k in (A.load_state("bluesky").get("since") or {}) if str(k).startswith("$")}
+    except Exception:
+        pass
     # the discovery part: names that only turned up through the broad theme search, i.e. nobody asked about them
     theme = rec[~q.str.startswith("$")].explode("ticker")
     theme = theme[theme["ticker"].str.match(r"^[A-Z][A-Z0-9\-]{0,5}$", na=False) & ~theme["ticker"].isin(FUNDS | asked)]
@@ -563,7 +609,7 @@ def bluesky_section() -> dict:
             found.append({"ticker": tk, "authors_3d": int(r["authors"]), "posts_3d": int(r["posts"]),
                           "phrase": str(qs.index[0]) if len(qs) else None})
     return {"as_of": last.date().isoformat(), "posts_3d": int(len(rec)), "authors_3d": int(rec["author"].nunique()),
-            "asked_about": len(asked), "theme_posts_3d": int((~q.str.startswith("$")).sum()),
+            "asked_about": tonight, "theme_posts_3d": int((~q.str.startswith("$")).sum()),
             "history_days": int(d["day"].nunique()), "loud": rows[:10],
             "rising": sorted([r for r in rows if (r["vs_normal"] or 0) >= RISING_RATIO and r["authors_3d"] >= 3],
                              key=lambda r: (-r["vs_normal"], r["ticker"]))[:8], "theme_found": found}
@@ -615,15 +661,24 @@ def news_section(news: pd.DataFrame, posts: pd.DataFrame) -> dict:
 # ---- assemble ----------------------------------------------------------------------------------------------------
 
 def build_section() -> dict:
+    global _CUTOFF
+    wide = _closes_all()
+    _CUTOFF = report_cutoff(wide.index[-1].date().isoformat() if not wide.empty else None)
+    try:
+        return _build(wide)
+    finally:
+        _CUTOFF = None
+
+
+def _build(wide: pd.DataFrame) -> dict:
     news = _news(RECENT_DAYS + BASE_DAYS + NEWS_LOOKBACK_DAYS)
     posts = reddit_posts(RECENT_DAYS + BASE_DAYS + 1)
-    wide = _closes_all()
     try:
         from src.n_dashboard.voice import _moves as vm
         moves = vm(wide) if not wide.empty else pd.DataFrame()
     except Exception:
         moves = pd.DataFrame()
-    out: Dict[str, object] = {"display_only": True, "standard": STANDARD,
+    out: Dict[str, object] = {"display_only": True, "standard": STANDARD, "cutoff": _cutoff().isoformat()[:19] + "Z",
                               "prices_through": wide.index[-1].date().isoformat() if not wide.empty else None}
 
     def part(name, fn, empty):
@@ -667,9 +722,12 @@ def section() -> dict:
         out["archive_missing"] = True
         return out
     out = build_section()
-    try:
+    try:   # write a temp file, then swap it in: an interrupted build can't leave a broken cache for site-only rebuilds
+        import os
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps(out, default=str), encoding="utf-8")
+        tmp = p.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(out, default=str), encoding="utf-8")
+        os.replace(tmp, p)
     except Exception:
         pass
     return out

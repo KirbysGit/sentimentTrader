@@ -309,7 +309,8 @@ def demo_sources(rnd: random.Random, today: date) -> dict:
         sent = sent[0].upper() + sent[1:] + "; " + phrase[lean] + "."
         hist = 3 if name in EXTRA else 28
         pop = [{"ticker": t, "posts": max(3, int(n * rnd.uniform(0.06, 0.12))), "authors": max(2, int(n * rnd.uniform(0.02, 0.06))),
-                "vs_normal": round(rnd.uniform(0.7, 3.2), 2) if hist >= 7 else None, "new_here": (i == 3 and hist >= 7),
+                "vs_normal": round(rnd.uniform(0.7, 3.2), 2) if hist >= 7 else None,
+                "people_vs_normal": round(rnd.uniform(0.8, 2.4), 2) if hist >= 7 else None, "new_here": (i == 3 and hist >= 7),
                 "headlines_3d": rnd.choice([0, 0, 2, 5, 14]), "vs_spy_5d": g(4)} for i, t in enumerate(talk[k][:5])]
         pop.sort(key=lambda p: -p["authors"])
         posts = [{"title": tt, "score": rnd.randint(40, 4000), "comments": rnd.randint(20, 900), "flair": (flairs.get(k) or [""])[0],

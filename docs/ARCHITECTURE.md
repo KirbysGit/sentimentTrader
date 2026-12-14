@@ -1062,8 +1062,13 @@ when the site changes (or by hand).
   self-labelled bullish share. **Bluesky**: loudest, rising, and names found only by the broad phrase search (not on
   the watch list). **News**: publishers, share of roundups and analyst notes, most covered, and "the crowd got there
   first": names with 3+ Reddit posts in 2+ subreddits in the 5 days before their first real headline. Display only,
-  hand-set constants at the top of `sources.py`; saved to `data/reports/sources.json` for site-only rebuilds (same
-  rule as the Market page). Only public post titles leave the snapshot (no bodies, no author ids).
+  hand-set constants at the top of `sources.py`; saved to `data/reports/sources.json` (temp file, then swapped in) for
+  site-only rebuilds (same rule as the Market page). **Cutoff:** everything (posts, messages, headlines) stops at
+  6 PM New York on the last priced session, so a run GitHub starts the next morning doesn't mix next-morning talk into
+  the night's report. **People:** a post with no author on file (core posts from before the archive, deleted
+  accounts) never counts as a person; "people vs normal" is shown only where a subreddit has 7+ days of authors.
+  Only public post titles leave the snapshot (Reddit titles from the title field; no bodies, no author ids, no
+  Bluesky text).
 - **Company logos (2026-12-13).** `src/n_dashboard/logos.py` picks the tickers the site lists (your holdings and
   look-through names first, then paper orders, picks, leads, discovery, Reddit and news; at most 160, not the
   graph's hundreds), fetches each logo from `nvstly/icons` on GitHub (free, no key, transparent PNGs for most NYSE
