@@ -440,6 +440,38 @@ def email_worthy(alerts: pd.DataFrame) -> pd.DataFrame:
     return alerts[keep & big].reset_index(drop=True)
 
 
+CONC = __import__("re").compile(r"^(sector|theme) (.+) is (\d+)% of the account.*above (\d+)%")
+
+
+def email_model(a: pd.DataFrame, site_url: str = "", today: Optional[pd.Timestamp] = None) -> dict:
+    """The Scrip email (src/n_dashboard/email_html.py) for the heads-ups that need Colin."""
+    today = (today or pd.Timestamp.now()).normalize()
+    conc, moves = [], []
+    for r in a.itertuples():
+        if r.kind == "concentration":
+            m = CONC.match(str(r.detail))
+            conc.append({"key": m.group(2), "value": f"{m.group(3)}%", "note": f"{m.group(1)}, above your {m.group(4)}% limit, funds looked through"}
+                        if m else {"key": "Your account", "value": "", "note": r.detail})
+        else:
+            pct = str(r.detail).split(" ")[0]
+            moves.append({"key": r.ticker, "value": pct, "tone": "neg" if pct.startswith("-") else "pos", "mono": True,
+                          "note": "vs SPY over 5 days"})
+    shown = (conc + moves)[:EMAIL_MAX_LINES]
+    sections = []
+    if [x for x in shown if x in conc]:
+        sections.append({"label": "Concentration", "rows": [x for x in shown if x in conc]})
+    if [x for x in shown if x in moves]:
+        sections.append({"label": f"Big moves, {BIG_MOVE_EMAIL_PCT:.0f}%+ vs SPY", "rows": [x for x in shown if x in moves]})
+    n_more = len(conc) + len(moves) - len(shown)
+    bits = ([f"{len(conc)} concentration"] if conc else []) + ([f"{len(moves)} big move{'s' if len(moves) != 1 else ''}"] if moves else [])
+    return {"status": "warning", "eyebrow": f"Your holdings, {today:%b %d}",
+            "title": "Your holdings need a look",
+            "lead": " and ".join(bits) + " since the last email." + (f" {n_more} more on the dashboard." if n_more > 0 else ""),
+            "sections": sections, "links": [("Open Portfolio", f"{site_url}#holdings" if site_url else "")],
+            "footer": "Watch only, nothing was traded. Smaller heads-ups (news, earnings dates, sector swings) are on the "
+                      "Portfolio page, not in email."}
+
+
 last_emailed: List[tuple] = []     # (ticker, kind) of the last send_email() call, for the agent log
 
 
@@ -454,18 +486,9 @@ def send_email(alerts: List[dict], site_url: str = "", today: Optional[pd.Timest
         return "nothing on your holdings needs an email (all heads-ups are on the dashboard and in the agent log)"
     today = (today or pd.Timestamp.now()).normalize()
     a = a.sort_values("kind", key=lambda k: k != "concentration").reset_index(drop=True)
-    shown = a.head(EMAIL_MAX_LINES)
-    lines = [f"{'Your account' if r.ticker == 'ACCOUNT' else r.ticker}: {r.detail}" for r in shown.itertuples()]
-    if len(a) > len(shown):
-        lines.append(f"+{len(a) - len(shown)} more on the dashboard")
-    msg = EmailMessage()
-    msg["Subject"] = f"SentimentTrader: your holdings need a look ({', '.join(a['ticker'].replace('ACCOUNT', 'account').unique()[:4])})"
-    msg["From"], msg["To"] = cfg["ALERT_SMTP_USER"], cfg["ALERT_EMAIL_TO"]
-    msg.set_content("Watch only, nothing was traded.\n\n" + "\n".join(lines) + (f"\n\nDashboard: {site_url}#holdings" if site_url else ""))
-    smtp_cls = smtp_cls or smtplib.SMTP_SSL
-    with smtp_cls(cfg["host"], cfg["port"], timeout=30) as s:
-        s.login(cfg["ALERT_SMTP_USER"], cfg["ALERT_SMTP_PASS"])
-        s.send_message(msg)
+    from . import email_html as E
+    subject = f"Scrip: your holdings need a look ({', '.join(a['ticker'].replace('ACCOUNT', 'account').unique()[:4])})"
+    E.send(subject, email_model(a, site_url, today), smtp_cls)
     _private().mkdir(parents=True, exist_ok=True)
     p = _private() / "alerts_sent.csv"
     row = a[["ticker", "kind"]].assign(date=today.date().isoformat())[["date", "ticker", "kind"]]

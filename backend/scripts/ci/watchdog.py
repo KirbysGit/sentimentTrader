@@ -23,11 +23,9 @@ from __future__ import annotations
 
 import json
 import os
-import smtplib
 import sys
 import urllib.request
 from datetime import datetime, timedelta, timezone
-from email.message import EmailMessage
 from typing import Callable, List, Optional
 
 WORKFLOW = "nightly.yml"
@@ -91,19 +89,17 @@ def github_api(repo: str, token: str):
     return call
 
 
-def send_email(subject: str, body: str, smtp_cls=None) -> str:
-    c = {k: (os.getenv(k) or "").strip() for k in ("ALERT_SMTP_USER", "ALERT_SMTP_PASS", "ALERT_EMAIL_TO")}
-    if not all(c.values()):
-        return "email off (ALERT_SMTP_USER / ALERT_SMTP_PASS / ALERT_EMAIL_TO not set)"
-    msg = EmailMessage()
-    msg["Subject"], msg["From"], msg["To"] = subject, c["ALERT_SMTP_USER"], c["ALERT_EMAIL_TO"]
-    msg.set_content(body)
-    host = (os.getenv("ALERT_SMTP_HOST") or "smtp.gmail.com").strip()
-    port = int(os.getenv("ALERT_SMTP_PORT") or 465)
-    with (smtp_cls or smtplib.SMTP_SSL)(host, port, timeout=30) as s:
-        s.login(c["ALERT_SMTP_USER"], c["ALERT_SMTP_PASS"])
-        s.send_message(msg)
-    return "emailed"
+def send_email(subject: str, problems: List[str], repo: str, smtp_cls=None) -> str:
+    """A Scrip email (src/n_dashboard/email_html.py: standard library only, so no install is needed here)."""
+    sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2]))
+    from src.n_dashboard import email_html as E
+    model = {"status": "failed", "eyebrow": f"Watchdog, {datetime.now(timezone.utc):%b %d}",
+             "title": "The nightly run was missed or broke early",
+             "lead": "Its own checks never ran, so this is the only heads-up. Re-run by hand: Actions > nightly > Run workflow.",
+             "sections": [{"label": "What the watchdog saw", "rows": [{"key": p, "value": ""} for p in problems]}],
+             "links": [("Nightly runs", f"https://github.com/{repo}/actions/workflows/{WORKFLOW}")],
+             "footer": "You get email only when something needs you."}
+    return E.send(subject, model, smtp_cls)
 
 
 def main() -> int:
@@ -124,11 +120,8 @@ def main() -> int:
         return 0
     for p in problems:
         print(f"::error::{p}")
-    body = ("The nightly SentimentTrader run needs a look:\n\n" + "\n".join(f"- {p}" for p in problems)
-            + f"\n\nRuns: https://github.com/{repo}/actions/workflows/{WORKFLOW}"
-            + "\nRe-run by hand: Actions > nightly > Run workflow.")
     try:
-        print("heads-up: " + send_email("SentimentTrader: nightly run missed or broken", body))
+        print("heads-up: " + send_email("Scrip: nightly run missed or broken", problems, repo))
     except Exception as ex:
         print(f"::warning::watchdog email failed: {type(ex).__name__}: {str(ex)[:200]}")
     return 1

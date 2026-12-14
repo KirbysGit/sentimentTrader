@@ -14,6 +14,11 @@ from src.a_social import stocktwits as ST
 from src.a_social import tags as T
 
 
+def E_body(msg):
+    from src.n_dashboard.email_html import body_text
+    return body_text(msg)
+
+
 @pytest.fixture
 def store(tmp_path, monkeypatch):
     monkeypatch.setattr(A, "archive_dir", tmp_path / "social_archive")
@@ -354,8 +359,10 @@ def test_weekly_digest_due_on_sunday_counts_and_flags(store, tmp_path, monkeypat
     monkeypatch.setenv("ALERT_EMAIL_TO", "me@example.com")
     res = D.maybe_send(sunday, smtp_cls=SMTP)
     assert "emailed" in res and len(sent) == 1
-    body = sent[0].get_content()
-    assert len(body.strip().splitlines()) <= 6                                  # short: the detail is in the agent log
+    body = E_body(sent[0])
+    assert len([x for x in body.splitlines() if x.strip()]) <= 12              # short: the detail is in the agent log
+    html_part = sent[0].get_body(("html",)).get_content()
+    assert "Scrip" in html_part and "<table" in html_part and "prefers-color-scheme: dark" in html_part
     assert "social x1" in body and "a night collected 0 Reddit posts" in body and "agent_digest.json" in body
     assert "stocktwits" not in body                                             # blocked 2 runs: not 3 running yet
     assert D.maybe_send(sunday, smtp_cls=SMTP) == "weekly digest not due"     # once a week
@@ -646,7 +653,7 @@ def test_health_emails_streaks_but_not_warnings(store, tmp_path, monkeypatch):
     assert health.alert(warn, smtp_cls=SMTP).startswith("no heads-up") and not sent
     st = [{"source": "social", "subject": "stocktwits", "nights": 3, "detail": "stocktwits collector blocked 3 nights running"}]
     assert health.alert(warn, smtp_cls=SMTP, streaks=st).startswith("emailed")
-    assert "stocktwits broken 3 nights" in sent[0]["Subject"] and "Yahoo" not in sent[0].get_content()
+    assert "stocktwits broken 3 nights" in sent[0]["Subject"] and "Yahoo" not in E_body(sent[0])
 
 
 def test_agent_digest_keeps_holdings_out_of_the_public_copy(store, tmp_path, monkeypatch):

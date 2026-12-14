@@ -99,14 +99,26 @@ def build(today: Optional[pd.Timestamp] = None) -> Dict[str, object]:
     if posts and posts.get("lowest", 1) == 0:
         attention.append("a night collected 0 Reddit posts")
     failed = ", ".join(f"{k} x{v}" for k, v in sorted(ev["failed"].items()))
-    lines = [f"Week to {today.date()}: {ev['runs']} nights ran, " + (f"failed steps: {failed}." if failed else "no step failed.")]
     stored = int(sum(soc["rows"].values()))
-    lines.append(f"Stored {stored:,} social rows" + (f" and {posts['total']:,} Reddit posts" if posts else "") + ".")
-    lines.append("Needs a look: " + "; ".join(attention[:3]) if attention else "Nothing needs you.")
-    lines.append("Detail for an agent: data/reports/agent_digest.json (and the run's agent-digest artifact).")
     level = "attention" if attention else "ok"
-    return {"subject": f"SentimentTrader weekly: {'needs a look' if level != 'ok' else 'all fine'}",
-            "lines": lines, "level": level, "date": today.date().isoformat()}
+    rows = [{"key": "Nights run", "value": f"{ev['runs']}"},
+            {"key": "Steps that failed", "value": failed or "none", "tone": "bad" if failed else None},
+            {"key": "Social rows stored", "value": f"{stored:,}", "note": "storage only, feeds nothing live yet"}]
+    if posts:
+        rows.insert(1, {"key": "Reddit posts", "value": f"{posts['total']:,}", "note": f"lowest night {posts['lowest']:,}"})
+    model = {"status": "warning" if attention else "ok", "eyebrow": f"Week to {today:%b %d}",
+             "title": "Nothing needs you this week" if not attention else
+                      ("One thing needs a look" if len(attention) == 1 else f"{len(attention)} things need a look"),
+             "sections": ([{"label": "Needs a look", "rows": [{"key": a, "value": ""} for a in attention[:3]]}] if attention else [])
+                         + [{"label": "The week", "rows": rows}],
+             "links": [], "footer": "Detail for an agent: data/reports/agent_digest.json and the nightly run's "
+                                    "agent-digest artifact. Counts only, no picks or P&L."}
+    lines = [f"Week to {today.date()}: {ev['runs']} nights ran, " + (f"failed steps: {failed}." if failed else "no step failed."),
+             f"Stored {stored:,} social rows" + (f" and {posts['total']:,} Reddit posts" if posts else "") + ".",
+             ("Needs a look: " + "; ".join(attention[:3])) if attention else "Nothing needs you.",
+             "Detail for an agent: data/reports/agent_digest.json (and the run's agent-digest artifact)."]
+    return {"subject": f"Scrip weekly: {'needs a look' if level != 'ok' else 'all fine'}",
+            "lines": lines, "model": model, "level": level, "date": today.date().isoformat()}
 
 
 def maybe_send(today: Optional[pd.Timestamp] = None, site_url: str = "", smtp_cls=None, force: bool = False,
@@ -119,7 +131,9 @@ def maybe_send(today: Optional[pd.Timestamp] = None, site_url: str = "", smtp_cl
     paths.reports_dir.mkdir(parents=True, exist_ok=True)
     (paths.reports_dir / "digest_latest.md").write_text("# " + d["subject"] + "\n\n" + "\n".join(d["lines"]) + "\n",
                                                        encoding="utf-8")
-    from .health import send_email
-    res = send_email(d["subject"], d["lines"], site_url, smtp_cls) if send else "email skipped (--no-email)"
+    from . import email_html as E
+    if site_url:
+        d["model"]["links"] = [("Open Scrip", site_url), ("This run", E.run_url())]
+    res = E.send(d["subject"], d["model"], smtp_cls) if send else "email skipped (--no-email)"
     _state_path().write_text(json.dumps({"last_sent": d["date"], "result": res}))
     return f"weekly digest written; {res}"

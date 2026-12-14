@@ -16,6 +16,11 @@ from src.n_dashboard import export as X
 backend = Path(__file__).resolve().parents[1]
 
 
+
+def E_body(msg):
+    from src.n_dashboard.email_html import body_text
+    return body_text(msg)
+
 def _setup(tmp, monkeypatch):
     monkeypatch.delenv("RTSA_LOGOS", raising=False)   # no network in tests: logos come from the (empty) cache only
     from src.n_dashboard import logos
@@ -251,7 +256,7 @@ def test_holdings_section_alerts_and_graph_nodes(tmp_path, monkeypatch):
                          {"ticker": "AAA", "kind": "big_move", "level": "WARN", "detail": "+12.0% vs SPY over 5 days"},
                          {"ticker": "ZZZ", "kind": "news_burst", "level": "INFO", "detail": "12 headlines in 3 days"}]
     assert H.send_email(big, "https://x/", today=today, smtp_cls=FakeSMTP) == "emailed 1 heads-ups"
-    body = sent[0].get_content()
+    body = E_body(sent[0])
     assert "ZZZ" in sent[0]["Subject"] and "Watch only" in body and "-23.3%" in body
     assert "AAA" not in body and "headlines" not in body and H.last_emailed == [("ZZZ", "big_move")]
     assert H.send_email(big, today=today + pd.Timedelta(days=1), smtp_cls=FakeSMTP).startswith("nothing on your holdings")

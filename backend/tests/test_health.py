@@ -13,6 +13,11 @@ from src.n_dashboard import health as H
 backend = Path(__file__).resolve().parents[1]
 
 
+def E_body(msg):
+    from src.n_dashboard.email_html import body_text
+    return body_text(msg)
+
+
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     for name in ("reports_dir", "market_dir", "pipeline_dir", "trading_dir"):
@@ -88,7 +93,7 @@ def test_alert_emails_only_on_fail(env, monkeypatch):
         def send_message(self, m): sent.append(m)
     assert "emailed" in H.alert(H.assess(started="20261208_080000", log_text=LOGIN_FAIL_LOG), smtp_cls=FakeSMTP)
     assert "reddit posts" in sent[0]["Subject"] or "collection" in sent[0]["Subject"]
-    assert "401" in sent[0].get_content()
+    assert "401" in E_body(sent[0])
     ok = {"problems": [{"check": "x", "level": "WARN", "detail": "y"}]}
     assert "no heads-up" in H.alert(ok, smtp_cls=FakeSMTP) and len(sent) == 1
 
@@ -169,3 +174,17 @@ def test_paper_orders_empty_log_is_fine(env):
 def test_paper_orders_old_log_without_window_column(env):
     pd.DataFrame({"run_id": ["20261208_081500"], "status": ["hold"]}).to_csv(env / "trading_dir" / "paper_runs.csv", index=False)
     assert H.paper_rows("") == []
+
+
+def test_scrip_email_has_html_and_plain_text_and_escapes():
+    from src.n_dashboard import email_html as E
+    m = {"status": "warning", "eyebrow": "Your holdings, Dec 13", "title": "Your holdings need a look",
+         "sections": [{"label": "Big moves", "rows": [{"key": "<b>APLD</b>", "value": "-23.3%", "tone": "neg", "mono": True,
+                                                       "note": "vs SPY over 5 days"}]}],
+         "links": [("Open Portfolio", "https://x/#holdings"), ("This run", "")], "footer": "Watch only."}
+    msg = E.message("Scrip: test", m, "a@example.com", "b@example.com")
+    plain, page = E.body_text(msg), msg.get_body(("html",)).get_content()
+    assert "NEEDS A LOOK: Your holdings need a look" in plain and "<b>APLD</b>: -23.3% (vs SPY over 5 days)" in plain
+    assert "&lt;b&gt;APLD&lt;/b&gt;" in page and "<b>APLD</b>" not in page           # escaped in HTML
+    assert E.LIGHT["neg"] in page and "▲" in page and "Needs a look" in page            # red only on the return, status has a shape + word
+    assert "This run" not in page and "https://x/#holdings" in page                    # empty links dropped

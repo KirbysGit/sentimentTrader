@@ -229,43 +229,37 @@ def load_latest() -> Optional[Dict[str, object]]:
 
 # ---- the heads-up -------------------------------------------------------------------------------
 
-def send_email(subject: str, lines: List[str], site_url: str = "", smtp_cls=None) -> str:
-    """Same optional SMTP secrets as the holdings heads-ups (ALERT_SMTP_USER / ALERT_SMTP_PASS / ALERT_EMAIL_TO)."""
-    from src.n_dashboard.holdings import email_config
-    import smtplib
-    cfg = email_config()
-    if not cfg:
-        return "email off (ALERT_SMTP_USER / ALERT_SMTP_PASS / ALERT_EMAIL_TO not set)"
-    msg = EmailMessage()
-    msg["Subject"] = subject
-    msg["From"], msg["To"] = cfg["ALERT_SMTP_USER"], cfg["ALERT_EMAIL_TO"]
-    run_url = ""
-    if os.getenv("GITHUB_REPOSITORY") and os.getenv("GITHUB_RUN_ID"):
-        run_url = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
-    body = "\n".join(lines) + (f"\n\nThis run: {run_url}" if run_url else "") + (f"\nDashboard: {site_url}#runs" if site_url else "")
-    msg.set_content(body)
-    smtp_cls = smtp_cls or smtplib.SMTP_SSL
-    with smtp_cls(cfg["host"], cfg["port"], timeout=30) as s:
-        s.login(cfg["ALERT_SMTP_USER"], cfg["ALERT_SMTP_PASS"])
-        s.send_message(msg)
-    return f"emailed: {subject}"
-
-
 def alert(h: Dict[str, object], site_url: str = "", smtp_cls=None, streaks: Optional[List[dict]] = None) -> str:
     """Email only when something needs Colin: a FAIL tonight, or something broken several nights running (streaks,
-    from src/n_dashboard/agent_log.py). WARNs go to the dashboard, the run summary and the agent log, not email."""
+    from src/n_dashboard/agent_log.py). WARNs go to the dashboard, the run summary and the agent log, not email.
+    Sent as a Scrip email (src/n_dashboard/email_html.py)."""
+    from . import email_html as E
     fails = [r for r in h.get("problems", []) if r["level"] == "FAIL"]
     streaks = streaks or []
     if not fails and not streaks:
         return "no heads-up needed" + (f" ({len(h.get('problems', []))} warning(s) on the dashboard)" if h.get("problems") else "")
     if fails:
-        subject = f"SentimentTrader: nightly run problem ({fails[0]['check']}" + (f" +{len(fails) - 1} more" if len(fails) > 1 else "") + ")"
-        lines = ["Tonight's nightly run needs a look. Nothing was traded because of this message; the run carried on where it could.", ""]
-        lines += [f"[{r['level']}] {r['check']}: {r['detail']}" for r in fails]
+        subject = f"Scrip: nightly run problem ({fails[0]['check']}" + (f" +{len(fails) - 1} more" if len(fails) > 1 else "") + ")"
+        title = "Tonight's run had a problem" if len(fails) == 1 else f"Tonight's run had {len(fails)} problems"
     else:
-        subject = f"SentimentTrader: {streaks[0]['subject']} broken {streaks[0]['nights']} nights running" + (
+        subject = f"Scrip: {streaks[0]['subject']} broken {streaks[0]['nights']} nights running" + (
             f" (+{len(streaks) - 1} more)" if len(streaks) > 1 else "")
-        lines = ["Something has been broken several nights in a row. Nothing was traded because of this message.", ""]
+        title = f"{streaks[0]['subject']} has been broken {streaks[0]['nights']} nights running" if len(streaks) == 1 \
+            else f"{len(streaks)} things have been broken several nights running"
+    sections = []
+    if fails:
+        sections.append({"label": "Tonight", "rows": [{"key": r["check"], "value": "failed", "tone": "bad", "note": r["detail"]}
+                                                       for r in fails]})
     if streaks:
-        lines += ([""] if fails else []) + ["Broken several nights running:"] + [f"  {s['detail']}" for s in streaks]
-    return send_email(subject, lines, site_url, smtp_cls)
+        sections.append({"label": "Broken several nights running",
+                         "rows": [{"key": s["subject"], "value": f"{s['nights']} nights", "tone": "warn", "note": s["detail"]}
+                                  for s in streaks]})
+    day = str(h.get("generated_at", ""))[:10]
+    model = {"status": "failed" if fails else "warning",
+             "eyebrow": f"Nightly run, {pd.Timestamp(day):%b %d}" if day else "Nightly run",
+             "title": title, "lead": "Nothing was traded because of this email. The run carried on where it could.",
+             "sections": sections,
+             "links": [("Open Scrip", f"{site_url}#runs" if site_url else ""), ("This run", E.run_url())],
+             "footer": "You get email only when something needs you. Everything else is in the agent log "
+                       "(data/reports/agent_digest.json)."}
+    return E.send(subject, model, smtp_cls)
