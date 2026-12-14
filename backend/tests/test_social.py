@@ -672,3 +672,25 @@ def test_agent_digest_keeps_holdings_out_of_the_public_copy(store, tmp_path, mon
     assert "NVDA" not in json.dumps(pub) and "SMR" not in json.dumps(pub)
     rj = full["research_jobs"]["bluesky_backfill"]
     assert rj["last_status"] == "paused" and rj["rows"] == 5902 and "bluesky_backfill" not in full["social"]["nightly_status"]
+
+
+def test_bluesky_backfill_skips_a_week_on_502_and_pauses_on_a_run_of_them(store, monkeypatch):
+    waits = []
+    monkeypatch.setattr(B, "_sleep", waits.append)
+
+    class Flaky(BskySession):
+        def get(self, url, params=None, headers=None, timeout=None):
+            self.calls.append((url, dict(params or {}), {}))
+            if params.get("since", "").startswith("2026-03-09"):         # one week Bluesky can't answer
+                return Resp(502)
+            return Resp(data={"posts": [_bsky_post(f"at://p/{params['since']}", f"{params['q']} up")]})
+    r = B.backfill("2026-03-02", "2026-03-22", ["GME"], session=Flaky())
+    assert r["status"] == "ok" and "1 ticker-weeks skipped" in r["detail"] and waits == list(B.SERVER_WAITS)
+    assert r["left"] == 1 and "GME:2026-03-09" not in A.load_state("bluesky_backfill")["done"]
+
+    class Down(BskySession):
+        def get(self, url, params=None, headers=None, timeout=None):
+            self.calls.append((url, dict(params or {}), {}))
+            return Resp(502)
+    r = B.backfill("2026-04-06", "2026-06-29", ["AMC"], session=Down())
+    assert r["status"] == "paused" and "resume next run" in r["detail"]

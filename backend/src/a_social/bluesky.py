@@ -53,6 +53,14 @@ class RateLimited(Blocked):
     """Bluesky's rate limit outlasted what this run may wait: not broken, just stop and resume next run."""
 
 
+class ServerError(Blocked):
+    """Bluesky kept answering 5xx (502s from its search service were seen Dec 14 2026): its side, usually passing."""
+
+
+SERVER_WAITS = (5, 15, 45)     # seconds between retries of a 5xx answer
+SKIP_STREAK = 5               # backfill: this many ticker-weeks in a row failing with 5xx -> stop (paused)
+
+
 _sleep = time.sleep      # tests replace this
 
 
@@ -112,9 +120,9 @@ class Client:
                 continue
             if r.status_code >= 500:
                 n_5xx += 1
-                if n_5xx > 3 or (deadline is not None and time.time() > deadline):
-                    raise Blocked(f"server errors (HTTP {r.status_code})")
-                _sleep(3 * n_5xx)
+                if n_5xx > len(SERVER_WAITS) or (deadline is not None and time.time() + SERVER_WAITS[n_5xx - 1] > deadline):
+                    raise ServerError(f"server errors (HTTP {r.status_code})")
+                _sleep(SERVER_WAITS[n_5xx - 1])
                 continue
             if not r.ok:
                 raise Blocked(f"HTTP {r.status_code}: {r.text[:80]}")
@@ -253,7 +261,7 @@ def collect(budget_s: float = 600, max_tickers: int = 120, session=None, pause: 
                 # one window per query: an older debt keeps its start and grows to cover tonight's unread part too
                 gaps[q] = [min(prev[0], since), max(prev[1], unread_until)] if prev else [since, unread_until]
             time.sleep(pause)
-    except RateLimited as ex:
+    except (RateLimited, ServerError) as ex:
         status, detail = ("paused" if not rows else "partial"), str(ex)
     except Blocked as ex:
         status, detail = ("blocked" if not rows else "partial"), str(ex)
@@ -281,7 +289,7 @@ def backfill(start: str, end: str, tickers: List[str], budget_s: float = 3600, p
     partial: Dict[str, str] = dict(st.get("partial", {}))
     cl = Client(session)
     rows: List[Dict] = []
-    status, detail, n_w = "ok", "", 0
+    status, detail, n_w, skipped, streak = "ok", "", 0, 0, 0
     weeks = pd.date_range(pd.Timestamp(start), pd.Timestamp(end), freq="7D")
     try:
         for t in tickers:
@@ -293,8 +301,16 @@ def backfill(start: str, end: str, tickers: List[str], budget_s: float = 3600, p
                     raise TimeoutError
                 w1 = min(w0 + pd.Timedelta(days=7), pd.Timestamp(end) + pd.Timedelta(days=1))
                 upper = partial.get(key) or w1.strftime("%Y-%m-%dT00:00:00Z")
-                got, _, unread = _run_query(cl, f"${t}", w0.strftime("%Y-%m-%dT00:00:00Z"), upper,
-                                            pages_per_week, backfill=True, deadline=t0 + budget_s)
+                try:
+                    got, _, unread = _run_query(cl, f"${t}", w0.strftime("%Y-%m-%dT00:00:00Z"), upper,
+                                                pages_per_week, backfill=True, deadline=t0 + budget_s)
+                except ServerError:
+                    # one query Bluesky can't answer right now: leave this week for a later run and move on
+                    skipped, streak = skipped + 1, streak + 1
+                    if streak >= SKIP_STREAK:
+                        raise
+                    continue
+                streak = 0
                 rows += got
                 if unread and unread < upper:
                     partial[key] = unread          # resume this week below `unread` next run
@@ -309,10 +325,12 @@ def backfill(start: str, end: str, tickers: List[str], budget_s: float = 3600, p
                     A.save_state("bluesky_backfill", st)
     except TimeoutError:
         detail = "budget used (resume next run)"
-    except RateLimited as ex:
+    except (RateLimited, ServerError) as ex:
         status, detail = "paused", f"{ex}; resume next run"
     except Blocked as ex:
         status, detail = "blocked", str(ex)
+    if skipped:
+        detail = "; ".join(x for x in (detail, f"{skipped} ticker-weeks skipped on server errors (retried next run)") if x)
     n = A.write_rows("bluesky", rows) if rows else 0
     st["done"], st["partial"] = sorted(done), partial
     A.save_state("bluesky_backfill", st)
