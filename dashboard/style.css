@@ -453,3 +453,51 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); 
 @media (max-width: 560px) { .src-bars li { grid-template-columns: 120px minmax(0, 1fr) 36px; } }
 .nowrap { white-space: nowrap; }
 @media (max-width: 560px) { .src-tabs { flex-wrap: wrap; } .src-tabs .muted { display: none; } }
+
+/* Coach (coach.js): a side panel, not a modal. The page stays usable; Esc closes. Slides 200 ms, off under reduced motion. */
+.coach-btn { border: 0; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); color: var(--ink); font: inherit; font-size: 12.5px; font-weight: 550; padding: 5px 11px; border-radius: 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; }
+.coach-btn:hover, .coach-btn[aria-expanded="true"] { box-shadow: inset 0 0 0 1px var(--accent); }
+.coach-btn .n:empty { display: none; }
+.coach-btn .n { font-size: 11px; min-width: 18px; padding: 0 5px; line-height: 18px; text-align: center; border-radius: 5px; background: var(--warn); color: #0B1220; font-variant-numeric: tabular-nums; }
+.coach { position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 100vw); z-index: 40; background: var(--surface); border-left: 1px solid var(--border); display: flex; flex-direction: column; transform: translateX(16px); opacity: 0; transition: transform .2s ease, opacity .2s ease; }
+.coach.on { transform: none; opacity: 1; }
+.coach .c-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 16px 18px 12px; border-bottom: 1px solid var(--hair); }
+.coach .c-head h2 { font-size: 16px; margin: 0; outline: none; }
+.coach .c-head p { margin: 3px 0 0; color: var(--ink-2); font-size: 12px; }
+.coach .c-scroll { overflow-y: auto; padding: 14px 18px 24px; flex: 1; }
+.coach .c-lead { font-size: 13.5px; line-height: 1.5; margin: 0 0 12px; }
+.coach .c-list { border-top: 1px solid var(--hair); }
+.c-item { border-bottom: 1px solid var(--hair); }
+.c-item summary { list-style: none; display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; padding: 11px 0; cursor: pointer; font-size: 13.5px; border-radius: 6px; }
+.c-item summary::-webkit-details-marker { display: none; }
+.c-item summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.c-item .c-t { display: flex; gap: 8px; align-items: flex-start; min-width: 0; }
+.c-item .c-t b { font-weight: 550; }
+.c-item .why { display: block; color: var(--ink-2); font-size: 12.5px; margin-top: 1px; }
+.c-item[open] summary .why { color: var(--ink); }
+.c-body { padding: 0 0 14px 28px; font-size: 13px; line-height: 1.5; }
+.c-body > p { margin: 0 0 10px; }
+.c-body h3, .coach .c-sec { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-3); margin: 12px 0 6px; }
+.coach .c-sec { margin-top: 20px; }
+.opts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.opts li { border: 1px solid var(--hair); border-radius: 8px; padding: 8px 10px; }
+.opts li.dflt { border-color: var(--accent); }
+.opts .opt-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.opts .opt-h b { font-weight: 600; font-size: 13px; }
+.opts .tag { font-size: 11px; color: var(--accent); font-weight: 600; }
+.opts p { margin: 2px 0 4px; }
+.opts dl { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 2px 8px; margin: 0; font-size: 12px; color: var(--ink-2); }
+.opts dt { color: var(--ink-3); }
+.opts dd { margin: 0; }
+.c-note { color: var(--ink-2); font-size: 12.5px; margin: 10px 0 0 !important; }
+.c-note b { color: var(--ink); font-weight: 600; }
+.c-log { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.c-log:empty { display: none; }
+.c-log p { margin: 0; font-size: 13px; line-height: 1.5; padding: 7px 10px; border-radius: 8px; max-width: 92%; }
+.c-log .q { align-self: flex-end; background: var(--surface-2); color: var(--ink); }
+.c-log .a { align-self: flex-start; border: 1px solid var(--hair); }
+.c-chips { display: flex; flex-direction: column; gap: 8px; }
+.c-grp { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.c-grp .lbl { font-size: 11.5px; color: var(--ink-3); width: 100%; font-family: var(--mono, ui-monospace, monospace); }
+@media (prefers-reduced-motion: reduce) { .coach { transition: none; transform: none; } }
+@media (max-width: 640px) { .coach-btn { padding: 5px 8px; } }
