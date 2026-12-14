@@ -4,7 +4,7 @@
    The panel is not a modal: the page stays usable behind it, Esc closes it, and it never trades anything.
    Uses app.js helpers (esc, logo, ICON, WORD, $, isNum, fx, money0, shortDate); called only after app.js loaded. */
 
-const COACH = { open: false, opened: null, log: [] };
+const COACH = { open: false, opened: null, log: [], from: null };
 const coachData = () => DATA?.holdings?.coach || null;
 const coachOk = () => { const c = coachData(); return !!(c && !c.error && (c.items || c.plan)); };
 
@@ -23,6 +23,7 @@ function coachInit() {
 function coachOpen(itemId = null) {
   if (!coachOk()) return;
   const el = $("#coach");
+  if (!COACH.open) COACH.from = document.activeElement;   // focus goes back here on close (the panel never traps it)
   COACH.open = true;
   COACH.opened = itemId || COACH.opened;
   el.hidden = false;
@@ -40,7 +41,9 @@ function coachClose() {
   el.classList.remove("on");
   $("#coach-btn")?.setAttribute("aria-expanded", "false");
   setTimeout(() => { if (!COACH.open) el.hidden = true; }, REDUCED.matches ? 0 : 200);
-  $("#coach-btn")?.focus();
+  const back = COACH.from && document.contains(COACH.from) && COACH.from !== document.body ? COACH.from : $("#coach-btn");
+  back?.focus();
+  COACH.from = null;
 }
 
 function coachOption(o) {
@@ -77,7 +80,7 @@ function coachRender() {
   groups.sort((a, b) => (b[0] === "Your account") - (a[0] === "Your account"));
   el.innerHTML = `
     <div class="c-head">
-      <div><h2 tabindex="-1">Coach</h2><p>${thru ? `Based on the ${esc(shortDate(thru))} close. ` : ""}Suggestions, not orders. Nothing here trades.</p></div>
+      <div><h2 tabindex="-1">Coach</h2><p>${thru ? `Prices through the ${esc(shortDate(thru))} close; weights from your last Fidelity export. ` : ""}Suggestions, not orders. Nothing here trades.</p></div>
       <button class="icon-btn" id="coach-x" aria-label="Close the coach" title="Close (Esc)"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
     </div>
     <div class="c-scroll">
@@ -122,6 +125,7 @@ function coachPlanCard() {
   const lvl = (v) => (isNum(v) ? money(v) : `<span class="muted">–</span>`);
   return `<div class="card flush" style="margin-top:16px"><div class="sec-h" style="padding:0 20px"><h2>Your plan</h2><button class="chip" id="coach-open-2">Open the coach</button></div>
     <p class="sub">Levels worked out ahead of time, so a move meets a decision already made. Set them once as price alerts in Fidelity.
+      Values and weights are from your last Fidelity export; <b>Last</b> is the latest close in the nightly price file${c.no_prices?.length ? ` (none here for ${esc(c.no_prices.join(", "))})` : ""}.
       <b>Add below</b> is the 200-day average (only while a stock is under ${fx(c.rules?.["name_target_%"], 0)}% of the account), <b>trim above</b> is where it would reach ${fx(c.rules?.["name_cap_%"], 0)}%, <b>review below</b> is a drop bigger than its normal swings. Not orders.</p>
     ${table([{ k: "ticker", label: "Ticker", fmt: tkCell }, { k: "price", label: "Last", n: true, fmt: (v) => money(v) }, { k: "weight_%", label: "Weight", n: true, fmt: (v) => fx(v, 1) + "%" },
       { k: "add_below", label: "Add below", n: true, fmt: lvl }, { k: "trim_above", label: "Trim above", n: true, fmt: (v, r) => (isNum(v) ? (isNum(r.price) && v > 2 * r.price ? `<span class="small muted" title="${esc(money(v))}">more than 2× away</span>` : money(v)) : r["weight_%"] >= (c.rules?.["name_cap_%"] ?? 20) ? `<span class="small">over now</span>` : lvl(v)) },

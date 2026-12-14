@@ -42,37 +42,34 @@ BUILD_X, BUILD_MIN = 2.0, 3.0   # crowd talk building: last 7 days' daily averag
 
 # ---- prices ---------------------------------------------------------------------------------------------------
 
-def price_history(tickers: List[str], lookup: bool = True, days: int = 400) -> Dict[str, pd.Series]:
-    """Daily closes (adjusted) for the names held: the nightly price file first, free Yahoo closes for the rest."""
+def price_history(tickers: List[str], lookup: bool = False, days: int = 400) -> Dict[str, pd.Series]:
+    """Daily closes for the names held, from the nightly price file only (never a live lookup: asking a third
+    party about these tickers would leak the holdings). The series is split/dividend-adjusted for the shape and
+    rescaled so its last value is the real (unadjusted) close, so levels are prices you can type into a broker
+    alert. `lookup` is accepted for symmetry with holdings.py and ignored."""
     out: Dict[str, pd.Series] = {}
     want = set(tickers)
-    if want and paths.prices_path.exists():
-        try:
-            parts = []
-            for ch in pd.read_csv(paths.prices_path, usecols=lambda c: c in ("date", "ticker", "close", "adj_close"), chunksize=500_000):
-                parts.append(ch[ch["ticker"].isin(want)])
-            p = pd.concat(parts) if parts else pd.DataFrame()
-            if not p.empty:
-                p["date"] = pd.to_datetime(p["date"], utc=True, errors="coerce").dt.tz_localize(None).dt.normalize()
-                px = pd.to_numeric(p["adj_close"], errors="coerce").fillna(pd.to_numeric(p["close"], errors="coerce")) if "adj_close" in p else pd.to_numeric(p["close"], errors="coerce")
-                p = p.assign(px=px).dropna(subset=["date", "px"]).drop_duplicates(["date", "ticker"], keep="last")
-                for t, g in p.groupby("ticker"):
-                    s = g.set_index("date")["px"].sort_index()
-                    out[t] = s[s.index >= s.index.max() - pd.Timedelta(days=days)]
-        except Exception:
-            pass
-    missing = [t for t in tickers if t not in out or len(out[t]) < 60]
-    if lookup and missing:
-        try:
-            import yfinance as yf
-            px = yf.download(missing, period="2y", auto_adjust=True, progress=False)["Close"]
-            if isinstance(px, pd.Series):
-                px = px.to_frame(missing[0])
-            for t in missing:
-                if t in px.columns and px[t].notna().sum() >= 60:
-                    out[t] = px[t].dropna().iloc[-days:]
-        except Exception:
-            pass
+    if not want or not paths.prices_path.exists():
+        return out
+    try:
+        parts = []
+        for ch in pd.read_csv(paths.prices_path, usecols=lambda c: c in ("date", "ticker", "close", "adj_close"), chunksize=500_000):
+            parts.append(ch[ch["ticker"].isin(want)])
+        p = pd.concat(parts) if parts else pd.DataFrame()
+        if p.empty:
+            return out
+        p["date"] = pd.to_datetime(p["date"], utc=True, errors="coerce").dt.tz_localize(None).dt.normalize()
+        p["close"] = pd.to_numeric(p["close"], errors="coerce")
+        p["adj"] = pd.to_numeric(p["adj_close"], errors="coerce").fillna(p["close"]) if "adj_close" in p else p["close"]
+        p = p.dropna(subset=["date", "close", "adj"]).drop_duplicates(["date", "ticker"], keep="last")
+        for t, g in p.groupby("ticker"):
+            g = g.sort_values("date")
+            g = g[g["date"] >= g["date"].max() - pd.Timedelta(days=days)]
+            last_close, last_adj = float(g["close"].iloc[-1]), float(g["adj"].iloc[-1])
+            if last_adj > 0:
+                out[t] = g.set_index("date")["adj"] * (last_close / last_adj)
+    except Exception:
+        pass
     return out
 
 
@@ -88,7 +85,7 @@ def levels(s: pd.Series) -> dict:
     ma200 = float(s.iloc[-200:].mean()) if len(s) >= 200 else np.nan
     review = hi3 * math.exp(-REVIEW_MONTHS * month) if month == month else np.nan
     hi52 = float(s.iloc[-252:].max())
-    return {"price": last, "ma200": ma200, "high_3m": hi3, "high_52w": hi52, "month_move_%": 100 * month,
+    return {"price": last, "price_date": s.index[-1].date().isoformat() if hasattr(s.index[-1], "date") else None, "ma200": ma200, "high_3m": hi3, "high_52w": hi52, "month_move_%": 100 * month,
             "review_below": review, "off_high_%": 100 * (last / hi52 - 1)}
 
 
@@ -122,6 +119,8 @@ def _opt(label: str, what: str, upside: str, downside: str, default: bool = Fals
 
 
 def _alerts_line(trim, review, over_cap: bool) -> str:
+    if review != review or review is None:
+        return "No price history here yet, so no plan levels for this one."
     if over_cap:
         return f"It's over your one-name line now. Price alert to set in Fidelity: below {_usd(review)}."
     return f"Price alerts to set in Fidelity: above {_usd(trim)}, below {_usd(review)}."
@@ -140,12 +139,19 @@ def plan_rows(pos: pd.DataFrame, total: float, hist: Dict[str, pd.Series]) -> pd
                "taxable_%": r._asdict().get("taxable_pct", np.nan), **lv}
         if lv:
             p = lv["price"]
-            # already over the line: there's no price "above" to wait for, the trim is due now (status says so)
-            row["trim_above"] = trim_price(p, float(r.value), total, NAME_CAP_PCT) if w < NAME_CAP_PCT else np.nan
+            # weights are the Fidelity export's (one valuation basis with the sector look-through), so the trim
+            # price is solved from the export's own price; then compared with tonight's close. Over the line
+            # already: no price "above" to wait for, the trim is due now (status says so)
+            ep = pd.to_numeric(r._asdict().get("export_price", np.nan), errors="coerce")
+            anchor = float(ep) if ep == ep and ep > 0 else p
+            row["trim_above"] = trim_price(anchor, float(r.value), total, NAME_CAP_PCT) if w < NAME_CAP_PCT else np.nan
             row["add_below"] = lv["ma200"] if w < NAME_TARGET_PCT else np.nan
             st = "in range"
-            if w >= NAME_CAP_PCT or (row["trim_above"] == row["trim_above"] and p >= row["trim_above"] * (1 - NEAR_PCT / 100)):
-                st = "at trim line" if w >= NAME_CAP_PCT else "near trim line"
+            ta = row["trim_above"]
+            if w >= NAME_CAP_PCT or (ta == ta and p >= ta):
+                st = "at trim line"
+            elif ta == ta and p >= ta * (1 - NEAR_PCT / 100):
+                st = "near trim line"
             elif lv["review_below"] == lv["review_below"] and p <= lv["review_below"]:
                 st = "below review line"
             elif lv["review_below"] == lv["review_below"] and p <= lv["review_below"] * (1 + NEAR_PCT / 100):
@@ -178,9 +184,11 @@ def _concentration_item(sec: dict, total: float, funds: List[dict], plan: pd.Dat
     if biggest is not None and biggest.get("taxable_%", np.nan) == biggest.get("taxable_%", np.nan):
         tf = 100 - float(biggest["taxable_%"])
         if tf >= 50:
-            tax_note = f" Most of your {biggest['ticker']} sits in a tax-advantaged account, so trimming there costs no tax."
+            tax_note = (f" Most of your {biggest['ticker']} looks to be in a retirement-type account (going by the account name), where a sale "
+                        "usually isn't taxed; check before relying on it.")
         elif biggest.get("gain_%", np.nan) == biggest.get("gain_%", np.nan) and biggest["gain_%"] > 0:
-            tax_note = f" Your {biggest['ticker']} is up {biggest['gain_%']:.0f}% in a taxable account: selling there is taxed, at a lower rate after a year held."
+            tax_note = (f" Your {biggest['ticker']} shows a gain and looks to be in a regular account, so a sale may be taxed; "
+                        "how much depends on how long each lot was held.")
     lean = new_money <= 0.5 * total
     opts = [
         _opt("Do nothing", f"Keep the tilt. You're betting more on {name} than the market does.",
@@ -223,7 +231,8 @@ def _move_item(p: dict, move: float, viral: bool, n_news: int) -> dict:
             means += " Its Reddit posts are in the day's top 10%; in this project's research that marked short-term tops."
         nothing = "Doing nothing is right while it's under your trim line: chasing or dumping after one fast week is the reactive move."
     else:
-        below = review == review and price == price and price <= review
+        known = review == review and price == price
+        below = known and price <= review
         opts = [
             _opt("Do nothing", "Hold; it's a move, not a verdict.", "Doesn't lock in the drop, and you keep the rebound if it comes back.", "If something real changed, waiting can cost more."),
             _opt("Re-check why you own it", f"{n_news} headlines in 3 days. Read two, and ask: is the reason I bought still true?" if n_news else "Ask: is the reason I bought still true? Nothing big in the news feed.",
@@ -234,8 +243,11 @@ def _move_item(p: dict, move: float, viral: bool, n_news: int) -> dict:
         if not below:
             opts[0]["default"] = True
         means = (f"{t} trailed SPY by {abs(move):.1f} points in 5 days. It's {_pct(w, 1)} of your account, so it did about {_usd(p['value'] * abs(move) / 100)} worse than the same money in SPY (that's against SPY, not necessarily a loss). "
-                 + (f"It's below its review line ({_usd(review)}): a bigger drop than its normal swings explain." if below else f"It's still above its review line ({_usd(review)}), so this is inside its normal swings."))
-        nothing = "Doing nothing is right while it's above the review line and the reason you bought it still holds."
+                 + ("There's no review line for it yet (not enough price history here), so judge it on why you own it." if not known else
+                    f"It's below its review line ({_usd(review)}): a bigger drop than its normal swings explain." if below else
+                    f"It's still above its review line ({_usd(review)}), so this is inside its normal swings."))
+        nothing = ("Doing nothing is right while it's above the review line and the reason you bought it still holds." if known
+                   else "Doing nothing is right while the reason you bought it still holds.")
     dflt = next(o for o in opts if o["default"])
     return {"id": f"move:{t}", "kind": "big_move", "ticker": t, "tone": "warn", "priority": 2,
             "title": f"{t} {'jumped' if up else 'dropped'} {abs(move):.0f}% against SPY this week",
@@ -267,8 +279,9 @@ def _crowd_item(p: dict, kind: str, detail: str) -> dict:
               "viral_peak": f"{t} has a viral Reddit post", "news_burst": f"{t} is all over the news"}
     opts = [
         _opt("Do nothing yet", "Watch it; talk isn't a price move.", "Most crowd spikes fade without changing a long-term holding.", "If it's a top forming, waiting gives some back.", default=True),
-        _opt("Set the trim alert now", (f"Put a price alert at {_usd(p.get('trim_above'))} so a crowd-driven run meets a plan." if p.get("trim_above") == p.get("trim_above")
-                                        else f"It's already over your {_pct(NAME_CAP_PCT)} line: a crowd-driven run is a good moment to trim back toward {_pct(NAME_TARGET_PCT)}."),
+        _opt("Set the trim alert now", (f"Put a price alert at {_usd(p.get('trim_above'))} so a crowd-driven run meets a plan." if isinstance(p.get("trim_above"), float) and p["trim_above"] == p["trim_above"]
+                                        else f"It's already over your {_pct(NAME_CAP_PCT)} line: a crowd-driven run is a good moment to trim back toward {_pct(NAME_TARGET_PCT)}." if (p.get("weight_%") or 0) >= NAME_CAP_PCT
+                                        else "No price history here yet, so there's no trim level to set; watch it instead."),
              "Preventative: the decision is made before the move.", "None, it's only an alert."),
     ]
     early = kind == "crowd_building"
@@ -307,6 +320,9 @@ def crowd_building(reddit: Optional[pd.DataFrame], held: List[str]) -> Dict[str,
     """Held names whose Reddit talk has been rising for a week, before any one-day spike: last 7 days' daily
     average >= BUILD_X times the 30 days before it, and at least BUILD_MIN a day."""
     if reddit is None or reddit.empty:
+        return {}
+    reddit = reddit.assign(date=pd.to_datetime(reddit["date"], errors="coerce").dt.normalize()).dropna(subset=["date"])
+    if reddit.empty:
         return {}
     last = reddit["date"].max()
     r = reddit[reddit["ticker"].isin(held) & (reddit["date"] > last - pd.Timedelta(days=38))]
@@ -373,7 +389,7 @@ def answers(plan: pd.DataFrame, total: float, conc: List[dict], items: List[dict
 
 # ---- the section -----------------------------------------------------------------------------------------------
 
-def build(hsec: dict, reddit: Optional[pd.DataFrame] = None, lookup: bool = True, lookthrough: Optional[dict] = None) -> dict:
+def build(hsec: dict, reddit: Optional[pd.DataFrame] = None, lookup: bool = False, lookthrough: Optional[dict] = None) -> dict:
     """holdings section (holdings.build_section) -> coach dict for the summary."""
     pos = pd.DataFrame(hsec.get("positions") or [])
     if pos.empty:
@@ -382,16 +398,10 @@ def build(hsec: dict, reddit: Optional[pd.DataFrame] = None, lookup: bool = True
     pos = pos.rename(columns={"weight_%": "weight_pct", "gain_%": "gain_pct", "taxable_%": "taxable_pct"})
     stocks = list(pos.loc[~pos["is_fund"].astype(bool), "ticker"])
     hist = price_history(stocks, lookup=lookup)
-    # the Fidelity export is a snapshot from whenever it was pasted: revalue each stock at tonight's close
-    # (quantity x last close) so weights, trim levels and the account total all describe the same moment
-    if "quantity" in pos:
-        for i, r in pos.iterrows():
-            s_ = hist.get(r["ticker"])
-            q = pd.to_numeric(r.get("quantity"), errors="coerce")
-            if not r["is_fund"] and s_ is not None and len(s_) and q == q and q > 0:
-                pos.at[i, "value"] = float(q) * float(s_.iloc[-1])
-        total = float(pos["value"].sum()) or total
-        pos["weight_pct"] = 100 * pos["value"] / total
+    # one valuation basis: values and weights are the Fidelity export's (same as the sector look-through);
+    # tonight's close is only compared with price levels. A quote more than 5 days older than the newest is dropped.
+    newest = max((x.index.max() for x in hist.values() if len(x)), default=None)
+    hist = {t: x for t, x in hist.items() if len(x) and newest is not None and x.index.max() >= newest - pd.Timedelta(days=5)}
     plan = plan_rows(pos, total, hist)
     if not plan.empty:
         plan["sector"] = plan["ticker"].map(dict(zip(pos["ticker"], pos.get("sector", pd.Series(dtype=str)))))
@@ -413,7 +423,7 @@ def build(hsec: dict, reddit: Optional[pd.DataFrame] = None, lookup: bool = True
     for s in hsec.get("by_sector") or []:
         if s.get("weight_%", 0) >= SECTOR_CAP_PCT and s.get("sector") not in ("Funds", "Other funds (gold, bitcoin, ...)", "Bonds and cash (inside funds)"):
             # sector shares come from the export's values (funds looked through), so the dollars use the export's total
-            conc.append(_concentration_item(s, float(hsec.get("total_value") or total), funds, plan))
+            conc.append(_concentration_item(s, total, funds, plan))
     items += conc
     done = set()
     for a in alerts:
@@ -445,19 +455,22 @@ def build(hsec: dict, reddit: Optional[pd.DataFrame] = None, lookup: bool = True
     items.sort(key=lambda i: (i["priority"], i["ticker"]))
 
     n_warn = sum(i["tone"] == "warn" for i in items)
-    calm = [t for t in by_t if not any(i["ticker"] == t for i in items)]
+    priced = [t for t, r in by_t.items() if isinstance(r.get("price"), float) and r["price"] == r["price"]]
+    calm = [t for t in priced if not any(i["ticker"] == t for i in items)]
+    unpriced = sorted(set(by_t) - set(priced))
+    gap = f" No price history here for {', '.join(unpriced)}, so no plan levels for {'it' if len(unpriced) == 1 else 'them'}." if unpriced else ""
     if not items:
-        note = f"Nothing needs a decision today. All {len(by_t)} of your stocks are inside their plan levels: doing nothing is the plan."
+        note = (f"Nothing needs a decision today. {'All ' + str(len(calm)) + ' of your priced stocks are' if unpriced else 'All ' + str(len(calm)) + ' of your stocks are'} inside their plan levels: doing nothing is the plan." + gap)
     else:
         first = items[0]
         note = (f"{len(items)} thing{'s' if len(items) != 1 else ''} worth a look, {n_warn} worth a decision. "
                 f"Start with: {first['title'].rstrip('.')}. Suggested: {first['default'].lower()}. "
-                + (f"For the other {len(calm)} stocks, doing nothing is the plan." if calm else ""))
+                + (f"For the other {len(calm)} stocks, doing nothing is the plan." if calm else "") + gap)
     from .export import _rows
     cols = ["ticker", "sector", "price", "value", "weight_%", "gain_%", "add_below", "trim_above", "review_below",
             "ma200", "high_52w", "off_high_%", "month_move_%", "status"]
     return {"note": note, "items": items, "plan": _rows(plan.sort_values("value", ascending=False), cols) if not plan.empty else [],
             "answers": answers(plan, total, conc, items) if not plan.empty else [],
-            "no_prices": sorted(t for t, r in by_t.items() if not isinstance(r.get("price"), (int, float)) or r.get("price") != r.get("price")),
+            "no_prices": unpriced, "weights_as_of": "export",
             "rules": {"name_target_%": NAME_TARGET_PCT, "name_cap_%": NAME_CAP_PCT, "sector_cap_%": SECTOR_CAP_PCT,
                       "review_months": REVIEW_MONTHS}}

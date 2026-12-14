@@ -1164,13 +1164,18 @@ when the site changes (or by hand).
   "Coach" button on every page opens a side panel; `dashboard/coach.js`). For each stock held it sets a **plan ahead
   of time**, meant to be entered once as free Fidelity price alerts: *add below* = 200-day average (only while the
   stock is under 15% of the account), *trim above* = the price at which it would be 20% of the account, *review
-  below* = 3-month high minus 2.5 typical one-month moves (not a stop: re-check why you own it). Each card
+  below* = 3-month high minus 2.5 typical one-month moves (not a stop: re-check why you own it). One valuation
+  basis: values and weights are the Fidelity export's (same as the look-through), the trim price is solved from
+  the export's own price, and only price levels are compared with the latest close; prices come from the nightly
+  price file only (no live lookup, which would tell a third party what you hold), rescaled to real unadjusted
+  closes so they can be typed into a broker alert. Names without local price history get no levels and say so. Each card
   (concentration, big move, earnings ahead, a name at its trim or review line, Reddit talk **building** over a week
   before any spike, spike, viral peak, news burst) gives what it means in dollars, 2-4 options with what each is
   good for and costs, one suggested default, when doing nothing is right, and what to set ahead. Concentration
   options: do nothing, point new money elsewhere (to the fund you hold with the least of that sector), trim a
   quarter of the excess each quarter, or rebalance on one date a year. The Fidelity export's account names are read
-  only to compute each position's share held outside IRAs/401(k)s (`taxable_%`), then dropped. Question chips
+  only to compute each position's share held outside IRAs/401(k)s (`taxable_%`, whole-word match; unknown when
+  the export has no account name), then dropped; tax notes are hedged ("may be taxed", "check"). Question chips
   ("Should I trim NVDA?", "What if MU drops 20%?") are answered from the same numbers. Overview's "Needs attention"
   shows at most three coach lines instead of the raw heads-ups; Portfolio gets a "Your plan" table. Everything
   ships inside the encrypted summary; display only, never trades, never feeds the model, paper book or holdout.
@@ -1185,7 +1190,9 @@ Weaknesses and bottlenecks:
 - **The coach's limits are hand-set, not learned or tested.** 15% / 20% per stock and 40% per sector are common
   rules of thumb, not Colin's own targets; the review line is a volatility rule, not a prediction. It doesn't know
   his goals, tax lots or holding periods (only the taxable share), and suggestions haven't been scored against
-  simply holding. Plan levels need about 60 days of prices (200 for the add level) and are a night old.
+  simply holding. Plan levels need about 60 days of prices (200 for the add level) and are a night old. Weights
+  are as of the last Fidelity export: a big move since then isn't in them (the trim price still catches it).
+  Held names outside the price file (small caps, ADRs) get no levels until they are added to it.
 - **Market page rules are first guesses.** "Loud", "rising" (2x normal), story grouping (shared ticker + ~30% of the
   wording) and story ranking are hand-set for readability; a story can be split in two or two different stories
   merged. Stocktwits and Bluesky started Dec 11, so they have no "normal" until ~7 days of history, and Stocktwits

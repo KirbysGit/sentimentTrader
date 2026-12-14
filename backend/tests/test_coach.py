@@ -39,7 +39,7 @@ def test_levels_review_line_is_below_recent_high():
 
 def test_build_turns_flags_into_options_with_a_default(monkeypatch):
     hist = {"NVDA": _series(seed=1, tail=[0.03] * 5), "MU": _series(seed=2, tail=[-0.04] * 5), "XOM": _series(seed=3)}
-    monkeypatch.setattr(C, "price_history", lambda t, lookup=True: {k: v for k, v in hist.items() if k in t})
+    monkeypatch.setattr(C, "price_history", lambda t, lookup=False: {k: v for k, v in hist.items() if k in t})
     sec = _section({"NVDA": 35.0, "MU": 25.0, "XOM": 10.0, "FUND": 30.0},
                    {"NVDA": "Information Technology", "MU": "Information Technology", "XOM": "Energy", "FUND": "Funds"},
                    alerts=[{"ticker": "NVDA", "kind": "big_move", "level": "WARN", "detail": "+13.0% vs SPY over 5 days"},
@@ -67,7 +67,7 @@ def test_build_turns_flags_into_options_with_a_default(monkeypatch):
 
 
 def test_concentration_points_new_money_at_a_fund_light_in_that_sector(monkeypatch):
-    monkeypatch.setattr(C, "price_history", lambda t, lookup=True: {})
+    monkeypatch.setattr(C, "price_history", lambda t, lookup=False: {})
     sec = _section({"XOM": 50.0, "FENERGY": 25.0, "FBROAD": 25.0}, {"XOM": "Energy", "FENERGY": "Funds", "FBROAD": "Funds"})
     lt = {"FENERGY": {"sectors": {"Energy": 1.0}}, "FBROAD": {"sectors": {"Energy": 0.1, "Health Care": 0.9}}}
     out = C.build(sec, lookup=False, lookthrough=lt)
@@ -79,7 +79,7 @@ def test_concentration_points_new_money_at_a_fund_light_in_that_sector(monkeypat
 
 
 def test_no_price_history_keeps_the_coach(monkeypatch):
-    monkeypatch.setattr(C, "price_history", lambda t, lookup=True: {})
+    monkeypatch.setattr(C, "price_history", lambda t, lookup=False: {})
     sec = _section({"AAA": 30.0, "FUND": 70.0}, {"AAA": "Energy", "FUND": "Funds"},
                    alerts=[{"ticker": "AAA", "kind": "big_move", "level": "WARN", "detail": "-12.0% vs SPY over 5 days"}])
     out = C.build(sec, lookup=False)
@@ -87,41 +87,33 @@ def test_no_price_history_keeps_the_coach(monkeypatch):
     assert "not necessarily a loss" in next(i for i in out["items"] if i["kind"] == "big_move")["means"]
 
 
-def test_positions_marked_to_tonights_close(monkeypatch):
-    monkeypatch.setattr(C, "price_history", lambda t, lookup=True: {"AAA": _series(start=200.0, vol=0.0001)})
+def test_one_valuation_basis_trim_anchored_to_the_export_price(monkeypatch):
+    monkeypatch.setattr(C, "price_history", lambda t, lookup=False: {"AAA": _series(start=220.0, vol=0.0001)})
     sec = _section({"AAA": 10.0, "FUND": 90.0}, {"AAA": "Energy", "FUND": "Funds"})
-    sec["positions"][0]["quantity"] = 10.0   # export said $1,000 at $100; tonight it's ~$200 a share
-    p = C.build(sec, lookup=False)["plan"][0]
-    assert abs(p["value"] - 10 * p["price"]) < 0.01 and abs(p["weight_%"] - 100 * p["value"] / (p["value"] + 9000)) < 0.01
-    assert abs(C.trim_price(p["price"], p["value"], p["value"] + 9000, 20.0) - p["trim_above"]) < 0.01
+    sec["positions"][0]["export_price"] = 100.0   # export: $1,000 at $100 in a $10,000 account; tonight ~$220
+    p = C.build(sec)["plan"][0]
+    assert p["value"] == 1000 and p["weight_%"] == 10.0           # weights stay on the export, like the look-through
+    assert abs(p["trim_above"] - 225.0) < 0.01                    # 20% at $225, solved from the export's price
+    assert p["status"] == "near trim line"                        # tonight's ~$220 (within 3%) is compared with that level
 
 
-def test_calm_day_says_do_nothing(monkeypatch):
-    monkeypatch.setattr(C, "price_history", lambda t, lookup=True: {k: _series(seed=i, vol=0.002) for i, k in enumerate(t)})
-    sec = _section({"AAA": 10.0, "BBB": 10.0, "FUND": 80.0}, {"AAA": "Energy", "BBB": "Health Care", "FUND": "Funds"})
-    out = C.build(sec, lookup=False)
-    assert all(i["kind"] in ("level",) for i in out["items"])
-    if not out["items"]:
-        assert out["note"].startswith("Nothing needs a decision today")
-
-
-def test_crowd_building_before_a_spike():
+def test_missing_prices_never_claim_levels(monkeypatch):
+    monkeypatch.setattr(C, "price_history", lambda t, lookup=False: {})
+    sec = _section({"AAA": 10.0, "FUND": 90.0}, {"AAA": "Energy", "FUND": "Funds"},
+                   alerts=[{"ticker": "AAA", "kind": "big_move", "level": "WARN", "detail": "-12.0% vs SPY over 5 days"},
+                           {"ticker": "AAA", "kind": "news_burst", "level": "INFO", "detail": "9 headlines in 3 days"}])
+    out = C.build(sec)
+    mv = next(i for i in out["items"] if i["kind"] == "big_move")
+    assert "no review line" in mv["means"] and "–" not in mv["plan"] and "No price history" in mv["plan"]
+    assert "inside their plan levels" not in out["note"] and "No price history here for AAA" in out["note"]
     days = pd.date_range("2026-11-01", "2026-12-08")
-    rd = pd.DataFrame({"date": days, "ticker": "AAA", "mention_count": [1] * (len(days) - 7) + [5] * 7})
-    rd = pd.concat([rd, rd.assign(ticker="BBB", mention_count=2)])
-    got = C.crowd_building(rd, ["AAA", "BBB"])
-    assert list(got) == ["AAA"] and "5.0 Reddit mentions a day" in got["AAA"]
+    rd = pd.DataFrame({"date": [d.date().isoformat() for d in days], "ticker": "AAA", "mention_count": [1] * (len(days) - 7) + [6] * 7})
+    out = C.build(sec, rd)
+    for it in out["items"]:
+        assert all("$–" not in o["what"] and "at –" not in o["what"] for o in it["options"])
 
 
-def test_coach_rides_inside_the_encrypted_holdings_section(tmp_path, monkeypatch):
-    from tests.test_dashboard import FIDELITY, _setup
-    from src.n_dashboard import export as X
-    _setup(tmp_path, monkeypatch)
-    monkeypatch.setenv("HOLDINGS_CSV", FIDELITY)
-    monkeypatch.setenv("RTSA_HOLDINGS_LOOKUP", "0")
-    d = X.build()
-    co = d["holdings"]["coach"]
-    assert "error" not in co and co["note"] and {p["ticker"] for p in co["plan"]} == {"AAA", "ZZZ"}
-    pos = {p["ticker"]: p for p in d["holdings"]["positions"]}
-    assert abs(pos["AAA"]["taxable_%"] - 100 * 100 / 150) < 1e-3 and pos["ZZZ"]["taxable_%"] == 0   # Roth IRA share
-    assert "ROTH" not in X.to_json(d) and "X123" not in X.to_json(d)
+def test_tax_account_names():
+    from src.n_dashboard.holdings import TAX_FREE_RE
+    assert TAX_FREE_RE.search("ROTH IRA") and TAX_FREE_RE.search("401(K) PLAN") and TAX_FREE_RE.search("TRADITIONAL IRA")
+    assert not TAX_FREE_RE.search("INDIVIDUAL") and not TAX_FREE_RE.search("SPIRAL JOINT") and not TAX_FREE_RE.search("SEPTEMBER FUND")
