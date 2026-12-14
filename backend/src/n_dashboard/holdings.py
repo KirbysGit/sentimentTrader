@@ -46,6 +46,9 @@ def _private() -> Path:
     return paths.data_dir / "private"
 
 
+import re as _re
+# account names that read as retirement / tax-advantaged (whole words): a sale there usually isn't taxed
+TAX_FREE_RE = _re.compile(r"(?<![A-Z0-9])(IRA|ROTH|401\(?K\)?|403\(?B\)?|HSA|529|BROKERAGELINK|SEP)(?![A-Z0-9])")
 SKIP_PREFIX = ("SPAXX", "FDRXX", "CORE", "USD", "ETH", "BTC/")
 FUND_HINTS = ("ETF", " TR UNIT", "INDEX FUNDS", "EXCHANGE TRADED", "SPDR", "ISHARES", "TRUST ETF", "PROSHARES")
 YAHOO_TO_GICS = {
@@ -89,6 +92,8 @@ def parse_fidelity(text: str) -> pd.DataFrame:
     col = lambda *names: next((head.index(n) for n in names if n in head), None)
     i_sym, i_desc, i_qty = col("symbol"), col("description"), col("quantity")
     i_val, i_cost = col("current value"), col("cost basis total")
+    i_acct = col("account name", "account name/number")
+    i_px = col("last price")
     if i_sym is None or i_val is None:
         raise ValueError("not a Fidelity positions export (no Symbol / Current value columns)")
     out = []
@@ -99,15 +104,25 @@ def parse_fidelity(text: str) -> pd.DataFrame:
         if not sym or sym.startswith(SKIP_PREFIX) or "/" in sym or "*" in sym:
             continue
         desc = r[i_desc].strip() if i_desc is not None else ""
+        acct = r[i_acct].upper().strip() if i_acct is not None and len(r) > i_acct else ""
         out.append({"ticker": sym.replace(".", "-"), "description": desc,
+                    # True / False only when the account name says so; unknown stays unknown (NaN share)
+                    "taxable": (np.nan if not acct else 0.0 if TAX_FREE_RE.search(acct) else 1.0),
+                    "price": _money(r[i_px]) if i_px is not None and len(r) > i_px else np.nan,
                     "quantity": _money(r[i_qty]) if i_qty is not None else np.nan,
                     "value": _money(r[i_val]), "cost": _money(r[i_cost]) if i_cost is not None else np.nan,
                     "is_fund": any(h in desc.upper() for h in FUND_HINTS)})
     d = pd.DataFrame(out)
     if d.empty:
         return pd.DataFrame(columns=["ticker", "description", "quantity", "value", "cost", "is_fund"])
-    g = d.groupby("ticker").agg(description=("description", "first"), quantity=("quantity", "sum"),
-                                value=("value", "sum"), cost=("cost", lambda s: s.sum(min_count=1)), is_fund=("is_fund", "max"))
+    d["taxable_value"] = d["value"] * d["taxable"]      # NaN when the account type is unknown
+    g = d.groupby("ticker").agg(description=("description", "first"), quantity=("quantity", lambda s: s.sum(min_count=1)),
+                                value=("value", "sum"), cost=("cost", lambda s: s.sum(min_count=1)), is_fund=("is_fund", "max"),
+                                taxable_value=("taxable_value", lambda s: s.sum(min_count=len(s))),
+                                export_price=("price", "first"))
+    # share held outside IRAs / 401(k)s (selling there is taxed); the account names themselves are dropped here
+    g["taxable_%"] = np.where(g["value"] > 0, 100 * g["taxable_value"] / g["value"].where(g["value"] > 0, 1), np.nan)
+    g = g.drop(columns="taxable_value")
     return g.reset_index().sort_values("value", ascending=False).reset_index(drop=True)
 
 
@@ -330,12 +345,18 @@ def build_section(graph: dict, reddit: Optional[pd.DataFrame] = None, lookup: bo
         name_of.update(dict(zip(h["ticker"], h["description"])))
         by_name["name"] = by_name["ticker"].map(name_of)
     from .export import _rows
-    return {"total_value": round(total, 2), "n_positions": int(len(h)),
+    sec = {"total_value": round(total, 2), "n_positions": int(len(h)),
             "positions": _rows(h, ["ticker", "description", "sector", "sub_industry", "value", "weight_%", "gain_%",
-                                   "ret_5d_vs_spy_%", "is_fund", "alerts"]),
+                                   "ret_5d_vs_spy_%", "is_fund", "alerts", "taxable_%", "quantity", "export_price"]),
             "by_sector": _rows(by_sec), "by_sub_industry": _rows(ex["by_theme"].head(12)),
             "by_name": _rows(by_name.head(25)), "funds_looked_through": sorted(lt), "funds_not_looked_through": sorted(set(funds) - set(lt)),
             "concentration_limit_%": CONCENTRATION_PCT, "alerts": _rows(alerts)}
+    try:   # the coach (src/n_dashboard/coach.py): suggestions and pre-set plan levels; display only, never fatal here
+        from . import coach
+        sec["coach"] = coach.build(sec, reddit, lookup=lookup, lookthrough=lt)
+    except Exception as ex:
+        sec["coach"] = {"error": f"{type(ex).__name__}: {str(ex)[:160]}"}
+    return sec
 
 
 def heads_ups(h: pd.DataFrame, reddit: Optional[pd.DataFrame], sector_move: pd.Series) -> pd.DataFrame:

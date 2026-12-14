@@ -159,6 +159,7 @@ function start() {
     + (nBad ? `<a class="pill bad" href="#runs" style="text-decoration:none">${nBad} step${nBad > 1 ? "s" : ""} failed</a>` : "")
     + `<span title="${esc(m.generated_at)}">Updated ${esc(when(m.generated_at))}</span>`;
   window.addEventListener("hashchange", route);
+  coachInit();
   route();
 }
 
@@ -181,7 +182,17 @@ const PAGES = { overview: pageOverview, market: pageMarket, flow: pageFlow, insi
 const GROUP = { overview: "overview", market: "market", holdings: "holdings", performance: "performance", signals: "research", hype: "research", sources: "research", graph: "research", flow: "system", inside: "system", runs: "system" };
 const SUBNAV = { research: [["signals", "Signals"], ["hype", "Crowd and news"], ["sources", "Sources"], ["graph", "Graph"]], system: [["flow", "Pipeline"], ["runs", "Nightly runs"]] };
 let teardown = null;
+let LAST_HASH = "";
 function route() {
+  // #coach or #coach/<item>: open the coach panel over the page you're on, then put that page's address back
+  if (location.hash.startsWith("#coach")) {
+    const item = decodeURIComponent(location.hash.split("/").slice(1).join("/") || "");
+    history.replaceState(null, "", LAST_HASH || "#overview");
+    if (LAST_PAGE === null) route();
+    coachOpen(item || null);
+    return;
+  }
+  LAST_HASH = location.hash;
   const id = (location.hash.slice(1).split("/")[0] || "overview");
   const page = PAGES[id] ? id : "overview";
   const group = GROUP[page];
@@ -455,7 +466,9 @@ function attentionItems() {
   if (failedOrders.length) out.push({ tone: "bad", text: `${failedOrders.length} paper order${failedOrders.length > 1 ? "s" : ""} failed: ${failedOrders.slice(0, 4).map((d) => `<span class="tk">${esc(d.ticker)}</span>`).join(", ")}`, why: esc(failedOrders[0].reason || ""), href: "#performance" });
   const errs = Object.keys(DATA.meta?.errors || {});
   if (errs.length) out.push({ tone: "warn", text: `${errs.length} section${errs.length > 1 ? "s" : ""} of this page couldn't be built`, why: esc(errs.join(", ")), href: "#runs" });
-  const alerts = DATA.holdings?.alerts || [];
+  const coach = coachAttention();   // coach.js: suggestions with a default, in place of the raw heads-ups
+  const alerts = coach ? [] : DATA.holdings?.alerts || [];
+  if (coach) out.push(...coach);
   const sorted = [...alerts].sort((x, y) => (y.level === "WARN") - (x.level === "WARN"));
   sorted.slice(0, 4).forEach((al) => out.push({
     tone: al.level === "WARN" ? "warn" : "info",
@@ -1283,8 +1296,9 @@ function pageHoldings(root) {
     <div class="card flush" style="margin-top:16px"><h2>Positions</h2><p class="sub">All accounts combined. Click a column to sort.</p>
       ${table([{ k: "ticker", label: "Ticker", fmt: (v, r) => `<a href="#graph/holdings" class="tkl" style="text-decoration:none">${logo(v)}<span class="tk">${esc(v)}</span></a>` }, { k: "description", label: "Name", fmt: (v) => `<span class="small muted clip" style="display:inline-block;max-width:240px">${esc(v)}</span>` }, { k: "sector", label: "Sector", cls: "small" }, { k: "value", label: "Value", n: true, fmt: (v) => money(v) }, { k: "weight_%", label: "Weight", n: true, fmt: (v) => fx(v, 1) + "%" }, { k: "gain_%", label: "Gain", n: true, fmt: (v) => `<span class="${tone(v)}">${sgn(v, 0)}</span>` }, { k: "ret_5d_vs_spy_%", label: "5d vs SPY", n: true, fmt: (v) => `<span class="${tone(v)}">${sgn(v, 1)}</span>` }, { k: "alerts", label: "", fmt: (v) => (v ? pill("WARN", String(v)) : "") }], pos)}
     </div>
+    ${coachPlanCard()}
     <div class="grid g21" style="margin-top:16px">
-      <div class="card flush"><h2>Heads-ups</h2><p class="sub">Loud crowd, viral peaks, big moves vs SPY, sector swings, earnings this week. Info only.</p>
+      <div class="card flush"><h2>Heads-ups</h2><p class="sub">Loud crowd, viral peaks, big moves vs SPY, sector swings, earnings this week.${coachOk() ? ` What to do about each is in the <a class="more" href="#coach">coach</a>.` : " Info only."}</p>
         ${table([{ k: "ticker", label: "Ticker", fmt: (v) => (v === "ACCOUNT" ? `<span class="muted">account</span>` : tkCell(v)) }, { k: "kind", label: "What", fmt: (v, r) => pill(r.level, ALERT_NAME[v] || v) }, { k: "detail", label: "Detail", cls: "small muted" }], alerts, { empty: "Nothing unusual on your names tonight." })}
       </div>
       <div class="card"><h2>Exposure by sector</h2><p class="sub">Share of everything you own, with your funds looked through${isNum(H["concentration_limit_%"]) ? ` · heads-up above ${fx(H["concentration_limit_%"], 0)}%` : ""}</p>
@@ -1301,6 +1315,7 @@ function pageHoldings(root) {
       ${cryptoCard(H.crypto, true)}
     </div>
 `;
+  root.querySelector("#coach-open-2")?.addEventListener("click", () => coachOpen());
 }
 
 function cryptoCard(c, flush = false) {

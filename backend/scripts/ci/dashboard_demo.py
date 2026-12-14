@@ -65,6 +65,34 @@ COMP = [("AMD", "INTC"), ("AMD", "NVDA"), ("KO", "PEP"), ("V", "MA"), ("HD", "LO
 PEOPLE = [("JPM", "GE"), ("AAPL", "NKE"), ("DIS", "SBUX"), ("PG", "GE"), ("MSFT", "UBER"), ("CAT", "DE"), ("MRK", "PFE"), ("GOOGL", "AMGN")]
 
 
+def demo_coach(hsec: dict, rnd, today, lookthrough: dict) -> dict:
+    """The coach (src/n_dashboard/coach.py) run on the demo holdings with made-up price paths."""
+    import numpy as np
+    import pandas as pd
+    from src.n_dashboard import coach
+    start = {"NVDA": 140, "AAPL": 230, "MSFT": 420, "AMD": 150, "JPM": 240, "XOM": 115, "LLY": 780, "CEG": 290, "TSLA": 350, "COIN": 260}
+    drift = {"NVDA": .0012, "AMD": -.0004, "COIN": .001}
+    tail = {"AMD": [-.03, -.025, -.02, -.03, -.02], "COIN": [.02, .03, .025, .02, .02]}
+
+    def hist(tickers, lookup=True):
+        out = {}
+        for i, t in enumerate(tickers):
+            g = np.random.default_rng(100 + i)
+            r = g.normal(drift.get(t, .0004), .018, 300)
+            if t in tail:
+                r[-5:] = tail[t]
+            out[t] = pd.Series(start.get(t, 100) * np.exp(np.cumsum(r)), index=pd.bdate_range(end=today, periods=300))
+        return out
+    real, coach.price_history = coach.price_history, hist
+    try:
+        days = pd.date_range(end=today, periods=37)
+        reddit = pd.DataFrame({"date": list(days) * 2, "ticker": ["CEG"] * 37 + ["JPM"] * 37,
+                               "mention_count": [1] * 30 + [6, 7, 5, 8, 9, 7, 8] + [2] * 37})
+        return coach.build(hsec, reddit, lookup=False, lookthrough=lookthrough)
+    finally:
+        coach.price_history = real
+
+
 def main() -> None:
     rnd = random.Random(42)
     today = date(2026, 12, 8)
@@ -183,7 +211,8 @@ def main() -> None:
             node["held_%"] = round(100 * v / tot, 2)
     halerts = [{"ticker": "TSLA", "kind": "reddit_spike", "level": "WARN", "detail": "212 Reddit mentions today vs 48.3/day over the last month"},
                {"ticker": "COIN", "kind": "big_move", "level": "WARN", "detail": "+11.4% vs SPY over 5 days"},
-               {"ticker": "NVDA", "kind": "earnings_soon", "level": "INFO", "detail": "reports Wed Dec 10"}]
+               {"ticker": "NVDA", "kind": "earnings_soon", "level": "INFO", "detail": "reports Wed Dec 10"},
+               {"ticker": "AMD", "kind": "big_move", "level": "WARN", "detail": "-12.6% vs SPY over 5 days"}]
     for a in halerts:
         next(p for p in pos if p["ticker"] == a["ticker"])["alerts"] += 1
     # look-through: the two demo funds spread over sectors, with a few named top holdings
@@ -257,6 +286,7 @@ def main() -> None:
     }
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    d["holdings"]["coach"] = demo_coach(d["holdings"], rnd, today, {t: {"sectors": w} for t, w in fund_sec.items()})
     d["voice"] = demo_voice(rnd, today)
     d["sources"] = demo_sources(rnd, today)
     from src.n_dashboard.export import flow_section
