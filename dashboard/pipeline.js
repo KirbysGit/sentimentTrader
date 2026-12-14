@@ -16,7 +16,7 @@
 // Node types: source, processor, storage, gate (a decision that passes or blocks), output.
 // Edge kinds: data (default), feedback (a result that flows back up and changes an earlier step).
 window.SCRIP_PIPELINE = {
-  updated: "2026-12-13",
+  updated: "2026-12-14",
   // when a person last checked every `about` status against the research write-ups (docs/ARCHITECTURE.md
   // "Where the system stands today", docs/FEATURES.md). Not an evidence date: each status sums up the latest
   // research run for that input. Change it when you re-check them all.
@@ -179,6 +179,16 @@ window.SCRIP_PIPELINE = {
         tells: "Nothing by itself: it is the memory every later step reads from.",
         cant: "Fill a missed night after the fact. A day that wasn't collected stays missing (Reddit's archive is the one exception).",
         status: ["in use", "Pulled and pushed back by every nightly run since December 4."] } },
+    { id: "socialarchive", stage: "collect", type: "storage", step: "1", row: 1, x: -460, name: "Social archive", sub: "Stocktwits, Bluesky, wide Reddit",
+      does: "Whole posts with author ids from 22 subreddits, Stocktwits public streams and Bluesky cashtag search, stored in monthly encrypted files of their own. Storage only during the freeze.",
+      parts: ["22 subreddits, every flair", "Stocktwits public streams", "Bluesky cashtag search"], outputs: ["posts by platform", "authors per ticker per day"],
+      code: ["backend/src/a_social/archive.py", "backend/src/a_social/collect.py", "backend/scripts/pipeline/run_social.py"],
+      doc: "1b. Social archive (store everything, decide later; storage only)",
+      about: { what: "Every post we can read for free from Reddit, Stocktwits and Bluesky, saved with who wrote it.",
+        why: "To learn later whether who is talking (new people joining in) matters more than how much they talk. That can only be tested with a record kept from the start.",
+        tells: "Which names each platform is talking about and how many different people are doing it. The Market page reads it each night.",
+        cant: "Feed the model yet. Anything collected after December 7 is inside the locked test period, so it can't be tested until June 2027.",
+        status: ["too new", "Collecting since December 11. Shown on the Market page only; feeds no input or trade."] } },
     // ------------------------------------------------------------ Process
     { id: "nlp", stage: "process", type: "processor", step: "2b", row: 0, x: -620, name: "NLP judges", sub: "tone and hype per text",
       does: "Several free text judges read every post and headline. Each judge's tone and hype scores are inputs of their own, so the judges compete on the same test (the bake-off).",
@@ -321,6 +331,16 @@ window.SCRIP_PIPELINE = {
         tells: "What changed tonight, and whether every part ran.",
         cant: "Fix a problem. It only raises it.",
         status: ["in use", "Runs after every nightly run. One bad input shows as a warning, not a failure."] } },
+    { id: "voice", stage: "act", type: "processor", step: "", row: 3, x: -330, name: "Market voice", sub: "the Market page",
+      does: "Folds Reddit, Stocktwits and Bluesky into one attention list, groups the night's headlines into the top 10 stories and pairs each with how its stocks traded against SPY, and sets the sector funds, small caps and the crowd's favorites against SPY.",
+      parts: ["Worth attention (all platforms)", "Top 10 stories + their moves", "Sub-markets vs SPY", "Biggest moves and what came with them"],
+      outputs: ["Market page"],
+      code: ["backend/src/n_dashboard/voice.py"], doc: "11. Dashboard (seeing the system at a glance)",
+      about: { what: "The Market page: where the market and its corners stand against SPY, what the crowd and the news are about, and what came with the day's biggest moves.",
+        why: "To stay in the know without reading each platform on its own: one list of what is worth attention, the stories that mattered, and how the market actually took them.",
+        tells: "Which names several platforms agree on, which are suddenly talked about far more than normal, and whether a big move came with news, crowd talk, both or neither.",
+        cant: "Say what will happen next. It is a description of the day built from fixed rules, and nothing on it feeds the model or the paper book.",
+        status: ["in use", "Rebuilt every night. Stocktwits and Bluesky have only a few days of history, so their normal levels fill in over the coming weeks."] } },
     { id: "dashboard", stage: "act", type: "output", step: "11", row: 3, x: 0, name: "Scrip", sub: "this dashboard",
       does: "An encrypted nightly summary published to GitHub Pages and decrypted in your browser.",
       parts: ["Encrypted summary", "Company logos (inside the summary)", "Overview, Portfolio, Paper book, Research, System"], outputs: ["this site"],
@@ -354,5 +374,7 @@ window.SCRIP_PIPELINE = {
     ["ledger", "combine", "losing inputs weighted down or parked", "feedback"],
     ["trading", "report", "orders and book value"], ["confidence", "report", "confidence changes"], ["ledger", "report", "signal status changes"],
     ["report", "dashboard", "nightly summary (encrypted)"],
+    ["socialarchive", "voice", "authors per ticker, by platform"], ["snapshot", "voice", "prices, Reddit mentions, headlines"],
+    ["voice", "dashboard", "Market page (inside the encrypted summary)"],
   ],
 };

@@ -55,7 +55,9 @@ def wanted(d: dict) -> List[str]:
     held_funds = {str(r.get("ticker", "")).upper() for r in rows("holdings", "positions") if r.get("is_fund")}
     groups = [rows("holdings", "positions"), rows("holdings", "by_name"), rows("paper", "decisions"), rows("picks", "picks"),
               rows("leads", "watchlist"), rows("leads", "viral_peaks"), rows("discovery", "candidates"),
-              rows("discovery", "picks"), rows("hype", "reddit"), rows("hype", "news")]
+              rows("discovery", "picks"), rows("voice", "attention"), rows("voice", "movers"),
+              [t for st in rows("voice", "stories") for t in st.get("tickers") or [] if isinstance(t, dict)],
+              rows("hype", "reddit"), rows("hype", "news")]
     out, seen = [], set()
     for g in groups:
         for r in g:

@@ -257,11 +257,84 @@ def main() -> None:
     }
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    d["voice"] = demo_voice(rnd, today)
     from src.n_dashboard.export import flow_section
     d["flow"] = flow_section(d, extras={"tickers_found": 214, "mentions": 1380, "headlines_1d": 236, "posts_normal": 488})
     d["logos"] = demo_logos(d, out_path)
     out_path.write_text(json.dumps(d, separators=(",", ":")), encoding="utf-8")
     print(f"wrote {out_path} ({out_path.stat().st_size:,} bytes, synthetic)")
+
+
+def demo_voice(rnd: random.Random, today: date) -> dict:
+    """Synthetic Market page (src/n_dashboard/voice.py shape). Bland, made-up headlines: nothing here happened."""
+    from src.n_dashboard.voice import _summary
+    g = lambda s=1.0: round(rnd.gauss(0, s), 2)
+    groups = [("smallcap", "Small caps", "IWM", "size"), ("nasdaq", "Nasdaq 100", "QQQ", "size"), ("chips", "Semiconductors", "SMH", "theme"),
+              ("Information Technology", "Technology", "XLK", "sector"), ("Communication Services", "Communication", "XLC", "sector"),
+              ("Consumer Discretionary", "Consumer discretionary", "XLY", "sector"), ("Consumer Staples", "Consumer staples", "XLP", "sector"),
+              ("Financials", "Financials", "XLF", "sector"), ("Health Care", "Health care", "XLV", "sector"), ("Industrials", "Industrials", "XLI", "sector"),
+              ("Energy", "Energy", "XLE", "sector"), ("Materials", "Materials", "XLB", "sector"), ("Utilities", "Utilities", "XLU", "sector"),
+              ("Real Estate", "Real estate", "XLRE", "sector"), ("favorites", "Crowd favorites", None, "crowd")]
+    loud = {"Information Technology": ["NVDA", "AMD", "PLTR"], "chips": ["NVDA", "AMD", "SMCI"], "smallcap": ["RKLB", "SOUN", "BBAI"],
+            "Consumer Discretionary": ["TSLA", "AMZN"], "Communication Services": ["META", "GOOGL"], "Financials": ["COIN", "HOOD", "SOFI"],
+            "favorites": ["NVDA", "TSLA", "PLTR"], "Health Care": ["LLY"], "Energy": ["XOM"]}
+    share = {"Information Technology": 31.0, "chips": 18.5, "smallcap": 12.2, "Consumer Discretionary": 14.1, "Communication Services": 7.3,
+             "Financials": 9.8, "favorites": 46.0, "Health Care": 2.1, "Energy": 1.2, "Industrials": 1.9, "Materials": 0.4, "Utilities": 0.6,
+             "Consumer Staples": 0.8, "Real Estate": 0.2}
+    G = []
+    for key, name, fund, kind in groups:
+        G.append({"key": key, "name": name, "fund": fund, "kind": kind, "vs_spy_1d": g(0.6), "vs_spy_5d": g(1.4), "vs_spy_20d": g(2.5),
+                  "voice_%": share.get(key), "talk_vs_normal": round(rnd.uniform(0.6, 1.8), 2) if key != "nasdaq" else None,
+                  "loudest": loud.get(key, []), "headlines_3d": None if key == "nasdaq" else rnd.randint(4, 140)})
+    att = []
+    for t, why, plats, sec, small in [("NVDA", ["loud"], ["reddit", "stocktwits", "bluesky"], "Information Technology", False),
+                                      ("RKLB", ["loud", "rising"], ["reddit", "stocktwits", "bluesky"], "Small cap", True),
+                                      ("TSLA", ["loud"], ["reddit", "stocktwits", "bluesky"], "Consumer Discretionary", False),
+                                      ("PLTR", ["loud"], ["reddit", "stocktwits"], "Information Technology", False),
+                                      ("SOUN", ["rising"], ["reddit", "stocktwits"], "Small cap", True),
+                                      ("COIN", ["rising"], ["stocktwits", "bluesky"], "Financials", False),
+                                      ("AMD", ["loud"], ["reddit", "stocktwits"], "Information Technology", False),
+                                      ("LLY", ["rising"], ["bluesky"], "Health Care", False),
+                                      ("GME", ["loud"], ["reddit"], "Consumer Discretionary", False),
+                                      ("HOOD", ["rising"], ["reddit"], "Financials", False)]:
+        att.append({"ticker": t, "sector": sec, "voice_%": round(rnd.uniform(0.8, 9.0), 2) if "loud" in why else round(rnd.uniform(0.3, 1.5), 2),
+                    "ratio": round(rnd.uniform(2.2, 6.5), 2) if "rising" in why else round(rnd.uniform(0.8, 1.6), 2), "why": why, "platforms": plats,
+                    "counts": {"reddit": rnd.randint(8, 400), "stocktwits": rnd.randint(4, 90), "bluesky": rnd.randint(1, 30)},
+                    "vs_spy_1d": g(3.0), "vs_spy_5d": g(6.0), "headlines_3d": rnd.randint(0, 25), "small": small})
+    att.sort(key=lambda a: (-len(a["platforms"]), -a["voice_%"]))
+    at = lambda h: f"{today.isoformat()}T{h:02d}:{rnd.randint(0, 59):02d}:00Z"
+    st = [("Fed minutes show officials divided on the pace of further rate cuts", [], 6, "Minutes from the last meeting showed a split over how fast to cut."),
+          ("SMCI files delayed annual report, keeps listing", ["SMCI"], 5, "The company filed its annual report and said it remains in compliance."),
+          ("RKLB wins launch contract for satellite constellation", ["RKLB"], 4, "Multi-launch agreement; terms not disclosed."),
+          ("Chip stocks slide as export rule changes are discussed", ["NVDA", "AMD"], 4, ""),
+          ("TSLA delivery estimates trimmed by two brokers", ["TSLA"], 3, ""),
+          ("LLY obesity drug trial meets main goal", ["LLY"], 3, "Late-stage trial met its primary endpoint."),
+          ("COIN adds new derivatives products", ["COIN"], 2, ""),
+          ("Oil falls on higher inventories", ["XOM"], 2, ""),
+          ("ORCL reports quarterly results after the bell", ["ORCL"], 2, ""),
+          ("HOOD monthly metrics show higher trading volumes", ["HOOD"], 1, "")]
+    stories = []
+    for i, (h, tk, n, summ) in enumerate(st):
+        pending = h.startswith("ORCL")
+        ticks = [{"ticker": t, "vs_spy_1d": None if pending else g(3.0), "vs_spy_5d": g(5.0), "voice_%": round(rnd.uniform(0, 6), 2)} for t in tk]
+        from src.n_dashboard.voice import _reaction
+        lead = next((x for x in ticks if x["vs_spy_1d"] is not None), None)
+        stories.append({"headline": h, "summary": summ, "source": "benzinga", "at": at(13 + i % 8), "articles": n, "tickers": ticks,
+                        "pending": pending, "macro": not tk, "reaction": "next session" if pending else (_reaction(lead["vs_spy_1d"]) if lead else None)})
+    movers = []
+    for t, cw, small in [("SMCI", "news and crowd", False), ("RKLB", "news and crowd", True), ("LLY", "news", False), ("BBAI", "crowd", True),
+                         ("DOW", "no story found", False), ("NVDA", "news and crowd", False), ("FCX", "no story found", False), ("HOOD", "news", False)]:
+        movers.append({"ticker": t, "vs_spy_1d": round(rnd.choice([-1, 1]) * rnd.uniform(3, 11), 2), "vs_spy_5d": g(6), "headlines_3d": 0 if cw in ("crowd", "no story found") else rnd.randint(1, 12),
+                       "latest": next((s[0] for s in st if t in s[1]), None), "voice_%": round(rnd.uniform(0, 5), 2) if "crowd" in cw else 0.05,
+                       "came_with": cw, "small": small})
+    movers.sort(key=lambda m: -abs(m["vs_spy_1d"]))
+    v = {"prices_through": today.isoformat(), "display_only": True, "spy": {"ret_1d": 0.42, "ret_5d": 1.18, "ret_20d": 2.9},
+         "coverage": {"reddit": {"as_of": today.isoformat(), "mentions": 4210, "has_normal": True, "history_days": 28},
+                      "stocktwits": {"as_of": today.isoformat(), "mentions": 1630, "has_normal": False, "history_days": 0},
+                      "bluesky": {"as_of": today.isoformat(), "mentions": 388, "has_normal": False, "history_days": 0}},
+         "groups": G, "attention": att, "stories": stories, "movers": movers}
+    v["summary"] = _summary(v)
+    return v
 
 
 def demo_logos(d: dict, path: Path) -> dict:

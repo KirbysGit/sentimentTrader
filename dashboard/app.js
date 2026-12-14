@@ -176,9 +176,9 @@ function initTheme() {
 }
 
 // ---------------------------------------------------------------- router
-const PAGES = { overview: pageOverview, flow: pageFlow, runs: pageRuns, performance: pagePerformance, signals: pageSignals, hype: pageHype, graph: pageGraph, holdings: pageHoldings };
+const PAGES = { overview: pageOverview, market: pageMarket, flow: pageFlow, runs: pageRuns, performance: pagePerformance, signals: pageSignals, hype: pageHype, graph: pageGraph, holdings: pageHoldings };
 // five top-level sections; Research and System hold several pages behind a small sub-nav (the hash routes are unchanged)
-const GROUP = { overview: "overview", holdings: "holdings", performance: "performance", signals: "research", hype: "research", graph: "research", flow: "system", runs: "system" };
+const GROUP = { overview: "overview", market: "market", holdings: "holdings", performance: "performance", signals: "research", hype: "research", graph: "research", flow: "system", runs: "system" };
 const SUBNAV = { research: [["signals", "Signals"], ["hype", "Crowd and news"], ["graph", "Graph"]], system: [["flow", "Pipeline"], ["runs", "Nightly runs"]] };
 let teardown = null;
 function route() {
@@ -480,6 +480,8 @@ function tonightItems() {
     out.push({ tone: "info", text: (recent.length === 1 ? `Signal <b>${cleanSignal(recent[0].signal_id)}</b> ${verb(recent[0])}` : `${recent.length} signals changed status`) + ` <span class="muted small">(${esc(shortDate(session))} session)</span>`,
       why: recent.length === 1 ? esc(recent[0].reason || "") : recent.slice(0, 3).map((e) => `${cleanSignal(e.signal_id)} ${verb(e)}`).join("; ") + (recent.length > 3 ? "; …" : ""), href: "#signals" });
   }
+  const mk = marketLine();
+  if (mk) out.push(mk);
   const W = [...(DATA.leads?.watchlist || [])].sort((a, b) => (b.confidence || 0) - (a.confidence || 0));
   if (W.length) out.push({ tone: "info", text: `${W.length} small-cap lead${W.length > 1 ? "s" : ""} on the watchlist`, why: `Strongest: ${esc(W[0].ticker)} at ${pctOf(W[0].confidence)} confidence. Research only, not bought.`, href: "#hype" });
   const probs = DATA.health?.problems || [];
@@ -746,6 +748,105 @@ function pageHype(root) {
         ${table([{ k: "lead", label: "Lead", fmt: (v) => esc(String(v).replace(/_/g, " ")) }, { k: "status", label: "Status", fmt: (v) => pill(v) }, { k: "n_live", label: "Live n", n: true, fmt: int }, { k: "live_mean_%", label: "Live avg", n: true, fmt: (v) => `<span class="${tone(v)}">${sgn(v)}</span>` }, { k: "est_mean_%", label: "Estimate", n: true, fmt: (v) => sgn(v) }], LD.weights)}
       </div>
     </div>`;
+}
+
+// ---------------------------------------------------------------- Market (the market's voice)
+// One page instead of one table per platform: where the market and its sub-markets are against SPY, the top stories
+// since the previous close paired with how their stocks traded, the names worth attention across Reddit, Stocktwits
+// and Bluesky, and the session's biggest moves with what came with them (backend/src/n_dashboard/voice.py).
+// Display only: nothing on this page feeds the model or the paper book.
+const PLAT = [["reddit", "R", "Reddit"], ["stocktwits", "S", "Stocktwits"], ["bluesky", "B", "Bluesky"]];
+const xNormal = (r) => (isNum(r) ? (r >= 10 ? Math.round(r) : fx(r, 1)) + "× normal" : "");
+function diverge(v, span = 4) {
+  if (!isNum(v)) return `<span class="dv"></span>`;
+  const w = Math.min(Math.abs(v) / span, 1) * 50;
+  return `<span class="dv" aria-hidden="true"><i class="${v >= 0 ? "p" : "n"}" style="${v >= 0 ? "left:50%" : `left:${50 - w}%`};width:${w.toFixed(1)}%"></i></span>`;
+}
+const vsCell = (v, d = 1) => `<span class="${tone(v)}">${sgn(v, d)}</span>`;
+function platMarks(on, counts) {
+  return `<span class="plats">${PLAT.map(([k, l, n]) => { const has = (on || []).includes(k); const c = counts?.[k];
+    return `<span class="pm${has ? " on" : ""}" title="${n}: ${has ? "talking about it" : "quiet"}${isNum(c) ? ` (${int(c)} in 3 days)` : ""}">${l}<span class="sr">${n} ${has ? "yes" : "no"}</span></span>`; }).join("")}</span>`;
+}
+function marketLine() {
+  const V = DATA.voice;
+  if (!V || !V.spy) return null;
+  const loud = (V.attention || []).filter((a) => (a.why || []).includes("loud")).slice(0, 2).map((a) => `<span class="tk">${esc(a.ticker)}</span>`);
+  const top = (V.stories || [])[0];
+  return { tone: "info", text: `Market: SPY ${sgn(V.spy.ret_1d, 1)} on the day${loud.length ? `, crowd loudest about ${loud.join(" and ")}` : ""}`,
+    why: top ? `Top story: ${esc(top.headline)}` : "", href: "#market" };
+}
+function pageMarket(root) {
+  const V = DATA.voice || {};
+  const thru = V.prices_through;
+  if (!V.spy && !(V.stories || []).length && !(V.attention || []).length) {
+    root.innerHTML = head("Market", "What moved, what the crowd and the news are about, and what's worth your attention.") +
+      `<div class="card"><div class="empty">The market summary isn't in tonight's data yet. It is built by the nightly run from prices, Reddit, Stocktwits, Bluesky and Alpaca news, and appears after the next run.</div></div>`;
+    return null;
+  }
+  const C = V.coverage || {};
+  const covTxt = PLAT.map(([k, , n]) => { const c = C[k]; if (!c) return `${n}: nothing stored yet`;
+    return `${n} ${int(c.mentions)} ${k === "reddit" ? "mentions" : "authors"} in 3 days${c.has_normal ? "" : `, history too short for a normal yet`}`; }).join(" · ");
+  const spy = V.spy || {};
+  const stories = V.stories || [];
+  const storyRow = (s, i) => {
+    const ticks = (s.tickers || []).map((t) => `<span class="st-t">${tkCell(t.ticker)}<span class="num">${t.vs_spy_1d == null ? `<span class="muted">–</span>` : vsCell(t.vs_spy_1d)}</span></span>`).join("");
+    const react = s.macro ? `<span class="muted small">market-wide · SPY ${sgn(spy.ret_1d, 1)}</span>` : s.reaction ? `<span class="small muted">${s.pending ? "trades next session" : esc(s.reaction) + " vs SPY"}</span>` : "";
+    const meta = `${esc(s.source || "")} · ${esc(when(s.at))}${s.articles > 1 ? ` · ${int(s.articles)} articles` : ""}`;
+    const title = `<span class="st-h">${esc(s.headline)}</span><span class="st-meta">${meta}</span>`;
+    return `<li><span class="st-n num">${i + 1}</span>
+      ${s.summary ? `<details class="st-main"><summary>${title}</summary><p>${esc(s.summary)}</p></details>` : `<div class="st-main">${title}</div>`}
+      <div class="st-move">${ticks}${react}</div></li>`;
+  };
+  const att = V.attention || [];
+  const groups = V.groups || [];
+  const movers = V.movers || [];
+  const say = (V.summary || []).map((x) => `<p>${esc(x)}</p>`).join("");
+  root.classList.add("mk");
+  root.innerHTML = head("Market", `What moved, what the crowd and the news are about, and what's worth your attention${thru ? `. Prices through the ${esc(shortDate(thru))} close` : ""}.`) + `
+    <div class="card mk-day">
+      <div class="mk-nums">
+        <div><div class="k-label">SPY today</div><div class="k-mid ${tone(spy.ret_1d)}">${cnt(spy.ret_1d, "pct")}</div></div>
+        <div><div class="k-label">5 days</div><div class="k-mid ${tone(spy.ret_5d)}">${cnt(spy.ret_5d, "pct")}</div></div>
+        <div><div class="k-label">20 days</div><div class="k-mid ${tone(spy.ret_20d)}">${cnt(spy.ret_20d, "pct")}</div></div>
+      </div>
+      <div class="mk-say">${say || `<p class="muted">No summary tonight.</p>`}</div>
+    </div>
+    <div class="card flush"><div class="card-head"><div><h2>Top stories</h2><p class="sub">Since the previous close. Headlines about the same thing are counted as one story; each is paired with how its stocks traded against SPY that session, not with the headline's tone.</p></div></div>
+      ${stories.length ? `<ol class="stories">${stories.map(storyRow).join("")}</ol>` : `<div class="empty">No headlines since the previous close.</div>`}
+    </div>
+    <div class="grid g2">
+      <div class="card flush"><h2>Worth attention</h2><p class="sub">Loudest across Reddit, Stocktwits and Bluesky, or talked about at least twice as much as normal. Most platforms first.</p>
+        ${table([
+          { k: "ticker", label: "Ticker", fmt: tkCell },
+          { k: "why", label: "Why", sort: false, fmt: (v, r) => (v || []).map((w) => `<span class="tag">${w === "rising" && isNum(r.ratio) ? xNormal(r.ratio) : esc(w)}</span>`).join("") + (r.small ? `<span class="tag">small cap</span>` : "") },
+          { k: "platforms", label: "On", sort: false, fmt: (v, r) => platMarks(v, r.counts) },
+          { k: "vs_spy_1d", label: "Today", n: true, fmt: (v) => vsCell(v) },
+          { k: "vs_spy_5d", label: "5 days", n: true, fmt: (v) => vsCell(v) },
+          { k: "headlines_3d", label: "News", n: true, fmt: (v) => (v ? int(v) : `<span class="muted">0</span>`) },
+        ], att, { empty: "No social data tonight." })}
+        <p class="ref" style="padding:0 20px">Today and 5 days are the stock's return minus SPY's. News = headlines in 3 days.</p>
+      </div>
+      <div class="card flush"><h2>Sub-markets</h2><p class="sub">Each fund or basket against SPY, and its share of all the talk</p>
+        ${table([
+          { k: "name", label: "Market", fmt: (v, r) => `<span>${esc(v)}</span>${r.fund ? ` <span class="muted small mono">${esc(r.fund)}</span>` : ""}` },
+          { k: "vs_spy_1d", label: "Today", n: true, fmt: (v) => vsCell(v) },
+          { k: "vs_spy_5d", label: "5 days vs SPY", n: true, fmt: (v) => `<span class="dvc">${diverge(v)}${vsCell(v)}</span>` },
+          { k: "voice_%", label: "Talk", n: true, fmt: (v, r) => (isNum(v) ? `<span data-tip="${esc(`${fx(v, 1)}% of the talk across platforms${isNum(r.talk_vs_normal) ? `, ${fx(r.talk_vs_normal, 1)}× its normal` : ""}${(r.loudest || []).length ? `. Loudest: ${r.loudest.join(", ")}` : ""}`)}">${fx(v, 0)}%</span>` : `<span class="muted">–</span>`) },
+        ], groups, { empty: "No fund prices tonight." })}
+        <p class="ref" style="padding:0 20px">Crowd favorites = the 10 names Reddit talks about most, equally weighted. Hover a talk share for its loudest names.</p>
+      </div>
+    </div>
+    <div class="card flush"><h2>Biggest moves today</h2><p class="sub">The session's largest moves against SPY among the names we follow, and what came with them</p>
+      ${table([
+        { k: "ticker", label: "Ticker", fmt: (v, r) => tkCell(v) + (r.small ? ` <span class="tag">small cap</span>` : "") },
+        { k: "vs_spy_1d", label: "Today vs SPY", n: true, fmt: (v) => vsCell(v) },
+        { k: "vs_spy_5d", label: "5 days", n: true, fmt: (v) => vsCell(v) },
+        { k: "came_with", label: "Came with", fmt: (v) => `<span class="tag">${esc(v)}</span>` },
+        { k: "latest", label: "Latest headline", sort: false, fmt: (v) => (v ? `<div class="clip small" data-tip="${esc(esc(v))}">${esc(v)}</div>` : `<span class="muted small">none in 3 days</span>`) },
+      ], movers, { empty: "No price data tonight." })}
+    </div>
+    <p class="ref">${esc(covTxt)}. Stocktwits and Bluesky count each author once a day. Display only: nothing on this page feeds the model or the paper book.${V.reused ? " Social numbers are from the last nightly run." : ""}</p>`;
+  return null;
 }
 
 // ---------------------------------------------------------------- Graph
