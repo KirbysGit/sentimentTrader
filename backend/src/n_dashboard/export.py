@@ -1,7 +1,7 @@
 """Build the dashboard's data: one small JSON summary of what the system did, from files the evening steps
 already wrote. The static site in /dashboard (repo root) reads it.
 
-    build()        -> dict with: meta, runs, checks, paper, shadow, ledger, inputs, confidence, picks, hype,
+    build()        -> dict with: meta, runs, checks, paper, shadow, ledger, inputs, confidence, picks, hype, voice,
                       discovery, leads, graph, holdings, logos, flow
     encrypt(d, pw) -> the same dict, encrypted for the public site (AES-256-GCM, key = PBKDF2-SHA256(pw)),
                       decrypted in the browser with the Web Crypto API after you type the passphrase once.
@@ -642,6 +642,11 @@ def flow_section(out: dict, extras: Optional[dict] = None) -> dict:
             "bottleneck": {"stage": neck["key"], "num": neck["num"], "name": neck["name"], "why": why, "note": note} if neck else None}
 
 
+def _voice() -> dict:
+    from src.n_dashboard import voice
+    return voice.section()
+
+
 def _logos(out: dict) -> dict:
     from src.n_dashboard import logos
     return logos.logos_section(out)
@@ -670,6 +675,7 @@ def build() -> dict:
     sec("confidence", confidence_section, {})
     sec("picks", picks_section, {})
     sec("hype", hype_section, {"reddit": [], "news": []})
+    sec("voice", _voice, {})   # Market page: display only, feeds nothing (src/n_dashboard/voice.py)
     sec("discovery", discovery_section, {"picks": [], "candidates": [], "sleeve": {}})
     sec("leads", leads_section, {"watchlist": [], "viral_peaks": [], "weights": [], "adjustments": []})
     sec("graph", lambda: graph_section(out.get("hype"), out.get("picks"), out.get("leads")), {"nodes": [], "edges": [], "layers": []})
