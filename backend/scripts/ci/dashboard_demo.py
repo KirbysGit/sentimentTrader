@@ -361,11 +361,16 @@ def demo_sources(rnd: random.Random, today: date) -> dict:
               "authors_3d": int(sum(size.values()) * 0.62), "archive_from": "2026-12-11", "subs": subs, "spread": spread,
               "kinds_version": KIND_VERSION, "themes_version": THEMES_VERSION, "mood": demo_mood(2000, 12, 20, 28),
               "results": [{"kind": kd, "sub": sb, "title": tt, "score": sc, "comments": cm, "multiple": mu, "image": im, "images": ni,
-                           "tickers": tk, "url": None, "at": at(h)} for kd, sb, tt, sc, cm, mu, im, ni, tk, h in [
+                           "tickers": tk, "url": None, "at": at(h),
+                           "screenshot": {"image_kind": "gain_screenshot", "pnl_pct": 4234.8, "pnl_usd": 12704, "options": ["LUNR 12.5C 1/16"]} if mu else None}
+                          for kd, sb, tt, sc, cm, mu, im, ni, tk, h in [
                   ("gain", "smallstreetbets", "Example: $300 to 13k in 3 days (synthetic)", 2140, 410, 43.33, True, 2, [], 9),
                   ("loss", "wallstreetbets", "Example: down 92% on weeklies, lesson learned (synthetic)", 1820, 655, None, True, 1, ["SPY"], 20),
                   ("yolo", "wallstreetbets", "Example: all in on earnings calls (synthetic)", 990, 300, None, True, 1, ["NVDA"], 30),
                   ("gain", "pennystocks", "Example: +340% on a small cap nobody mentioned (synthetic)", 420, 96, None, False, 0, ["LUNR"], 41)]],
+              "screenshots": {"read_3d": 118, "kinds": {"gain_screenshot": 31, "loss_screenshot": 22, "position": 17, "picture": 26, "text_image": 15, "chart": 7},
+                              "riding": [{"ticker": t, "people": p, "images": p + 2, "gains": gn, "losses": ls, "median_pnl_%": md} for t, p, gn, ls, md in
+                                         [("SPY", 14, 5, 8, -41.0), ("NVDA", 9, 6, 2, 63.0), ("LUNR", 6, 4, 1, 210.0), ("TSLA", 5, 2, 3, -12.0), ("OKLO", 4, 3, 0, 88.0)]]},
               "themes": [{"key": key, "label": THEMES[key][0], "fund": THEMES[key][1], "posts_3d": p, "authors_3d": int(p * 0.7), "subs_3d": sb,
                           "normal_3d": round(p / v, 1), "vs_normal": v, "example": {"title": f"Example {THEMES[key][0].lower()} thread (synthetic)", "sub": "stocks"}}
                          for key, p, sb, v in [("ai", 212, 14, 1.1), ("nuclear", 64, 9, 2.6), ("rates", 51, 8, 0.9), ("quantum", 33, 6, 3.4), ("squeeze", 29, 7, 1.4)]]}
