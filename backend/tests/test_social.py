@@ -447,7 +447,8 @@ def test_write_failure_leaves_cursors_where_they_were(store, monkeypatch):
 
 
 def test_bluesky_page_cap_queues_the_unread_window(store):
-    day = (A.now_utc() - pd.Timedelta(hours=30)).date().isoformat()    # inside the first-night lookback, any date
+    import datetime as _dt
+    day = (_dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(days=1)).strftime("%Y-%m-%d")   # inside the look-back window, whatever today is
 
     class Busy(BskySession):
         def get(self, url, params=None, headers=None, timeout=None):

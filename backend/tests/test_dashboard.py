@@ -405,6 +405,37 @@ def test_pipeline_definition_matches_export_steps_and_code():
     assert set(nodes) <= linked
 
 
+def test_every_pipeline_component_says_why_it_is_there():
+    """Every component in dashboard/pipeline.js carries a plain-language note (the (i) on the map): what it is, why
+    it's in the system, what it can and can't tell us, and an honest status from the shared word list. A new input
+    can't land without saying why; notes stay short and free of quant jargon so a non-quant can read them."""
+    import re
+    d = _pipeline_def()
+    words = d["statusWords"]
+    assert words and all(isinstance(m, str) and m for m in words.values())
+    jargon = re.compile(r"\bt[ -]?(stat|value)|\bt [<>=~-]*\d|\bOOS\b|out[- ]of[- ]sample|walk[- ]forward|\bbeta\b|\balpha\b"
+                        r"|z[- ]?score|point[- ]in[- ]time|\bPIT\b|survivorship|\bregime\b|\bbps\b|\bstd\b|[pq][- ]value|cross[- ]validat|sharpe"
+                        r"|\bOLS\b|regression|heteroskedastic|autocorrelat", re.I)
+    problems = []
+    for n in d["nodes"]:
+        a = n.get("about")
+        if not isinstance(a, dict):
+            problems.append(f"{n['id']}: no about note")
+            continue
+        for k in ("what", "why", "tells", "cant"):
+            v = a.get(k)
+            if not isinstance(v, str) or not 10 <= len(v) <= 260:
+                problems.append(f"{n['id']}.{k}: missing or not 10-260 characters")
+        st = a.get("status")
+        if not (isinstance(st, list) and len(st) == 2 and st[0] in words and isinstance(st[1], str) and 5 <= len(st[1]) <= 220):
+            problems.append(f"{n['id']}.status: must be [one of {sorted(words)}, a sentence up to 220 characters]")
+        text = " ".join(str(a.get(k, "")) for k in ("what", "why", "tells", "cant")) + " " + (st[1] if isinstance(st, list) and len(st) > 1 else "")
+        hit = jargon.search(text)
+        if hit:
+            problems.append(f"{n['id']}: jargon in its note ({hit.group(0)!r}); say it in plain words")
+    assert not problems, problems
+
+
 def test_site_scripts_are_cache_busted():
     html = (backend.parent / "dashboard" / "index.html").read_text(encoding="utf-8")
     for f in ("app.js", "style.css", "pipeline.js", "explorer.js", "explorer.css"):

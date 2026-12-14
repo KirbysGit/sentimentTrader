@@ -90,6 +90,14 @@
 .px-sel-b { stop-color: color-mix(in srgb, #A5D8F3 12%, var(--surface)); }
 .px-node.is-dim { opacity: .32; }
 .px-node.is-hit .px-frame { stroke: var(--accent); }
+/* the (i) note marker: quiet until pointed at; the hit circle is invisible but larger than the glyph */
+.px-info { cursor: help; }
+.px-info-hit { fill: transparent; }
+.px-info-ring { fill: none; stroke: var(--ink-3); stroke-width: 1.2; transition: stroke .12s ease; }
+.px-info-i { fill: none; stroke: var(--ink-3); stroke-width: 1.5; stroke-linecap: round; transition: stroke .12s ease; }
+.px-info:hover .px-info-ring, .px-info:hover .px-info-i, .px-node.is-sel .px-info-ring, .px-node.is-sel .px-info-i { stroke: var(--accent); }
+.px-tip-st { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--hair); color: var(--ink-2); }
+.px-tip-st b { color: var(--ink); font-weight: 600; }
 .px-light.ok { fill: var(--ok); }
 .px-light.warn { fill: var(--warn); }
 .px-light.fail { fill: var(--bad); }
@@ -163,6 +171,18 @@ kbd { font-family: var(--mono); font-size: 11px; color: var(--ink-2); background
 .px-step { font-size: 13px; color: var(--ink-2); font-weight: 500; padding: 1px 6px; border-radius: 5px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); }
 .px-isub { color: var(--ink-2); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .px-does { color: var(--ink); line-height: 1.55; margin: 14px 0 0; }
+.px-does-flush, .px-note { margin: 0; line-height: 1.55; color: var(--ink); }
+.px-status { display: flex; align-items: baseline; gap: 8px; margin: 12px 0 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--page); color: var(--ink-2); font-size: 12.5px; line-height: 1.5; }
+.px-status .pill { flex: none; }
+.px-asof { color: var(--ink-3); white-space: nowrap; }
+.px-can { margin: 14px 0 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 12px; font-size: 12.5px; line-height: 1.5; }
+.px-can dt { color: var(--ink-2); }
+.px-can dd { margin: 0; color: var(--ink); }
+.px-note-intro { line-height: 1.5; }
+.px-note-intro svg { vertical-align: -2px; margin-right: 2px; }
+.px-words { margin: 8px 0 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 10px; font-size: 12px; align-items: baseline; }
+.px-words dt { margin: 0; }
+.px-words dd { margin: 0; color: var(--ink-2); line-height: 1.45; }
 .px-insp h4 { font-size: 11px; font-weight: 650; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-2); margin: 22px 0 8px; }
 .px-list { margin: 0; padding: 0 0 0 16px; color: var(--ink); line-height: 1.6; }
 .px-list li::marker { color: var(--ink-3); }
@@ -226,5 +246,5 @@ kbd { font-family: var(--mono); font-size: 11px; color: var(--ink-2); background
   .px-mini { padding: 4px; right: 8px; bottom: 8px; }
   .px-results { width: 100%; }
 }
-@media (prefers-reduced-motion: reduce) { .px, .px-toggle, .px-node, .px-edge, .px-eline { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .px, .px-toggle, .px-node, .px-edge, .px-eline, .px-info-ring, .px-info-i { transition: none; } }
 @media (forced-colors: active) { .px-light, .px-hist i, .px-accent, .px-rail, .px-rule { forced-color-adjust: none; } }

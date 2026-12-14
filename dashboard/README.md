@@ -109,3 +109,10 @@ python -m http.server -d ../_site 8000                          # open http://lo
 
 Without data: open `dashboard/index.html?demo` through any local server for synthetic numbers
 (`python scripts/ci/dashboard_demo.py` regenerates `demo.json`).
+
+## Notes on the pipeline map
+
+Every component on System > Pipeline has a small (i): hover for why it is in the system, click for the full note
+(what it is, why it's here, what it can and can't tell us, and its honest status). The text lives in one place,
+the `about` field of each node in `pipeline.js`; a test (`test_every_pipeline_component_says_why_it_is_there`)
+fails if a component has none, uses a status word outside `statusWords`, or slips into jargon.

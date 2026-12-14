@@ -59,6 +59,9 @@ A change that adds any of these should be sent back, unless the pull request exp
 - **Empty and error states** say what is missing, why, and when it will appear. Never a blank panel.
 - **Keyboard.** Everything clickable is reachable with Tab and has a visible focus ring; Esc closes or clears.
 - **Light theme** is checked for every change, not only dark.
+- **Explaining a component.** Plain-language notes live behind a small line (i) (hover for one sentence, click for
+  the full note in the inspector), never as paragraphs on the canvas. Notes are written for a non-quant: no
+  t-stats or jargon, and the status is honest ("no edge yet", not "promising").
 
 ## Motion
 
