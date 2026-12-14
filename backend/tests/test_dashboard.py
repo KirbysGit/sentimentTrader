@@ -244,10 +244,18 @@ def test_holdings_section_alerts_and_graph_nodes(tmp_path, monkeypatch):
     for k, v in {"ALERT_SMTP_USER": "me@example.com", "ALERT_SMTP_PASS": "x", "ALERT_EMAIL_TO": "me@example.com"}.items():
         monkeypatch.setenv(k, v)
     today = pd.Timestamp("2026-12-08")
-    assert H.send_email(h["alerts"], "https://x/", today=today, smtp_cls=FakeSMTP).startswith("emailed")
-    assert "AAA" in sent[0]["Subject"] and "Watch only" in sent[0].get_content()
-    assert H.send_email(h["alerts"], today=today + pd.Timedelta(days=1), smtp_cls=FakeSMTP) == "no new heads-ups to email"
-    assert H.send_email(h["alerts"], today=today + pd.Timedelta(days=6), smtp_cls=FakeSMTP).startswith("emailed")
+    # only what needs Colin is emailed: a Reddit spike, news burst or a 10-15% move stays on the dashboard / agent log
+    assert H.send_email(h["alerts"], "https://x/", today=today, smtp_cls=FakeSMTP).startswith("nothing on your holdings")
+    assert not sent and H.last_emailed == []
+    big = h["alerts"] + [{"ticker": "ZZZ", "kind": "big_move", "level": "WARN", "detail": "-23.3% vs SPY over 5 days"},
+                         {"ticker": "AAA", "kind": "big_move", "level": "WARN", "detail": "+12.0% vs SPY over 5 days"},
+                         {"ticker": "ZZZ", "kind": "news_burst", "level": "INFO", "detail": "12 headlines in 3 days"}]
+    assert H.send_email(big, "https://x/", today=today, smtp_cls=FakeSMTP) == "emailed 1 heads-ups"
+    body = sent[0].get_content()
+    assert "ZZZ" in sent[0]["Subject"] and "Watch only" in body and "-23.3%" in body
+    assert "AAA" not in body and "headlines" not in body and H.last_emailed == [("ZZZ", "big_move")]
+    assert H.send_email(big, today=today + pd.Timedelta(days=1), smtp_cls=FakeSMTP).startswith("nothing on your holdings")
+    assert H.send_email(big, today=today + pd.Timedelta(days=6), smtp_cls=FakeSMTP).startswith("emailed")
 
 
 def test_viral_flag_only_tonight_and_lookup_funds(tmp_path, monkeypatch):

@@ -190,6 +190,18 @@ jobs:
         if: always() && steps.pull.outcome == 'success'
         run: python scripts/ci/data_store.py push ${{ inputs.force_push && '--force' || '' }}
 
+      # The agent log's public half (src/n_dashboard/agent_log.py: counts and step names only, no holdings), so an
+      # agent without the data passphrase can read what happened: actions/artifacts?name=agent-digest
+      - name: Upload agent digest
+        if: always() && steps.pull.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-digest
+          path: backend/data/reports/agent_digest_public.json
+          retention-days: 30
+          if-no-files-found: ignore
+
       - name: Upload dashboard
         if: always() && steps.dash.outcome == 'success'
         continue-on-error: true

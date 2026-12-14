@@ -40,8 +40,20 @@ PAGE = 100
 FIRST_LOOKBACK_DAYS = 2
 
 
+RATE_LIMIT_TRIES = 6     # 429s in a row on one request before the run stops (and resumes next run)
+MAX_RATE_WAIT = 900      # never wait longer than 15 min for a rate-limit window
+PACE_BELOW = 3           # requests left in the window at which we wait for the reset
+
+
 class Blocked(Exception):
     pass
+
+
+class RateLimited(Blocked):
+    """Bluesky's rate limit outlasted what this run may wait: not broken, just stop and resume next run."""
+
+
+_sleep = time.sleep      # tests replace this
 
 
 class Client:
@@ -74,9 +86,8 @@ class Client:
             params["until"] = until
         if cursor:
             params["cursor"] = cursor
-        for attempt in range(3):
-            if deadline is not None and attempt and time.time() > deadline:
-                raise Blocked("deadline reached while retrying")
+        relogins, n_429, n_5xx = 0, 0, 0
+        while True:
             r = self.s.get(f"{self.base}/app.bsky.feed.searchPosts", params=params, headers=self.headers, timeout=30)
             if r.status_code in (401, 403) and self.mode == "public":
                 if self._login():
@@ -84,18 +95,65 @@ class Client:
                 raise Blocked(f"HTTP {r.status_code} on public search (set BSKY_HANDLE + BSKY_APP_PASSWORD)")
             # the account's access token lasts ~2 hours (a long backfill outlives it: HTTP 400 ExpiredToken): log in again
             if self.mode == "account" and (r.status_code == 401 or (r.status_code == 400 and "xpired" in r.text)):
+                relogins += 1
+                if relogins > 2:
+                    raise Blocked(f"HTTP {r.status_code} after logging in again: {r.text[:80]}")
                 self._login()
                 continue
             if r.status_code == 429:
-                time.sleep(10 * (attempt + 1))
+                # Bluesky says when its rate-limit window resets (ratelimit-reset, unix seconds; or Retry-After):
+                # wait for it, as long as the run's deadline allows. Dec 11 2026: the backfill gave up after ~30 s of
+                # 429s ("rate limited / server errors") and the digest reported it as blocked.
+                n_429 += 1
+                wait = _reset_wait(r.headers, fallback=15 * n_429)
+                if n_429 > RATE_LIMIT_TRIES or wait > MAX_RATE_WAIT or (deadline is not None and time.time() + wait > deadline):
+                    raise RateLimited(f"rate limited (window resets in {wait:.0f}s)")
+                _sleep(wait)
                 continue
             if r.status_code >= 500:
-                time.sleep(3 * (attempt + 1))
+                n_5xx += 1
+                if n_5xx > 3 or (deadline is not None and time.time() > deadline):
+                    raise Blocked(f"server errors (HTTP {r.status_code})")
+                _sleep(3 * n_5xx)
                 continue
             if not r.ok:
-                raise Blocked(f"HTTP {r.status_code}")
+                raise Blocked(f"HTTP {r.status_code}: {r.text[:80]}")
+            _pace(r.headers, deadline)
             return r.json() or {}
-        raise Blocked("rate limited / server errors")
+
+
+def _header(h, name: str) -> Optional[str]:
+    for k, v in (h or {}).items():
+        if str(k).lower() == name:
+            return v
+    return None
+
+
+def _reset_wait(h, fallback: float) -> float:
+    """Seconds until the rate-limit window resets, from ratelimit-reset (unix time) or Retry-After."""
+    try:
+        reset = _header(h, "ratelimit-reset")
+        if reset is not None:
+            return max(1.0, float(reset) - time.time() + 1)
+        ra = _header(h, "retry-after")
+        if ra is not None:
+            return max(1.0, float(ra))
+    except (TypeError, ValueError):
+        pass
+    return float(fallback)
+
+
+def _pace(h, deadline: Optional[float]) -> None:
+    """Nearly out of requests in this window: wait for the reset instead of running into 429s."""
+    try:
+        left = _header(h, "ratelimit-remaining")
+        if left is None or int(float(left)) > PACE_BELOW:
+            return
+    except (TypeError, ValueError):
+        return
+    wait = _reset_wait(h, fallback=0)
+    if 0 < wait <= MAX_RATE_WAIT and (deadline is None or time.time() + wait < deadline):
+        _sleep(wait)
 
 
 def probe() -> str:
@@ -195,6 +253,8 @@ def collect(budget_s: float = 600, max_tickers: int = 120, session=None, pause: 
                 # one window per query: an older debt keeps its start and grows to cover tonight's unread part too
                 gaps[q] = [min(prev[0], since), max(prev[1], unread_until)] if prev else [since, unread_until]
             time.sleep(pause)
+    except RateLimited as ex:
+        status, detail = ("paused" if not rows else "partial"), str(ex)
     except Blocked as ex:
         status, detail = ("blocked" if not rows else "partial"), str(ex)
     except Exception as ex:
@@ -249,6 +309,8 @@ def backfill(start: str, end: str, tickers: List[str], budget_s: float = 3600, p
                     A.save_state("bluesky_backfill", st)
     except TimeoutError:
         detail = "budget used (resume next run)"
+    except RateLimited as ex:
+        status, detail = "paused", f"{ex}; resume next run"
     except Blocked as ex:
         status, detail = "blocked", str(ex)
     n = A.write_rows("bluesky", rows) if rows else 0

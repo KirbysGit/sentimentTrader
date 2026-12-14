@@ -251,12 +251,21 @@ def send_email(subject: str, lines: List[str], site_url: str = "", smtp_cls=None
     return f"emailed: {subject}"
 
 
-def alert(h: Dict[str, object], site_url: str = "", smtp_cls=None) -> str:
-    """Email on FAIL (WARN only shows on the dashboard and the run summary)."""
+def alert(h: Dict[str, object], site_url: str = "", smtp_cls=None, streaks: Optional[List[dict]] = None) -> str:
+    """Email only when something needs Colin: a FAIL tonight, or something broken several nights running (streaks,
+    from src/n_dashboard/agent_log.py). WARNs go to the dashboard, the run summary and the agent log, not email."""
     fails = [r for r in h.get("problems", []) if r["level"] == "FAIL"]
-    if not fails:
+    streaks = streaks or []
+    if not fails and not streaks:
         return "no heads-up needed" + (f" ({len(h.get('problems', []))} warning(s) on the dashboard)" if h.get("problems") else "")
-    subject = f"SentimentTrader: nightly run problem ({fails[0]['check']}" + (f" +{len(fails) - 1} more" if len(fails) > 1 else "") + ")"
-    lines = ["Tonight's nightly run needs a look. Nothing was traded because of this message; the run carried on where it could.", ""]
-    lines += [f"[{r['level']}] {r['check']}: {r['detail']}" for r in h["problems"]]
+    if fails:
+        subject = f"SentimentTrader: nightly run problem ({fails[0]['check']}" + (f" +{len(fails) - 1} more" if len(fails) > 1 else "") + ")"
+        lines = ["Tonight's nightly run needs a look. Nothing was traded because of this message; the run carried on where it could.", ""]
+        lines += [f"[{r['level']}] {r['check']}: {r['detail']}" for r in fails]
+    else:
+        subject = f"SentimentTrader: {streaks[0]['subject']} broken {streaks[0]['nights']} nights running" + (
+            f" (+{len(streaks) - 1} more)" if len(streaks) > 1 else "")
+        lines = ["Something has been broken several nights in a row. Nothing was traded because of this message.", ""]
+    if streaks:
+        lines += ([""] if fails else []) + ["Broken several nights running:"] + [f"  {s['detail']}" for s in streaks]
     return send_email(subject, lines, site_url, smtp_cls)
