@@ -5,6 +5,12 @@ options, insiders...) predicts 5-day stock returns vs SPY. A nightly GitHub Acti
 every input, and runs a $1k Alpaca **paper** book. `docs/ARCHITECTURE.md` is the plain-language map; `CLAUDE.md`
 has the working rules.
 
+## Auto-merge
+
+`backend/scripts/ci/auto_merge.py` merges a PR without Colin once it is green, 30 minutes old, has no unresolved
+review thread and touches nothing sensitive. **An unresolved review thread blocks the merge**, so leave a finding
+open until it is fixed. Add the label `hold` to stop any PR from merging on its own.
+
 ## Code Review Rules
 
 Hard rules (a change that breaks one is a P0):
