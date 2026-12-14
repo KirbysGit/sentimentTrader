@@ -481,7 +481,13 @@ def _attention(d: pd.DataFrame, last: pd.Timestamp, extra: Optional[callable] = 
         return []
     bd = base["day"].nunique()
     a = rec.groupby("ticker")["author"].nunique().sort_values(ascending=False)
-    b = base.groupby("ticker")["author"].nunique() / bd * RECENT_DAYS if bd >= MIN_BASE_DAYS else None
+    b = None
+    if bd >= MIN_BASE_DAYS:
+        # normal = unique authors per 3-day block, averaged over the base blocks (the same unit as "now"): a deduplicated
+        # 28-day total prorated to 3 days would understate a steady crowd that posts every day
+        blk = ((last - base["day"]).dt.days // RECENT_DAYS)
+        per = base.assign(blk=blk).groupby(["blk", "ticker"])["author"].nunique()
+        b = per.groupby("ticker").sum() / blk.nunique()
     rows = []
     for tk, n in a.head(40).items():
         ratio = _num((n + 1) / (float(b.get(tk, 0)) + 1), 2) if b is not None else None
@@ -564,11 +570,16 @@ def news_section(news: pd.DataFrame, posts: pd.DataFrame) -> dict:
     ex = _explode(posts) if len(posts) else pd.DataFrame(columns=["ticker", "created", "sub", "id"])
     lead = []
     real = single[~single["headline"].str.contains(_MINOR, na=False)].explode("syms")
+    # the first real headline is looked up in the 7 days before the window too: a follow-up story in the last 3 days
+    # must not count as "first" when the news actually broke earlier
+    hist = news[(news["created_at"] > last - pd.Timedelta(days=RECENT_DAYS + NEWS_LOOKBACK_DAYS))
+                & news["syms"].map(len).between(1, 3) & ~news["headline"].str.contains(_MINOR, na=False)].explode("syms")
+    earliest = hist.groupby("syms")["created_at"].min()
     for tk, g in real.groupby("syms"):
         if tk in FUNDS:
             continue
         g = g.sort_values("created_at")
-        first = g["created_at"].iloc[0]
+        first = min(g["created_at"].iloc[0], earliest.get(tk, g["created_at"].iloc[0]))
         before = ex[(ex["ticker"] == tk) & (ex["created"] < first) & (ex["created"] >= first - pd.Timedelta(days=CROWD_FIRST_DAYS))]
         nposts, nsubs = int(before["id"].nunique()), int(before["sub"].nunique())
         crowd_first = nposts >= CROWD_FIRST_POSTS and nsubs >= CROWD_FIRST_SUBS

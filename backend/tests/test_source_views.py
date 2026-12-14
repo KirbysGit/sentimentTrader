@@ -148,6 +148,27 @@ def test_other_sources_and_news_crowd_first(tmp_path, monkeypatch):
     assert nw["minor_%"] > 0 and nw["publishers"]
 
 
+def test_steady_crowd_is_not_rising_and_followups_are_not_first(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch)
+    # the same 10 Stocktwits authors post about SOFI every day: steady, not rising
+    st = [{"platform": "stocktwits", "id": f"so{d:%m%d}{k}", "author_id": f"y{k}", "created_utc": f"{d.date()}T15:00:00Z",
+           "collected_utc": f"{d.date()}T23:00:00Z", "tickers": "SOFI", "sentiment": ""}
+          for d in pd.date_range(LAST - pd.Timedelta(days=30), LAST) for k in range(10)]
+    _write(tmp_path, "stocktwits", st)
+    sofi = next(r for r in S.stocktwits_section()["loud"] if r["ticker"] == "SOFI")
+    assert 0.8 < sofi["vs_normal"] < 1.25
+    # AAPL: story broke 5 days ago, posts after it, a follow-up headline in the window -> not "crowd first"
+    t = (LAST + pd.Timedelta(hours=12)).tz_localize("America/New_York").tz_convert("UTC")
+    old = pd.read_csv(tmp_path / "news" / "news_202612.csv.gz")
+    add = pd.DataFrame([{"id": "9", "created_at": t.isoformat(), "headline": "AAPL product line ships to stores", "summary": "",
+                         "symbols": "AAPL", "source": "reuters", "author": "x"}])
+    pd.concat([old, add]).to_csv(tmp_path / "news" / "news_202612.csv.gz", index=False, compression="gzip")
+    nw = S.section()["news"]
+    aapl = next(r for r in nw["most_covered"] if r["ticker"] == "AAPL")
+    assert aapl["first_headline"][:10] == (LAST - pd.Timedelta(days=5)).date().isoformat()   # the story, not the follow-up
+    assert not aapl["crowd_first"]
+
+
 def test_rebuild_without_archive_reuses_saved_or_says_so(tmp_path, monkeypatch):
     _setup(tmp_path, monkeypatch)
     first = S.section()
