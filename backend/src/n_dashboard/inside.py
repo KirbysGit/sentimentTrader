@@ -94,9 +94,19 @@ def _url(permalink) -> Optional[str]:
 
 # ---- newest examples ---------------------------------------------------------------------------------------------
 
+def _until_cutoff(posts: pd.DataFrame) -> pd.DataFrame:
+    """Only posts up to the report's 6 PM cutoff (a run GitHub starts next morning must not show next-morning posts)."""
+    from src.n_dashboard.sources import _cutoff
+    if posts is None or posts.empty or "created" not in posts:
+        return pd.DataFrame() if posts is None else posts
+    created = pd.to_datetime(posts["created"], utc=True, errors="coerce")
+    return posts[created.notna() & (created <= _cutoff())]
+
+
 def recent_posts(posts: pd.DataFrame) -> Dict[str, List[dict]]:
     """sub key -> its newest posts (title, excerpt, time, engagement, flair, tickers, link)."""
-    if posts is None or posts.empty:
+    posts = _until_cutoff(posts)
+    if posts.empty:
         return {}
     out = {}
     for sub, g in posts.sort_values("created", ascending=False).groupby("sub", sort=False):
@@ -159,23 +169,26 @@ def recent_platform(kind: str) -> List[dict]:
 
 # ---- tracing one post through the reading steps ------------------------------------------------------------------
 
+_PROC_ERROR: Optional[str] = None
+TRACE_STATS: Dict[str, object] = {}
+
+
 def _processor():
-    """The live extractor (RedditProcessor), with the sentiment model swapped out: the trace reads the post's stored
-    sentiment instead of loading a 500 MB model. None when the ticker lists aren't on disk (tests, a bare checkout)."""
+    """The live extractor (RedditProcessor), given a no-op sentiment scorer: the trace reads the post's stored
+    sentiment instead of loading a 500 MB model. None when the ticker lists aren't on disk (tests, a bare checkout);
+    the reason is kept in _PROC_ERROR and reported in the section's errors."""
+    global _PROC_ERROR
+
+    class _NoSentiment:
+        def score(self, text, subreddit=None):
+            return {"score": 0.0, "category": "neutral", "model_used": "none"}
+
     try:
-        import src.b_analysis.reddit_processor as rpm
-
-        class _NoSentiment:
-            def score(self, text, subreddit=None):
-                return {"score": 0.0, "category": "neutral", "model_used": "none"}
-
-        orig = rpm.SentimentScorer
-        rpm.SentimentScorer = _NoSentiment
-        try:
-            return rpm.RedditProcessor()
-        finally:
-            rpm.SentimentScorer = orig
-    except Exception:
+        from src.b_analysis.reddit_processor import RedditProcessor
+        _PROC_ERROR = None
+        return RedditProcessor(sentiment_scorer=_NoSentiment())
+    except Exception as ex:
+        _PROC_ERROR = f"{type(ex).__name__}: {str(ex)[:120]}"
         return None
 
 
@@ -240,12 +253,28 @@ def read_hype(text: str) -> dict:
     return {"hype": _num(J.hype_rule_score(text)), "hype_words": hype[:STRAWS], "substance_words": sub[:STRAWS]}
 
 
+_VADER = None
+
+
 def _vader(text: str) -> Optional[float]:
+    global _VADER
     try:
-        from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
-        return _num(SentimentIntensityAnalyzer().polarity_scores(text)["compound"])
+        if _VADER is None:
+            from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
+            _VADER = SentimentIntensityAnalyzer()
+        return _num(_VADER.polarity_scores(text)["compound"])
     except Exception:
         return None
+
+
+CHUNK = 200_000   # rows per read: the score and post-ticker files only grow, so never load them whole
+
+
+def _lookup(path, cols, key: str, want: set) -> pd.DataFrame:
+    """Rows of a (possibly large, possibly gzipped) CSV whose `key` is in `want`, read in chunks."""
+    parts = [ch[ch[key].isin(want)] for ch in pd.read_csv(path, usecols=cols, dtype={key: str}, chunksize=CHUNK)]
+    parts = [p for p in parts if not p.empty]
+    return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=cols)
 
 
 def stored_scores(text_ids: List[str]) -> Dict[str, Dict[str, dict]]:
@@ -258,8 +287,7 @@ def stored_scores(text_ids: List[str]) -> Dict[str, Dict[str, dict]]:
             p = scores_path(judge)
             if not p.exists():
                 continue
-            d = pd.read_csv(p, usecols=["text_id", "tone", "hype"], dtype={"text_id": str})
-            d = d[d["text_id"].isin(want)].drop_duplicates("text_id", keep="last")
+            d = _lookup(p, ["text_id", "tone", "hype"], "text_id", want).drop_duplicates("text_id", keep="last")
             out[judge] = {r.text_id: {"tone": _num(r.tone), "hype": _num(r.hype)} for r in d.itertuples(index=False)}
         except Exception:
             continue
@@ -274,8 +302,7 @@ def stored_sentiment(post_ids: List[str]) -> Dict[str, Dict[str, float]]:
         p = processed_reddit_by_day_dir / "post_tickers_all.csv"
         if not p.exists():
             return {}
-        d = pd.read_csv(p, usecols=["post_id", "ticker", "post_sentiment"], dtype={"post_id": str})
-        d = d[d["post_id"].isin(set(post_ids))]
+        d = _lookup(p, ["post_id", "ticker", "post_sentiment"], "post_id", set(post_ids))
         out: Dict[str, Dict[str, float]] = {}
         for r in d.itertuples(index=False):   # every ticker the nightly kept for the post; None = no score stored
             out.setdefault(str(r.post_id), {})[str(r.ticker)] = _num(r.post_sentiment)
@@ -309,7 +336,10 @@ def trace_post(row: dict, proc=None, scores=None, sentiment=None) -> dict:
     readers = []
     for judge, label, axis in READERS:
         live = None
-        if judge == "hype_rules":
+        got = (scores.get(judge) or {}).get("reddit:" + pid)
+        if got:
+            pass                                   # stored score wins; nothing to recompute
+        elif judge == "hype_rules":
             live = {"hype": read_hype(judged)["hype"]}
         elif judge == "meme":
             s = read_slang(judged)
@@ -317,7 +347,6 @@ def trace_post(row: dict, proc=None, scores=None, sentiment=None) -> dict:
         elif judge == "vader":
             v = _vader(judged)
             live = {"tone": v} if v is not None else None
-        got = (scores.get(judge) or {}).get("reddit:" + pid)
         val = got or live
         readers.append({"judge": judge, "name": label, "axis": axis,
                         "tone": (val or {}).get("tone"), "hype": (val or {}).get("hype"),
@@ -346,7 +375,8 @@ def trace_post(row: dict, proc=None, scores=None, sentiment=None) -> dict:
 def trace_examples(posts: pd.DataFrame, proc=None, scores=None, sentiment=None, use_processor: bool = True) -> List[dict]:
     """Up to three recent core-subreddit posts with a label: a meme post, a research post, and one where the collision
     check dropped a word that only looked like a ticker. The most-engaged posts of the last 3 days are tried first."""
-    if posts is None or posts.empty:
+    posts = _until_cutoff(posts)
+    if posts.empty:
         return []
     from src.a_social.reddit_archive import CORE
     core = {s.lower() for s in CORE}
@@ -362,12 +392,13 @@ def trace_examples(posts: pd.DataFrame, proc=None, scores=None, sentiment=None, 
         scores = stored_scores(["reddit:" + i for i in ids])
     if sentiment is None:
         sentiment = stored_sentiment(ids)
-    traced = []
+    traced, failed = [], 0
     for _, r in p.iterrows():
         try:
             traced.append(trace_post(r.to_dict(), proc, scores, sentiment))
         except Exception:
-            continue
+            failed += 1
+    TRACE_STATS.update(tried=len(p), failed=failed, light=proc is None)
     with_tk = [t for t in traced if t["tickers"]["kept"]]
     out, used = [], set()
 
@@ -408,5 +439,11 @@ def build(posts: pd.DataFrame, news: pd.DataFrame) -> dict:
     part("headlines", lambda: recent_headlines(news), [])
     part("stocktwits", lambda: recent_platform("stocktwits"), [])
     part("bluesky", lambda: recent_platform("bluesky"), [])
+    TRACE_STATS.clear()
     part("trace", lambda: trace_examples(posts), [])
+    # say when the walk ran degraded (no live extractor, posts that failed) so it isn't mistaken for a quiet night
+    if TRACE_STATS.get("light") and _PROC_ERROR:
+        out.setdefault("errors", {})["trace_extractor"] = _PROC_ERROR
+    if TRACE_STATS.get("failed"):
+        out.setdefault("errors", {})["trace_posts"] = f"{TRACE_STATS['failed']} of {TRACE_STATS['tried']} posts failed to trace"
     return out

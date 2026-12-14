@@ -531,11 +531,14 @@ def test_inside_views_are_wired_and_plain():
             assert len(row) == 3 and all(isinstance(x, str) and x for x in row)
 
 
-def test_inside_trace_reads_a_post_without_models_or_handles():
+def test_inside_trace_reads_a_post_without_models_or_handles(monkeypatch):
     """The 'walk through a post' trace runs the real reading code on a post; with no ticker lists or models on disk it
     falls back to the light reader and says so, and the section never carries an author."""
     import pandas as pd
-    from src.n_dashboard import inside as I
+    from src.n_dashboard import inside as I, sources as S
+    # no disk: archive reads return nothing, and the report's cutoff is fixed
+    monkeypatch.setattr(S, "_read_archive", lambda kind, days, cols: pd.DataFrame(columns=cols))
+    monkeypatch.setattr(S, "_CUTOFF", pd.Timestamp("2026-12-10 23:00", tz="UTC"))
     row = {"id": "t3_abc", "sub": "wallstreetbets", "created": pd.Timestamp("2026-12-10 15:00", tz="UTC"),
            "title": "YOLO $NVDA calls to the moon", "text": "Diamond hands, not financial advice. IMO it rips.",
            "flair": "YOLO", "score": 900, "comments": 300, "permalink": "/r/wallstreetbets/comments/abc/x/",
@@ -557,6 +560,10 @@ def test_inside_trace_reads_a_post_without_models_or_handles():
     assert out and out[0]["label"] and "someone" not in repr(out)
     rec = I.recent_posts(posts.assign(tickers=[["NVDA"]]))
     assert "someone" not in repr(rec) and rec["wallstreetbets"][0]["tickers"] == ["NVDA"]
+    late = dict(row, id="t3_late", created=pd.Timestamp("2026-12-11 14:00", tz="UTC"), title="Morning $AMD post")
+    both = pd.DataFrame([row, late]).assign(tickers=[["NVDA"], ["AMD"]])
+    assert [p["title"] for p in I.recent_posts(both)["wallstreetbets"]] == [row["title"]]   # after the 6 PM cutoff: out
+    assert all(t["id"] != "t3_late" for t in I.trace_examples(both, use_processor=False, scores={}, sentiment={}))
     empty = I.build(pd.DataFrame(), pd.DataFrame())
     assert empty["display_only"] and empty["trace"] == [] and empty["reddit_posts"] == {}
 
@@ -571,3 +578,15 @@ def test_inside_scripts_are_loaded_and_cache_busted():
     logos = (backend.parent / "dashboard" / "source-logos.js").read_text(encoding="utf-8")
     code = "\n".join(l for l in logos.splitlines() if not l.lstrip().startswith("//"))
     assert "http" not in code and "url(" not in code    # marks are inline paths, never fetched
+
+
+def test_inside_score_lookup_reads_in_chunks(tmp_path, monkeypatch):
+    """Score and post-ticker files only grow: lookups read them in chunks and keep just the wanted rows."""
+    import pandas as pd
+    from src.n_dashboard import inside as I
+    p = tmp_path / "scores.csv.gz"
+    pd.DataFrame({"text_id": [f"reddit:{i}" for i in range(50)], "tone": 0.1, "hype": 0.2}).to_csv(p, index=False)
+    monkeypatch.setattr(I, "CHUNK", 7)
+    d = I._lookup(p, ["text_id", "tone", "hype"], "text_id", {"reddit:3", "reddit:44", "reddit:999"})
+    assert sorted(d["text_id"]) == ["reddit:3", "reddit:44"]
+    assert I._lookup(p, ["text_id", "tone", "hype"], "text_id", {"nope"}).empty

@@ -23,7 +23,7 @@ class RedditProcessor(Booster):
 
     # --- self-initialize.
 
-    def __init__(self):
+    def __init__(self, sentiment_scorer=None):
 
         # -- 1. set up data from etfs and equities we want to reference.
         self.etf_universe = pd.read_csv(tickers_dir / "etfs.csv")
@@ -49,7 +49,7 @@ class RedditProcessor(Booster):
         self.agg_counts = defaultdict(int)
 
         # -- 5. sentiment scorer.
-        self.sentiment_scorer = SentimentScorer()
+        self.sentiment_scorer = sentiment_scorer if sentiment_scorer is not None else SentimentScorer()
 
         # -- 6. post-ticker records (for output).
         self.records = []
