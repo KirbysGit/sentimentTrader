@@ -82,8 +82,36 @@ def test_design_review_label_needs_fresh_approve():
     pr = _pr(labels=[{"name": "design-review"}])
     after = (OLD + timedelta(minutes=5)).isoformat()
     before = (OLD - timedelta(minutes=5)).isoformat()
-    ok = {"created_at": after, "body": am.PANEL_MARKER + "\n## Design review, round 2 of 3: ✅ **approve**"}
+    ok = {"created_at": after, "user": {"login": am.BOT},
+          "body": am.PANEL_MARKER + "\n## Design review, round 2 of 3: ✅ **approve**"}
     assert am.readiness(pr, GREEN, 0, False, OLD, ok, NOW) == []
     assert am.readiness(pr, GREEN, 0, False, OLD, None, NOW)
     assert am.readiness(pr, GREEN, 0, False, OLD, {**ok, "created_at": before}, NOW)
     assert am.readiness(pr, GREEN, 0, False, OLD, {**ok, "body": "round 3: 🛠️ **revise**"}, NOW)
+    # anyone else posting the marker + approve does not count
+    assert am.readiness(pr, GREEN, 0, False, OLD, {**ok, "user": {"login": "someone"}}, NOW)
+    # a revise verdict whose text mentions **approve** elsewhere is still a revise
+    revise = {**ok, "body": am.PANEL_MARKER + "\n## Design review, round 3 of 3: 🛠️ **revise**\n\nDo not **approve** yet."}
+    assert am.panel_verdict(revise) == "revise"
+    assert am.readiness(pr, GREEN, 0, False, OLD, revise, NOW)
+
+
+def test_codex_state_and_unreadable_threads():
+    head = "abc123"
+    pr = _pr(head={"repo": {"full_name": "o/r"}, "sha": head})
+    note = ('<!-- codex-review-state:v1 &#123;"code_review":&#123;"commit_sha":"abc123","has_any_findings":false,'
+            '"status":"completed"&#125;&#125; -->')
+    comments = [{"user": {"login": am.CODEX}, "body": note}]
+    done = am.codex_state(comments)
+    assert done["status"] == "completed"
+    fresh = NOW - timedelta(minutes=5)
+    # Codex finished on the head: no 30-minute wait needed
+    assert am.readiness(pr, GREEN, 0, False, fresh, None, NOW, done) == []
+    # Codex still running: wait; reviewed an older commit: the newest one gets the 30-minute wait
+    assert am.readiness(pr, GREEN, 0, False, OLD, None, NOW, {**done, "status": "running"})
+    assert am.readiness(pr, GREEN, 0, False, fresh, None, NOW, {**done, "commit_sha": "old"})
+    assert am.readiness(pr, GREEN, 0, False, OLD, None, NOW, {**done, "commit_sha": "old"}) == []
+    # a non-Codex comment carrying the note is ignored
+    assert am.codex_state([{"user": {"login": "x"}, "body": note}]) is None
+    # threads that couldn't all be read block the merge
+    assert any("review thread" in w for w in am.readiness(pr, GREEN, None, False, OLD, None, NOW))

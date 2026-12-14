@@ -155,9 +155,9 @@ settings at the top of `panel.py`; the models advise only and can't merge.
 2026-12-14 at Colin's ask: "auto merge if it's not like keys or anything being updated"). Every 30 minutes, and when
 tests or the design review finish, it looks at each open PR and squash-merges it only when all of these hold: it
 comes from this repository (no forks) and has no `hold`, `needs-colin` or `do-not-merge` label; GitHub says it merges
-cleanly; every check on its newest commit is green, `tests` included; that commit is at least 30 minutes old so Codex
-has had time to review; no review thread is unresolved and no review asks for changes; with the `design-review`
-label, the newest panel verdict came after that commit and says approve. Then the change itself must be safe: nothing
+cleanly; every check on its newest commit is green, `tests` included; Codex is not mid-review and either finished
+reviewing that commit (read from its own summary comment) or the commit is at least 30 minutes old; no review thread is unresolved and no review asks for changes; with the `design-review`
+label, the newest panel comment posted by the Actions bot came after that commit and its verdict heading says approve. Then the change itself must be safe: nothing
 under `.github/`, no `AGENTS.md` / `CLAUDE.md`, no dependency files, nothing in the money path (`evening.py`,
 `orchestrator.py`, `c_features`, `e_merge`, `f_train`, `g_predict`, `h_trade`, `i_pipeline` with the holdout guard,
 `j_ledger`, `k_discovery`), not `data_store.py` (encryption), the review panel or the auto-merge script itself, no
@@ -165,7 +165,7 @@ file named like a secret or key, and no added line that reads the environment or
 tokens or authorization. A ready but sensitive PR gets `needs-colin` and one comment saying why. After merging a site
 change it starts the dashboard workflow (a merge made by the Actions token doesn't start push workflows), and it holds
 site changes while a nightly is running (a nightly that started before the merge would republish the old site).
-Weaknesses: the secret-line check is a word list, so it is deliberately over-cautious (dashboard code that mentions
+Review threads are read page by page and a page that can't be read blocks the merge. Weaknesses: the secret-line check is a word list, so it is deliberately over-cautious (dashboard code that mentions
 the passphrase waits for Colin); "Codex had 30 minutes" is a wait, not proof Codex reviewed; a merged PR's own
 `tests` run on master is not started (the PR's run already passed on the same code).
 

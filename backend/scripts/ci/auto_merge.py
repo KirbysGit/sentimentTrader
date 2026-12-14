@@ -8,7 +8,8 @@ A PR is merged (squash) only when ALL of these hold:
     `do-not-merge` label;
   - GitHub says it merges cleanly (mergeable_state "clean");
   - every check on its newest commit finished green (success, neutral or skipped), including `tests`;
-  - its newest commit is at least WAIT_MINUTES old, so Codex has time to review it;
+  - Codex is not mid-review, and either finished reviewing the newest commit (its summary comment says so) or
+    that commit is at least WAIT_MINUTES old (Codex reviews when a PR opens, not on every push);
   - no review thread is left unresolved and no review asks for changes (Codex findings come in as threads);
   - if it carries the `design-review` label: the newest panel comment came after its newest commit and says approve;
   - no changed file is on the PROTECTED list and no added line touches secrets or keys (see `sensitive`).
@@ -21,6 +22,7 @@ that started before the merge would republish the old site.
 from __future__ import annotations
 
 import fnmatch
+import html
 import json
 import os
 import re
@@ -34,6 +36,10 @@ WAIT_MINUTES = 30
 HOLD_LABELS = {"hold", "needs-colin", "do-not-merge"}
 MARKER = "<!-- auto-merge -->"
 PANEL_MARKER = "<!-- design-review-panel -->"
+BOT = "github-actions[bot]"
+CODEX = "chatgpt-codex-connector[bot]"
+VERDICT = re.compile(r"^## Design review, round \d+ of \d+: \S* ?\*\*(approve|revise|reject|unclear)\*\*", re.M)
+CODEX_STATE = re.compile(r"<!-- codex-review-state:v1 (.*?) -->", re.S)
 OK_CONCLUSIONS = {"success", "neutral", "skipped"}
 SELF_CHECKS = {"auto-merge"}   # this workflow's own job
 
@@ -87,8 +93,30 @@ def _ts(s: Optional[str]) -> Optional[datetime]:
     return datetime.fromisoformat(s.replace("Z", "+00:00")) if s else None
 
 
-def readiness(pr: dict, checks: List[dict], threads_open: int, changes_requested: bool, head_time: datetime,
-              panel: Optional[dict], now: datetime) -> List[str]:
+def panel_verdict(comment: Optional[dict]) -> Optional[str]:
+    """The judge's verdict from a genuine panel comment's heading (posted by the Actions bot), else None."""
+    if not comment or (comment.get("user") or {}).get("login") != BOT or PANEL_MARKER not in (comment.get("body") or ""):
+        return None
+    m = VERDICT.search(comment["body"])
+    return m.group(1) if m else None
+
+
+def codex_state(comments: List[dict]) -> Optional[dict]:
+    """Codex's own review-state note (from its summary comment), or None when Codex left none."""
+    for c in reversed(comments):
+        if (c.get("user") or {}).get("login") != CODEX:
+            continue
+        m = CODEX_STATE.search(c.get("body") or "")
+        if m:
+            try:
+                return json.loads(html.unescape(m.group(1))).get("code_review") or {}
+            except ValueError:
+                return {}
+    return None
+
+
+def readiness(pr: dict, checks: List[dict], threads_open: Optional[int], changes_requested: bool,
+              head_time: datetime, panel: Optional[dict], now: datetime, codex: Optional[dict] = None) -> List[str]:
     """Why this PR is not ready yet (empty = ready). Not-ready PRs are simply looked at again next pass."""
     wait = []
     labels = {lb["name"] for lb in pr.get("labels", [])}
@@ -108,19 +136,27 @@ def readiness(pr: dict, checks: List[dict], threads_open: int, changes_requested
             wait.append(f"check `{c.get('name')}` still running")
         elif c.get("conclusion") not in OK_CONCLUSIONS:
             wait.append(f"check `{c.get('name')}` ended {c.get('conclusion')}")
-    if (now - head_time).total_seconds() < WAIT_MINUTES * 60:
+    sha = (pr.get("head") or {}).get("sha")
+    # Codex reviews when a PR opens (or on "@codex review"), not on every push: a finished review of the newest
+    # commit skips the wait; a review still running always waits; otherwise the newest commit gets WAIT_MINUTES.
+    reviewed_head = codex is not None and codex.get("commit_sha") == sha and codex.get("status") == "completed"
+    if codex is not None and codex.get("status") not in ("completed", None):
+        wait.append("Codex is still reviewing")
+    elif not reviewed_head and (now - head_time).total_seconds() < WAIT_MINUTES * 60:
         wait.append(f"newest commit is under {WAIT_MINUTES} minutes old (time for Codex to review)")
-    if threads_open:
+    if threads_open is None:
+        wait.append("could not read every review thread")
+    elif threads_open:
         wait.append(f"{threads_open} review thread(s) unresolved")
     if changes_requested:
         wait.append("a review asks for changes")
     if "design-review" in labels:
-        if not panel:
+        if not panel or panel_verdict(panel) is None:
             wait.append("design review has not answered yet")
         elif _ts(panel["created_at"]) < head_time:
             wait.append("design review has not looked at the newest commit")
-        elif "**approve**" not in panel.get("body", ""):
-            wait.append("design review did not approve")
+        elif panel_verdict(panel) != "approve":
+            wait.append(f"design review verdict is {panel_verdict(panel)!r}, not approve")
     return wait
 
 
@@ -152,13 +188,23 @@ def _pages(path: str) -> list:
         page += 1
 
 
-def _open_threads(number: int) -> int:
+def _open_threads(number: int) -> Optional[int]:
+    """Unresolved review threads, every page read; None (= do not merge) if any page can't be read."""
     owner, name = os.environ["GITHUB_REPOSITORY"].split("/")
-    q = ("query($o:String!,$n:String!,$p:Int!){repository(owner:$o,name:$n){pullRequest(number:$p){"
-         "reviewThreads(first:100){nodes{isResolved}}}}}")
-    got = _req("https://api.github.com/graphql", "POST", {"query": q, "variables": {"o": owner, "n": name, "p": number}})
-    nodes = got["data"]["repository"]["pullRequest"]["reviewThreads"]["nodes"]
-    return sum(1 for t in nodes if not t["isResolved"])
+    q = ("query($o:String!,$n:String!,$p:Int!,$c:String){repository(owner:$o,name:$n){pullRequest(number:$p){"
+         "reviewThreads(first:100,after:$c){nodes{isResolved} pageInfo{hasNextPage endCursor}}}}}")
+    open_, cursor = 0, None
+    for _ in range(50):
+        got = _req("https://api.github.com/graphql", "POST",
+                   {"query": q, "variables": {"o": owner, "n": name, "p": number, "c": cursor}})
+        if got.get("errors"):
+            return None
+        conn = got["data"]["repository"]["pullRequest"]["reviewThreads"]
+        open_ += sum(1 for t in conn["nodes"] if not t["isResolved"])
+        if not conn["pageInfo"]["hasNextPage"]:
+            return open_
+        cursor = conn["pageInfo"]["endCursor"]
+    return None
 
 
 def _changes_requested(number: int) -> bool:
@@ -169,8 +215,8 @@ def _changes_requested(number: int) -> bool:
     return "CHANGES_REQUESTED" in last.values()
 
 
-def _panel_comment(number: int) -> Optional[dict]:
-    ours = [c for c in _pages(f"issues/{number}/comments") if PANEL_MARKER in (c.get("body") or "")]
+def _panel_comment(comments: List[dict]) -> Optional[dict]:
+    ours = [c for c in comments if PANEL_MARKER in (c.get("body") or "") and (c.get("user") or {}).get("login") == BOT]
     return ours[-1] if ours else None
 
 
@@ -205,8 +251,9 @@ def run(dry: bool = False) -> int:
             commit = _gh(f"commits/{sha}")
             head_time = _ts(commit["commit"]["committer"]["date"])
             checks = _pages(f"commits/{sha}/check-runs")
+            comments = _pages(f"issues/{number}/comments")
             wait = readiness(pr, checks, _open_threads(number), _changes_requested(number), head_time,
-                             _panel_comment(number), now)
+                             _panel_comment(comments), now, codex_state(comments))
         except (urllib.error.URLError, KeyError, TypeError) as e:   # unreadable PR: leave it for next pass
             print(f"#{number} skipped, could not read it: {getattr(e, 'url', '')} {e}")
             continue
