@@ -44,6 +44,7 @@ RISING_RATIO = 2.0         # talked about at least 2x normal = "rising"
 MIN_RECENT = {"reddit": 10, "stocktwits": 5, "bluesky": 3}   # below this a ratio is noise
 ATTENTION_TOP = 12
 STORIES_TOP = 10
+AFTER_CLOSE_TOP = 5
 MOVERS_TOP = 8
 BIG_MOVE = 3.0             # % vs SPY in one session that counts as a real move
 STORY_JACCARD = 0.3        # headlines sharing this much wording (and a ticker) are the same story
@@ -80,6 +81,13 @@ def voice_path():
 
 def _archive_dir():
     return paths.data_dir / "social_archive"
+
+
+def _finite(v) -> bool:
+    try:
+        return v is not None and math.isfinite(float(v))
+    except (TypeError, ValueError):
+        return False
 
 
 def _num(v):
@@ -224,8 +232,10 @@ def attention_table():
     live = [k for k in PLATFORMS if f"{k}_share" in t.columns]
     t["voice_%"] = t[[f"{k}_share" for k in live]].sum(axis=1) / len(live)     # each platform gets an equal vote
     loud_cut = {k: t[f"{k}_n"].nlargest(15).min() for k in live}
-    t["n_platforms"] = sum(((t[f"{k}_n"] >= max(MIN_RECENT[k], loud_cut[k])) |
-                            ((t.get(f"{k}_ratio", 0) >= RISING_RATIO) & (t[f"{k}_n"] >= MIN_RECENT[k]))).astype(int) for k in live)
+    for k in live:   # a platform "agrees" when the name is among its 15 loudest, or at 2x+ its normal there
+        rising = (t[f"{k}_ratio"] >= RISING_RATIO) if f"{k}_ratio" in t.columns else False
+        t[f"{k}_agrees"] = (t[f"{k}_n"] >= MIN_RECENT[k]) & ((t[f"{k}_n"] >= loud_cut[k]) | rising)
+    t["n_platforms"] = sum(t[f"{k}_agrees"].astype(int) for k in live)
     rr = [f"{k}_ratio" for k in live if f"{k}_ratio" in t.columns]
     if rr:
         ok = pd.concat([(t[f"{k}_ratio"].where(t[f"{k}_n"] >= MIN_RECENT[k])) for k in live if f"{k}_ratio" in t.columns], axis=1)
@@ -250,7 +260,7 @@ def _news(start: pd.Timestamp) -> pd.DataFrame:
     if n.empty:
         return n
     n = n.copy()
-    n["syms"] = n["symbols"].str.upper().str.split("|").map(lambda x: [s for s in x if s])
+    n["syms"] = n["symbols"].fillna("").astype(str).str.upper().str.split("|").map(lambda x: [s for s in x if s and s != "NAN"])
     return n
 
 
@@ -269,21 +279,24 @@ def _early_close(day: pd.Timestamp) -> bool:
 
 
 def _session_close(day: pd.Timestamp) -> pd.Timestamp:
-    """The session's closing time in New York (4 PM, or 1 PM on an early-close day), in UTC."""
+    """The session's close (4 PM New York, or 1 PM on an early-close day) as a New York-time timestamp."""
     hours = 13 if _early_close(day) else 16
     return pd.Timestamp(day.date()).tz_localize("America/New_York") + pd.Timedelta(hours=hours)
 
 
 def stories(news: pd.DataFrame, sessions: pd.DatetimeIndex, moves: pd.DataFrame, att: pd.DataFrame,
-            known: set) -> List[dict]:
-    """Top stories since the close before the last session. Headlines that share a ticker and most of their wording
-    are one story (the first one published is shown, the rest counted). Ranked by how much coverage it got, how hard
-    its stocks moved and how much the crowd talks about them: a press release nobody reads ranks low."""
+            known: set, after_close: bool = False) -> List[dict]:
+    """Top stories of the last session: headlines from the close before it up to its close. Headlines that share a
+    ticker and most of their wording are one story (the first one published is shown, the rest counted). Ranked by
+    how much coverage it got, how hard its stocks moved and how much the crowd talks about them: a press release
+    nobody reads ranks low. With after_close=True: the headlines since that close instead, which the market hasn't
+    traded yet; ranked by coverage and crowd talk only, never paired with the finished session's move."""
     if news.empty or len(sessions) < 2:
         return []
     last, prev = sessions[-1], sessions[-2]
     start, close = _session_close(prev), _session_close(last)
-    n = news[(news["created_at"] > start)].sort_values("created_at")
+    n = news[news["created_at"] >= close] if after_close else news[(news["created_at"] > start) & (news["created_at"] < close)]
+    n = n.sort_values("created_at")
     n = n[n["syms"].map(len) <= MAX_STORY_SYMBOLS]
     n = n[~n["headline"].str.contains(_ROUNDUP, na=False)]
     clusters: List[dict] = []
@@ -304,32 +317,32 @@ def stories(news: pd.DataFrame, sessions: pd.DatetimeIndex, moves: pd.DataFrame,
         clusters.append({"rep": r, "tok": tok, "syms": syms, "n": 1, "sources": {r.source}})
     out = []
     voice = att["voice_%"] if not att.empty and "voice_%" in att.columns else pd.Series(dtype=float)
+    spy = _num(moves.loc["SPY"].get("ret_1d")) if "SPY" in moves.index else None
     for c in clusters:
         r = c["rep"]
         syms = [s for s in r.syms if s in known or s in moves.index][:3]
         if r.syms and not syms:
             continue        # only names we price: an unknown micro-cap press release can't be paired with a move
-        pending = r.created_at >= close
         tick = []
         for s in syms:
             m = moves.loc[s] if s in moves.index else None
-            tick.append({"ticker": s, "vs_spy_1d": None if pending or m is None else _num(m.get("vs_spy_1d")),
+            tick.append({"ticker": s, "vs_spy_1d": None if after_close or m is None else _num(m.get("vs_spy_1d")),
                          "vs_spy_5d": None if m is None else _num(m.get("vs_spy_5d")), "voice_%": _num(voice.get(s))})
         big = max([abs(t["vs_spy_1d"]) for t in tick if t["vs_spy_1d"] is not None] or [0.0])
-        spy = moves.loc["SPY"]["ret_1d"] if "SPY" in moves.index else 0.0
         score = (math.log2(1 + c["n"]) + min(big / 2.0, 3.0) + min(sum(t["voice_%"] or 0 for t in tick) / 2.0, 2.0)
-                 + (0.5 + min(abs(spy or 0), 2.0) if not syms else 0.0)
+                 + (0.5 + (0.0 if after_close else min(abs(spy or 0), 2.0)) if not syms else 0.0)
                  - (1.0 if _MINOR.search(r.headline) else 0.0))
         lead = next((t for t in tick if t["vs_spy_1d"] is not None), None)
         out.append({"headline": str(r.headline)[:220], "summary": str(r.summary or "")[:420], "source": r.source,
                     "at": pd.Timestamp(r.created_at).isoformat()[:19] + "Z", "articles": int(c["n"]),
-                    "tickers": tick, "pending": bool(pending and bool(syms)), "macro": not syms,
-                    "reaction": _reaction(lead["vs_spy_1d"]) if lead else ("next session" if pending and syms else None),
+                    "tickers": tick, "pending": bool(after_close), "macro": not syms,
+                    "spy_1d": None if after_close or syms else spy,
+                    "reaction": "next session" if after_close else (_reaction(lead["vs_spy_1d"]) if lead else None),
                     "_score": score})
     out.sort(key=lambda x: (-x["_score"], x["at"]))
     for x in out:
         x.pop("_score")
-    return out[:STORIES_TOP]
+    return out[:AFTER_CLOSE_TOP if after_close else STORIES_TOP]
 
 
 def _reaction(v) -> Optional[str]:
@@ -387,7 +400,7 @@ def build_section() -> dict:
     favorites = []
     if not att.empty and "reddit_n" in att.columns:
         favorites = [t for t in att.sort_values("reddit_n", ascending=False).index if t not in FUNDS][:FAVORITES_N * 2]
-    universe = set(sec) | set(FUNDS) | set(top_talk) | set(favorites)
+    universe = set(sec) | set(FUNDS) | set(top_talk) | set(favorites) | small   # small caps priced too (stories)
     wide = _closes(universe, rows=25)
     moves = _moves(wide)
     sessions = wide.index if not wide.empty else pd.DatetimeIndex([])
@@ -469,11 +482,11 @@ def build_section() -> dict:
         rising = list(cand[(cand["ratio"] >= RISING_RATIO)].sort_values("ratio", ascending=False).index[:8])
         for t in list(dict.fromkeys(loud + rising))[:ATTENTION_TOP + 4]:
             a, m = att.loc[t], (moves.loc[t] if t in moves.index else None)
-            plats = [k for k in PLATFORMS if f"{k}_n" in att.columns and a.get(f"{k}_n", 0) >= MIN_RECENT[k]]
+            plats = [k for k in PLATFORMS if bool(a.get(f"{k}_agrees", False))]
             why = []
             if t in loud:
                 why.append("loud")
-            if isinstance(a.get("ratio"), float) and a["ratio"] >= RISING_RATIO:
+            if _finite(a.get("ratio")) and a["ratio"] >= RISING_RATIO:
                 why.append("rising")
             rows.append({"ticker": t, "sector": sec.get(t) or ("Small cap" if t in small else None),
                          "voice_%": _num(a["voice_%"]), "ratio": _num(a.get("ratio")), "why": why, "platforms": plats,
@@ -486,12 +499,15 @@ def build_section() -> dict:
 
     # top stories, each paired with its stocks' moves
     known = set(sec) | small | set(FUNDS)
-    out["stories"] = stories(news_all, sessions, moves, att, known) if len(sessions) >= 2 and not news_all.empty else []
+    ok = len(sessions) >= 2 and not news_all.empty
+    out["stories"] = stories(news_all, sessions, moves, att, known) if ok else []
+    out["after_close"] = stories(news_all, sessions, moves, att, known, after_close=True) if ok else []
 
     # biggest moves of the session, and what came with them
     mv = []
     if not moves.empty and "vs_spy_1d" in moves.columns:
-        pool = moves[~moves.index.isin(FUNDS) & moves.index.isin(known | set(top_talk))]
+        # large names we follow plus anything the crowd talks about; a small cap nobody mentions doesn't take a slot
+        pool = moves[~moves.index.isin(FUNDS) & moves.index.isin(set(sec) | set(top_talk))]
         big = pool.reindex(pool["vs_spy_1d"].abs().sort_values(ascending=False).index).head(MOVERS_TOP)
         latest = {}
         if not news3.empty:
@@ -500,7 +516,7 @@ def build_section() -> dict:
         for t, m in big.iterrows():
             nh = int(hl.get(t, 0))
             r = att.loc[t] if not att.empty and t in att.index else None
-            loud = r is not None and ((r.get("voice_%") or 0) >= 0.5 or (isinstance(r.get("ratio"), float) and r["ratio"] >= RISING_RATIO))
+            loud = r is not None and ((r.get("voice_%") or 0) >= 0.5 or (_finite(r.get("ratio")) and r["ratio"] >= RISING_RATIO))
             mv.append({"ticker": t, "vs_spy_1d": _num(m["vs_spy_1d"]), "vs_spy_5d": _num(m.get("vs_spy_5d")),
                        "headlines_3d": nh, "latest": str(latest.get(t, ""))[:180] or None,
                        "voice_%": _num(r["voice_%"]) if r is not None else None,
@@ -544,27 +560,40 @@ def _summary(o: dict) -> List[str]:
     return s
 
 
+def _prices_through() -> Optional[str]:
+    """The last date in prices_daily.csv (only the date column is read): the trusted date a saved section must match."""
+    try:
+        if paths.prices_path.exists():
+            d = pd.read_csv(paths.prices_path, usecols=["date"])["date"].astype(str).str[:10]
+            return d.max()
+    except Exception:
+        pass
+    return None
+
+
 def section() -> dict:
-    """The dashboard's `voice` section. Saves it when the social archive is on disk (the nightly); a rebuild without
-    the archive reuses the saved one when it is for the same prices date, so Stocktwits and Bluesky don't vanish."""
+    """The dashboard's `voice` section. Saves it when the social archive is on disk (the nightly). A rebuild without
+    the archive (dashboard.yml) reuses the saved one only when it is for the same prices date as prices_daily.csv;
+    otherwise it builds a fresh one and says that Stocktwits and Bluesky aren't in it."""
     root = _archive_dir()
     has_archive = root.exists() and any(any(root.glob(f"*/{k}/*.csv.gz")) for k in ("stocktwits", "bluesky"))
     p = voice_path()
-    if not has_archive and p.exists():
+    if not has_archive:
         try:
-            saved = json.loads(p.read_text(encoding="utf-8"))
-            fresh = build_section()
-            if saved.get("prices_through") == fresh.get("prices_through"):
-                saved["reused"] = True
-                return saved
-            return fresh
+            saved = json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
         except Exception:
-            pass
+            saved = None
+        trusted = _prices_through()
+        if saved and trusted and saved.get("prices_through") == trusted:
+            saved["reused"] = True
+            return saved
+        out = build_section()
+        out["social_missing"] = True
+        return out
     out = build_section()
-    if has_archive:
-        try:
-            p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_text(json.dumps(out, default=str), encoding="utf-8")
-        except Exception:
-            pass
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(out, default=str), encoding="utf-8")
+    except Exception:
+        pass
     return out

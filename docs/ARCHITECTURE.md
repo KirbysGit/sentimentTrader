@@ -1005,13 +1005,16 @@ when the site changes (or by hand).
   counted as one story, names we have no price for dropped, ranked by coverage (number of articles), the size of its
   stocks' move against SPY and how much the crowd talks about them (analyst price-target notes ranked down); each is
   paired with its stocks' return minus SPY that session and a reaction word (jumped / rose / barely moved / fell /
-  dropped; "trades next session" if it came after the close); the headline opens to Alpaca's short summary;
+  dropped); headlines after the session's close (1 PM on early-close days) are a separate "After the close"
+  list (up to 5, never paired with the finished session's move); the headline opens to Alpaca's short summary;
   (3) **worth attention**: per platform, mentions in the last 3 days (Reddit: resolved mention counts; Stocktwits
   and Bluesky: unique authors per ticker per day from the social archive) as a share of that platform's talk and
   against its normal (the 28 days before, once a platform has 7+ days of history); every platform gets an equal
-  vote; a name is "loud" if in the top 8 by share, "rising" at 2x+ normal with a minimum count; sorted by how many
+  vote; a name is "loud" if in the top 8 by share, "rising" at 2x+ normal with a minimum count; a platform
+  "agrees" (and gets a mark) only when the name is among its 15 loudest or at 2x+ its normal there; sorted by how many
   platforms agree; (4) **sub-markets**: IWM, QQQ, SMH, the 11 SPDR sector funds and an equal-weight basket of
-  Reddit's 10 most-talked-about names, each against SPY today / 5 days, with its share of all the talk;
+  Reddit's 10 most-talked-about names, each against SPY today / 5 days, with its share of all the talk (n/a for
+  QQQ: no free, reliable Nasdaq-100 member list to count against);
   (5) **biggest moves**: the 8 largest one-session moves against SPY among the names we follow, tagged with what
   came with them (news in 3 days, crowd talk, both, or "no story found"). The Overview's "Tonight" list gets one
   line (SPY's day, the two loudest names, the top story). **News text:** we keep the headline and Alpaca's short
@@ -1019,7 +1022,9 @@ when the site changes (or by hand).
   story by the market's reaction, not its tone. **Display only:** fixed, hand-set thresholds at the top of
   `voice.py`, nothing fitted to returns, nothing feeds the feature store, model, ledger or paper book, so the freeze
   and the locked holdout are untouched. The social archive is only on disk in the nightly, so the nightly saves the
-  section to `data/reports/market_voice.json` and a site-only rebuild reuses it for the same prices date.
+  section to `data/reports/market_voice.json`; a site-only rebuild reuses it only when its prices date matches
+  `prices_daily.csv`, otherwise it rebuilds without them and the page says Stocktwits and Bluesky aren't in it. Small
+  caps are priced too (so their stories pair with a move), but only talked-about ones can take a "biggest moves" slot.
 - **Company logos (2026-12-13).** `src/n_dashboard/logos.py` picks the tickers the site lists (your holdings and
   look-through names first, then paper orders, picks, leads, discovery, Reddit and news; at most 160, not the
   graph's hundreds), fetches each logo from `nvstly/icons` on GitHub (free, no key, transparent PNGs for most NYSE

@@ -320,7 +320,10 @@ def demo_voice(rnd: random.Random, today: date) -> dict:
         from src.n_dashboard.voice import _reaction
         lead = next((x for x in ticks if x["vs_spy_1d"] is not None), None)
         stories.append({"headline": h, "summary": summ, "source": "benzinga", "at": at(13 + i % 8), "articles": n, "tickers": ticks,
-                        "pending": pending, "macro": not tk, "reaction": "next session" if pending else (_reaction(lead["vs_spy_1d"]) if lead else None)})
+                        "pending": pending, "macro": not tk, "spy_1d": 0.42 if not tk else None,
+                        "reaction": "next session" if pending else (_reaction(lead["vs_spy_1d"]) if lead else None)})
+    after = [s for s in stories if s["pending"]]
+    stories = [s for s in stories if not s["pending"]]
     movers = []
     for t, cw, small in [("SMCI", "news and crowd", False), ("RKLB", "news and crowd", True), ("LLY", "news", False), ("BBAI", "crowd", True),
                          ("DOW", "no story found", False), ("NVDA", "news and crowd", False), ("FCX", "no story found", False), ("HOOD", "news", False)]:
@@ -332,7 +335,7 @@ def demo_voice(rnd: random.Random, today: date) -> dict:
          "coverage": {"reddit": {"as_of": today.isoformat(), "mentions": 4210, "has_normal": True, "history_days": 28},
                       "stocktwits": {"as_of": today.isoformat(), "mentions": 1630, "has_normal": False, "history_days": 0},
                       "bluesky": {"as_of": today.isoformat(), "mentions": 388, "has_normal": False, "history_days": 0}},
-         "groups": G, "attention": att, "stories": stories, "movers": movers}
+         "groups": G, "attention": att, "stories": stories, "after_close": after, "movers": movers}
     v["summary"] = _summary(v)
     return v
 

@@ -94,7 +94,8 @@ def test_voice_folds_platforms_and_pairs_news_with_moves(tmp_path, monkeypatch):
     assert heads[0].startswith("AAA wins") and v["stories"][0]["articles"] == 2
     assert v["stories"][0]["reaction"] == "jumped"
     assert not any("mid-day" in h or "ZZZZ" in h or "Old" in h for h in heads)
-    ccc = next(s for s in v["stories"] if s["headline"].startswith("CCC"))
+    assert not any(h.startswith("CCC") for h in heads)         # after the close: its own list, not ranked with the session
+    ccc = next(s for s in v["after_close"] if s["headline"].startswith("CCC"))
     assert ccc["pending"] and ccc["reaction"] == "next session" and ccc["tickers"][0]["vs_spy_1d"] is None
     # sub-markets: funds vs SPY, the crowd's favorites basket, talk share per sector
     g = {x["key"]: x for x in v["groups"]}
@@ -138,3 +139,33 @@ def test_session_close_knows_early_closes_and_weekend_news_counts():
     moves = pd.DataFrame({"ret_1d": [4.0, 0.0], "vs_spy_1d": [4.0, 0.0], "vs_spy_5d": [1.0, 0.0]}, index=["AAA", "SPY"])
     st = V.stories(n, days, moves, pd.DataFrame(), {"AAA"})
     assert st and st[0]["tickers"][0]["vs_spy_1d"] == 4.0 and not st[0]["pending"]
+
+
+def test_tickerless_macro_news_and_platform_agreement(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch)
+    f = next((tmp_path / "news").glob("*.csv.gz"))
+    n = pd.read_csv(f, dtype={"id": str})
+    t0 = pd.Timestamp(LAST.date()).tz_localize("America/New_York") + pd.Timedelta(hours=11)
+    n = pd.concat([n, pd.DataFrame([{"id": "9", "created_at": t0.tz_convert("UTC").isoformat(), "headline": "Fed holds rates steady",
+                                     "summary": "", "symbols": np.nan, "source": "benzinga", "author": "z"}])])
+    n.to_csv(f, index=False, compression="gzip")
+    v = V.build_section()
+    macro = next(s for s in v["stories"] if s["headline"].startswith("Fed"))
+    assert macro["macro"] and macro["tickers"] == [] and macro["spy_1d"] is not None
+    # platform marks = platforms where the name is loud or rising there, not just mentioned
+    att, _ = V.attention_table()
+    for a in v["attention"]:
+        assert all(bool(att.loc[a["ticker"], f"{k}_agrees"]) for k in a["platforms"])
+
+
+def test_rebuild_with_a_newer_prices_date_does_not_reuse_old_social(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch)
+    V.section()
+    import shutil
+    shutil.rmtree(tmp_path / "social_archive")
+    p = paths.prices_path
+    d = pd.read_csv(p)
+    extra = d[d["date"] == d["date"].max()].assign(date=(LAST + pd.offsets.BDay(1)).date().isoformat())
+    pd.concat([d, extra]).to_csv(p, index=False)
+    again = V.section()
+    assert not again.get("reused") and again.get("social_missing")

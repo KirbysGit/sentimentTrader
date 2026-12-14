@@ -788,9 +788,12 @@ function pageMarket(root) {
     return `${n} ${int(c.mentions)} ${k === "reddit" ? "mentions" : "authors"} in 3 days${c.has_normal ? "" : `, history too short for a normal yet`}`; }).join(" · ");
   const spy = V.spy || {};
   const stories = V.stories || [];
+  const after = V.after_close || [];
   const storyRow = (s, i) => {
     const ticks = (s.tickers || []).map((t) => `<span class="st-t">${tkCell(t.ticker)}<span class="num">${t.vs_spy_1d == null ? `<span class="muted">–</span>` : vsCell(t.vs_spy_1d)}</span></span>`).join("");
-    const react = s.macro ? `<span class="muted small">market-wide · SPY ${sgn(spy.ret_1d, 1)}</span>` : s.reaction ? `<span class="small muted">${s.pending ? "trades next session" : esc(s.reaction) + " vs SPY"}</span>` : "";
+    const react = s.pending ? `<span class="small muted">trades next session</span>`
+      : s.macro ? `<span class="muted small">market-wide · SPY ${sgn(s.spy_1d ?? spy.ret_1d, 1)}</span>`
+      : s.reaction ? `<span class="small muted">${esc(s.reaction)} vs SPY</span>` : "";
     const meta = `${esc(s.source || "")} · ${esc(when(s.at))}${s.articles > 1 ? ` · ${int(s.articles)} articles` : ""}`;
     const title = `<span class="st-h">${esc(s.headline)}</span><span class="st-meta">${meta}</span>`;
     return `<li><span class="st-n num">${i + 1}</span>
@@ -811,8 +814,9 @@ function pageMarket(root) {
       </div>
       <div class="mk-say">${say || `<p class="muted">No summary tonight.</p>`}</div>
     </div>
-    <div class="card flush"><div class="card-head"><div><h2>Top stories</h2><p class="sub">Since the previous close. Headlines about the same thing are counted as one story; each is paired with how its stocks traded against SPY that session, not with the headline's tone.</p></div></div>
-      ${stories.length ? `<ol class="stories">${stories.map(storyRow).join("")}</ol>` : `<div class="empty">No headlines since the previous close.</div>`}
+    <div class="card flush"><div class="card-head"><div><h2>Top stories</h2><p class="sub">The last session, from the close before it to its close. Headlines about the same thing are counted as one story; each is paired with how its stocks traded against SPY that session, not with the headline's tone.</p></div></div>
+      ${stories.length ? `<ol class="stories">${stories.map(storyRow).join("")}</ol>` : `<div class="empty">No headlines in the last session.</div>`}
+      ${after.length ? `<h3 class="st-sec">After the close <span class="muted small">not traded yet, so no move to pair</span></h3><ol class="stories">${after.map(storyRow).join("")}</ol>` : ""}
     </div>
     <div class="grid g2">
       <div class="card flush"><h2>Worth attention</h2><p class="sub">Loudest across Reddit, Stocktwits and Bluesky, or talked about at least twice as much as normal. Most platforms first.</p>
@@ -831,7 +835,7 @@ function pageMarket(root) {
           { k: "name", label: "Market", fmt: (v, r) => `<span>${esc(v)}</span>${r.fund ? ` <span class="muted small mono">${esc(r.fund)}</span>` : ""}` },
           { k: "vs_spy_1d", label: "Today", n: true, fmt: (v) => vsCell(v) },
           { k: "vs_spy_5d", label: "5 days vs SPY", n: true, fmt: (v) => `<span class="dvc">${diverge(v)}${vsCell(v)}</span>` },
-          { k: "voice_%", label: "Talk", n: true, fmt: (v, r) => (isNum(v) ? `<span data-tip="${esc(`${fx(v, 1)}% of the talk across platforms${isNum(r.talk_vs_normal) ? `, ${fx(r.talk_vs_normal, 1)}× its normal` : ""}${(r.loudest || []).length ? `. Loudest: ${r.loudest.join(", ")}` : ""}`)}">${fx(v, 0)}%</span>` : `<span class="muted">–</span>`) },
+          { k: "voice_%", label: "Talk", n: true, fmt: (v, r) => (r.key === "nasdaq" ? `<span class="muted" data-tip="Not tracked: there is no free, reliable Nasdaq-100 member list to count talk against">n/a</span>` : isNum(v) ? `<span data-tip="${esc(`${fx(v, 1)}% of the talk across platforms${isNum(r.talk_vs_normal) ? `, ${fx(r.talk_vs_normal, 1)}× its normal` : ""}${(r.loudest || []).length ? `. Loudest: ${r.loudest.join(", ")}` : ""}`)}">${fx(v, 0)}%</span>` : `<span class="muted">–</span>`) },
         ], groups, { empty: "No fund prices tonight." })}
         <p class="ref" style="padding:0 20px">Crowd favorites = the 10 names Reddit talks about most, equally weighted. Hover a talk share for its loudest names.</p>
       </div>
@@ -845,7 +849,7 @@ function pageMarket(root) {
         { k: "latest", label: "Latest headline", sort: false, fmt: (v) => (v ? `<div class="clip small" data-tip="${esc(esc(v))}">${esc(v)}</div>` : `<span class="muted small">none in 3 days</span>`) },
       ], movers, { empty: "No price data tonight." })}
     </div>
-    <p class="ref">${esc(covTxt)}. Stocktwits and Bluesky count each author once a day. Display only: nothing on this page feeds the model or the paper book.${V.reused ? " Social numbers are from the last nightly run." : ""}</p>`;
+    <p class="ref">${esc(covTxt)}. Stocktwits and Bluesky count each author once a day. Display only: nothing on this page feeds the model or the paper book.${V.reused ? " Social numbers are from the last nightly run." : ""}${V.social_missing ? " Stocktwits and Bluesky aren't in this rebuild; they return with the next nightly run." : ""}</p>`;
   return null;
 }
 

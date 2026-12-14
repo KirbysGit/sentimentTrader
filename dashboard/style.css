@@ -408,3 +408,5 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); 
 .dv i.n { background: var(--neg); }
 .mono { font-family: var(--mono); }
 @media (max-width: 560px) { .dv { display: none; } .mk-nums { gap: 18px; } }
+.st-sec { font-size: 12.5px; font-weight: 600; margin: 0; padding: 14px 20px 8px; border-top: 1px solid var(--border); display: flex; gap: 10px; align-items: baseline; }
+.st-sec + .stories li:first-child { border-top: 1px solid var(--hair); }
