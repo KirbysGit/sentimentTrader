@@ -546,6 +546,12 @@ def test_inside_trace_reads_a_post_without_models_or_handles():
     assert {r["judge"] for r in t["readers"]} >= {"hype_rules", "meme"}
     assert all(r["state"] in ("stored", "recomputed", "not read yet") for r in t["readers"])
     assert "someone" not in repr(t) and "author" not in t
+    assert t["tickers"]["nightly"] is None and t["tickers"]["scope"] == "title and body"
+    t2 = I.trace_post(row, proc=None, scores={}, sentiment={"abc": {"NVDA": 0.4, "AMD": None}})
+    assert t2["tickers"]["nightly"] == ["AMD", "NVDA"]          # the nightly also read comments: shown as-is
+    assert t2["old_sentiment"]["per_ticker"] == {"NVDA": 0.4}
+    js = (backend.parent / "dashboard" / "inside.js").read_text(encoding="utf-8")
+    assert "news_" in js and "nightly" in js                    # news-only nlp numbers never count as Reddit
     posts = pd.DataFrame([row])
     out = I.trace_examples(posts, use_processor=False, scores={}, sentiment={})
     assert out and out[0]["label"] and "someone" not in repr(out)

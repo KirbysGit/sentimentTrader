@@ -54,9 +54,16 @@
             <dt>Body</dt><dd>${int(t.body_chars)} characters</dd><dt>Read by the readers</dt><dd>title + the first ${int(t.read_chars)} characters</dd></dl>
           <p class="px-muted">Score and comments here are what the archive saw that night. The posts table keeps the highest score seen later, one reason engagement can't yet be measured as it grew.</p>`;
       case "finder": {
+        function scopeNote(k) {
+          const kept = k.kept || [], night = k.nightly;
+          const same = night && night.length === kept.length && night.every((x) => kept.includes(x));
+          return `<p class="px-muted">This walk reads the title and body. The nightly also reads the top comments collected with the post, so a stock named only in the comments shows up there, not here.${
+            night ? (same ? " The nightly kept the same names." : ` The nightly kept: ${night.length ? list(night.map(tk)) : "none"}.`) : ""}</p>`;
+        }
         const found = tks.found || [];
         return `<p>${tks.method === "live" ? "The same finder the nightly runs, step by step on this post." : "The full finder wasn't available when this summary was built, so this uses the lighter reader from the Sources page ($cashtags and capitals only)."}</p>
           <h4>Candidates</h4>${found.length ? `<ul class="px-chips">${found.map((f) => `<li>${tk(f.sym)}<span class="px-muted">${esc(f.how)}</span></li>`).join("")}</ul>` : `<p class="px-muted">No listed symbol or company name in this post.</p>`}
+          ${scopeNote(tks)}
           ${tks.stopped?.length ? `<h4>On the stop list</h4><ul class="px-chips">${tks.stopped.map((s) => `<li class="drop">${tk(s)}</li>`).join("")}</ul>` : ""}
           ${Object.keys(tks.boost || {}).length ? `<h4>How strongly it is about each</h4><dl class="px-kv">${Object.entries(tks.boost).map(([s, v]) => `<dt>${tk(s)}</dt><dd>${esc(v)}${(tks.weak || []).includes(s) ? ' <span class="px-muted">too weak next to the others, dropped</span>' : ""}</dd>`).join("")}</dl>
             <p class="px-muted">Strength grows with each mention, a mention in the title, a $cashtag and stock words nearby. A candidate is kept at 2 or more, or within 70% of the strongest.</p>` : ""}`;
@@ -123,7 +130,8 @@
         const pass = I.counts ? (I.counts.PASS || 0) : null;
         const total = I.counts ? Object.values(I.counts).reduce((a, b) => a + b, 0) : null;
         const passing = (I.top || []).filter((r) => r.status === "PASS").map((r) => r.feature);
-        const social = passing.filter((f) => /^(reddit|nlp_|crowd)/.test(f));
+        // nlp_<judge> sources carry news-only numbers too (news_tone_5d...): those say nothing about Reddit posts
+        const social = passing.filter((f) => /^(reddit|nlp_|crowd)/.test(f) && !/^nlp_[^.]*\.news_/.test(f));
         const verdict = pass === null ? "Tonight's test results weren't in this summary."
           : pass === 0 ? `No input passes the test tonight (0 of ${int(total)}), so ${P.holding_spy === false ? "nothing from Reddit votes" : "the book holds SPY"} and this post changed no trade.`
           : social.length ? `${int(pass)} of ${int(total)} inputs pass, including ${list(social.map(tk))}, so numbers built from posts like this one vote on tonight's picks.`

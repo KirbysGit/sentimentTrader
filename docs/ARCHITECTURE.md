@@ -1095,7 +1095,7 @@ when the site changes (or by hand).
   author names, handles or ids. **Weak spots:** it is a nightly snapshot, not live (the page says "as of"); the walk
   re-runs the rules on today's code, so a post read before a rule change can show a different answer than the night
   it was scored; a post the models haven't scored yet shows "not read yet"; without the ticker lists on disk (a bare
-  checkout) the walk falls back to the Sources page's light reader and says so.
+  checkout) the walk falls back to the Sources page's light reader and says so. The walk reads title + body only; the nightly also reads the top comments collected with the post, so the walk shows the nightly's own kept tickers beside its own (from `post_tickers_all.csv`). The "used for a trade" verdict counts only passing inputs built from Reddit (news-only numbers under the NLP judges, such as `news_tone_5d`, don't count).
 - **Company logos (2026-12-13).** `src/n_dashboard/logos.py` picks the tickers the site lists (your holdings and
   look-through names first, then paper orders, picks, leads, discovery, Reddit and news; at most 160, not the
   graph's hundreds), fetches each logo from `nvstly/icons` on GitHub (free, no key, transparent PNGs for most NYSE

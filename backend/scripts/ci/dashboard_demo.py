@@ -399,7 +399,9 @@ def demo_inside(rnd: random.Random, today: date, subs: list) -> dict:
               ("A research post", "The most-engaged post of the last 3 days that reads as research (synthetic demo post)."),
               ("A word that looked like a ticker", "A post where the collision check threw out a word that only looked like a stock symbol (synthetic demo post).")]
     for r, (label, why) in zip(made_up, labels):
-        t = I.trace_post(r, proc, scores, {r["id"][3:]: {"NVDA": 0.62, "MSFT": 0.18, "AMZN": 0.05}})
+        kept = I.find_tickers(r["title"], r.get("text", ""), proc)["kept"]   # the "nightly" kept the same names here
+        sent = {"NVDA": 0.62, "MSFT": 0.18, "AMZN": 0.05}
+        t = I.trace_post(r, proc, scores, {r["id"][3:]: {k: sent.get(k) for k in kept}})
         traces.append(dict(t, label=label, why=why))
     return {"display_only": True, "reddit_posts": posts, "reddit_comments": comments,
             "headlines": [{"headline": h, "at": at(rnd.randint(1, 20)), "source": "benzinga", "tickers": [t]}

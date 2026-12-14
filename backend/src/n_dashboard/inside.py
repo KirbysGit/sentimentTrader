@@ -267,7 +267,8 @@ def stored_scores(text_ids: List[str]) -> Dict[str, Dict[str, dict]]:
 
 
 def stored_sentiment(post_ids: List[str]) -> Dict[str, Dict[str, float]]:
-    """post id -> ticker -> the old per-subreddit model's score, as the nightly stored it (post_tickers_all.csv)."""
+    """post id -> ticker -> the old per-subreddit model's score, as the nightly stored it (post_tickers_all.csv). The keys
+    are the tickers the nightly actually kept for that post (it also read the top comments collected with it)."""
     try:
         from src.utils.path_config import processed_reddit_by_day_dir
         p = processed_reddit_by_day_dir / "post_tickers_all.csv"
@@ -276,10 +277,8 @@ def stored_sentiment(post_ids: List[str]) -> Dict[str, Dict[str, float]]:
         d = pd.read_csv(p, usecols=["post_id", "ticker", "post_sentiment"], dtype={"post_id": str})
         d = d[d["post_id"].isin(set(post_ids))]
         out: Dict[str, Dict[str, float]] = {}
-        for r in d.itertuples(index=False):
-            v = _num(r.post_sentiment)
-            if v is not None:
-                out.setdefault(str(r.post_id), {})[str(r.ticker)] = v
+        for r in d.itertuples(index=False):   # every ticker the nightly kept for the post; None = no score stored
+            out.setdefault(str(r.post_id), {})[str(r.ticker)] = _num(r.post_sentiment)
         return out
     except Exception:
         return {}
@@ -323,7 +322,12 @@ def trace_post(row: dict, proc=None, scores=None, sentiment=None) -> dict:
         readers.append({"judge": judge, "name": label, "axis": axis,
                         "tone": (val or {}).get("tone"), "hype": (val or {}).get("hype"),
                         "state": "stored" if got else "recomputed" if live else "not read yet"})
-    old = (sentiment or {}).get(pid) or {}
+    stored = (sentiment or {}).get(pid)
+    old = stored or {}
+    # The walk reads title + body; the nightly also read the top comments collected with the post, so its kept list
+    # (when stored) is the post's real contribution and is shown next to the walk's.
+    tk["scope"] = "title and body"
+    tk["nightly"] = sorted(old) if stored is not None else None
     core = {s.lower() for s in CORE}
     return {
         "id": "t3_" + pid, "sub": sub, "tier": "core" if sub in core else "archive",
@@ -331,7 +335,7 @@ def trace_post(row: dict, proc=None, scores=None, sentiment=None) -> dict:
         "body_chars": len(body), "read_chars": len(judged), "flair": _clip(row.get("flair"), 40),
         "score": int(row.get("score") or 0), "comments": int(row.get("comments") or 0), "url": _url(row.get("permalink")),
         "tickers": tk,
-        "old_sentiment": {"model": _old_model(sub), "per_ticker": {t: old.get(t) for t in tk["kept"] if old.get(t) is not None}},
+        "old_sentiment": {"model": _old_model(sub), "per_ticker": {t: v for t, v in old.items() if v is not None}},
         "readers": readers,
         "hype_rules": read_hype(judged),
         "slang": read_slang(judged),
