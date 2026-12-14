@@ -92,7 +92,7 @@ def parse_fidelity(text: str) -> pd.DataFrame:
     col = lambda *names: next((head.index(n) for n in names if n in head), None)
     i_sym, i_desc, i_qty = col("symbol"), col("description"), col("quantity")
     i_val, i_cost = col("current value"), col("cost basis total")
-    i_acct = col("account name")
+    i_acct = col("account name", "account name/number")
     i_px = col("last price")
     if i_sym is None or i_val is None:
         raise ValueError("not a Fidelity positions export (no Symbol / Current value columns)")

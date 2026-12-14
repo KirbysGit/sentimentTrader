@@ -148,3 +148,35 @@ def test_tax_account_names():
     from src.n_dashboard.holdings import TAX_FREE_RE
     assert TAX_FREE_RE.search("ROTH IRA") and TAX_FREE_RE.search("401(K) PLAN") and TAX_FREE_RE.search("TRADITIONAL IRA")
     assert not TAX_FREE_RE.search("INDIVIDUAL") and not TAX_FREE_RE.search("SPIRAL JOINT") and not TAX_FREE_RE.search("SEPTEMBER FUND")
+
+
+def test_round3_level_card_next_to_big_move_and_dollars(monkeypatch):
+    monkeypatch.setattr(C, "price_history", lambda t, lookup=False: {"AAA": _series(start=240.0, vol=0.0001)})
+    sec = _section({"AAA": 10.0, "FUND": 90.0}, {"AAA": "Energy", "FUND": "Funds"},
+                   alerts=[{"ticker": "AAA", "kind": "big_move", "level": "WARN", "detail": "+12.0% vs SPY over 5 days"}])
+    sec["positions"][0]["export_price"] = 100.0
+    out = C.build(sec)
+    kinds = [i["kind"] for i in out["items"] if i["ticker"] == "AAA"]
+    assert "big_move" in kinds and "level" in kinds
+    for i in out["items"]:
+        assert "$" in i["means"] and i["nothing_ok"]
+    p = out["plan"][0]
+    drop = next(a["a"] for a in out["answers"] if a["q"] == "What if AAA drops 20%?")
+    assert f"{100 * 0.2 * p['value'] / p['account_now']:.1f}%" in drop
+
+
+def test_price_file_error_is_reported_not_fatal(tmp_path, monkeypatch):
+    bad = tmp_path / "prices.csv"
+    bad.write_text("nonsense\n1,2\n")
+    monkeypatch.setattr(paths, "prices_path", bad)
+    assert C.price_history(["AAA"]) == {}
+    assert C.PRICE_ERROR
+    out = C.build(_section({"AAA": 10.0, "FUND": 90.0}, {"AAA": "Energy", "FUND": "Funds"}))
+    assert out["price_error"] and out["no_prices"] == ["AAA"]
+
+
+def test_account_name_number_header():
+    from src.n_dashboard import holdings as H
+    csv = "Account Name/Number,Symbol,Description,Quantity,Last Price,Current Value,Cost Basis Total\nROTH IRA,AAA,A CO,1,$10,$10.00,$5.00\n"
+    h = H.parse_fidelity(csv)
+    assert h.loc[0, "taxable_%"] == 0 and h.loc[0, "export_price"] == 10

@@ -47,6 +47,8 @@ def price_history(tickers: List[str], lookup: bool = False, days: int = 400) -> 
     party about these tickers would leak the holdings). The series is split/dividend-adjusted for the shape and
     rescaled so its last value is the real (unadjusted) close, so levels are prices you can type into a broker
     alert. `lookup` is accepted for symmetry with holdings.py and ignored."""
+    global PRICE_ERROR
+    PRICE_ERROR = None
     out: Dict[str, pd.Series] = {}
     want = set(tickers)
     if not want or not paths.prices_path.exists():
@@ -68,9 +70,13 @@ def price_history(tickers: List[str], lookup: bool = False, days: int = 400) -> 
             last_close, last_adj = float(g["close"].iloc[-1]), float(g["adj"].iloc[-1])
             if last_adj > 0:
                 out[t] = g.set_index("date")["adj"] * (last_close / last_adj)
-    except Exception:
-        pass
+    except Exception as ex:   # a broken price file is reported (build log + coach.price_error), never fatal
+        PRICE_ERROR = f"{type(ex).__name__}: {str(ex)[:160]}"
+        print(f"coach: price file unreadable ({PRICE_ERROR}); plan levels skipped tonight")
     return out
+
+
+PRICE_ERROR: Optional[str] = None
 
 
 def levels(s: pd.Series) -> dict:
@@ -151,7 +157,7 @@ def plan_rows(pos: pd.DataFrame, total: float, hist: Dict[str, pd.Series]) -> pd
             k = p / anchor
             v_now = float(r.value) * k
             w_now = 100 * v_now / (total - float(r.value) + v_now) if total > float(r.value) else w
-            row.update({"weight_export_%": w, "value": v_now, "weight_%": w_now})
+            row.update({"weight_export_%": w, "value": v_now, "weight_%": w_now, "account_now": total - float(r.value) + v_now})
             ta = trim_price(anchor, float(r.value), total, NAME_CAP_PCT)
             row["trim_above"] = ta if w_now < NAME_CAP_PCT else np.nan
             row["add_below"] = lv["ma200"] if w_now < NAME_TARGET_PCT else np.nan
@@ -204,7 +210,8 @@ def _concentration_item(sec: dict, total: float, funds: List[dict], plan: pd.Dat
     opts = [
         _opt("Do nothing", f"Keep the tilt. You're betting more on {name} than the market does.",
              "No selling, no tax, nothing to time.", f"A bad year for {name} hits {_pct(w)} of the account, not {_pct(SECTOR_CAP_PCT)}."),
-        _opt("Point new money elsewhere", f"Put the next {_usd(new_money)} you add into {where}, until {name} is back under {_pct(SECTOR_CAP_PCT)}.",
+        _opt("Point new money elsewhere", (f"Put the next {_usd(new_money)} you add into {where}, until {name} is back under {_pct(SECTOR_CAP_PCT)}." if fund else
+                                           f"Put new money into {where} until {name} is back under {_pct(SECTOR_CAP_PCT)}: at least {_usd(new_money)}, more if that fund holds some {name}."),
              "Nothing sold, no tax, and you keep your winners.", "Slow: it only works as fast as you add money.", default=lean),
         _opt("Trim a little at a time", f"Sell about {_usd(over / 4)} of {name} a quarter for a year ({_usd(over)} in all), biggest position first, and put the money into something outside {name} (it only counts if it leaves the sector).",
              "Gets you there in a year, and spreading it out means you don't have to pick the top.", "Taxable if sold outside an IRA; if the sector keeps climbing you'll have sold some of it." + tax_note,
@@ -239,7 +246,8 @@ def _move_item(p: dict, move: float, viral: bool, n_news: int) -> dict:
             _opt("Move the review line up", f"Raise your price alert to the new review line, {_usd(review)}.",
                  "Protects the jump without selling anything now.", "An alert, not an order: you still decide when it fires.", default=not over_cap),
         ]
-        means = (f"{t} beat SPY by {move:.1f} points in 5 days and is now {_pct(w, 1)} of your account. "
+        means = (f"{t} beat SPY by {move:.1f} points in 5 days, about {_usd(p['value'] * move / 100)} more than the same money in SPY. "
+                 f"It's {_usd(p['value'])}, {_pct(w, 1)} of your account. "
                  + ("That's above your one-name line, so this is the moment the plan was for." if over_cap else "It's still under your one-name line, so nothing has to happen."))
         if viral:
             means += " Its Reddit posts are in the day's top 10%; in this project's research that marked short-term tops."
@@ -303,7 +311,8 @@ def _crowd_item(p: dict, kind: str, detail: str) -> dict:
     early = kind == "crowd_building"
     return {"id": f"{kind}:{t}", "kind": kind, "ticker": t, "tone": "info", "priority": 4,
             "title": titles.get(kind, f"{t}: {kind}"),
-            "means": detail + (". This is the early sign the project looks for: talk rising before any news." if early else "."),
+            "means": (detail.rstrip(".") or "Unusual attention") + (". This is the early sign the project looks for: talk rising before any news." if early else ".")
+                     + f" It's {_usd(p.get('value'))}, {_pct(p.get('weight_%'), 1)} of your account.",
             "options": opts, "default": opts[0]["label"], "default_why": opts[0]["what"],
             "nothing_ok": "Doing nothing is right unless it's also near your trim line.",
             "plan": _alerts_line(p.get("trim_above"), p.get("review_below"), (p.get("weight_%") or 0) >= NAME_CAP_PCT)}
@@ -323,13 +332,18 @@ def _level_item(p: dict) -> Optional[dict]:
                 _opt("Do nothing", "Hold and keep the alert.", "No tax now.", "One name keeps growing as a share of everything.", default=st != "at trim line")]
     else:
         title = f"{t} is {'below' if st == 'below review line' else 'near'} its review line"
-        means = f"At {_usd(price)} it's {p.get('off_high_%', 0):.0f}% off its 52-week high; review line {_usd(p.get('review_below'))}. That's a bigger drop than its usual swings."
+        means = (f"At {_usd(price)} it's {p.get('off_high_%', 0):.0f}% off its 52-week high; review line {_usd(p.get('review_below'))}. "
+                 f"That's a bigger drop than its usual swings. It's {_usd(p['value'])}, {_pct(w, 1)} of your account.")
         opts = [_opt("Re-check why you own it", "Is the reason you bought still true? If yes, hold; if no, sell on your own schedule.", "A decision on purpose, not in a panic.", "15 minutes of reading.", default=st == "below review line"),
                 _opt("Do nothing", "Hold.", "Avoids selling at a low.", "If the story broke, it can keep falling.", default=st != "below review line")]
     dflt = next(o for o in opts if o["default"])
     return {"id": f"level:{t}", "kind": "level", "ticker": t, "tone": "warn" if st in ("at trim line", "below review line") else "info",
             "priority": 2 if st in ("at trim line", "below review line") else 4, "title": title, "means": means, "options": opts,
-            "default": dflt["label"], "default_why": dflt["what"], "nothing_ok": "", "plan": ""}
+            "default": dflt["label"], "default_why": dflt["what"],
+            "nothing_ok": ("Doing nothing is fine if you'd be comfortable with one stock this big for years; the line is your rule, not a law."
+                           if st in ("near trim line", "at trim line") else
+                           "Doing nothing is right if the reason you bought it still holds; drops this size happen to good companies too."),
+            "plan": _alerts_line(p.get("trim_above"), p.get("review_below"), (w or 0) >= NAME_CAP_PCT)}
 
 
 def crowd_building(reddit: Optional[pd.DataFrame], held: List[str]) -> Dict[str, str]:
@@ -384,7 +398,7 @@ def answers(plan: pd.DataFrame, total: float, conc: List[dict], items: List[dict
         drop = p["value"] * 0.2
         below = p.get("review_below") == p.get("review_below") and p["price"] * 0.8 <= p["review_below"]
         out.append({"q": f"What if {t} drops 20%?", "ticker": t,
-                    "a": f"You'd lose about {_usd(drop)}, {100 * drop / total:.1f}% of the whole account. It would land at {_usd(p['price'] * 0.8)}, "
+                    "a": f"You'd lose about {_usd(drop)}, {100 * drop / (p.get('account_now') or total):.1f}% of the whole account. It would land at {_usd(p['price'] * 0.8)}, "
                          + ("under its review line: time to re-check why you own it, not an automatic sell." if below else
                             f"still above its review line ({_usd(p.get('review_below'))}): inside what it normally does. The plan would be to hold.")})
         if _num(p.get("add_below")):
@@ -473,9 +487,7 @@ def build(hsec: dict, reddit: Optional[pd.DataFrame] = None, lookup: bool = Fals
         # a name that's already loud tonight isn't "building": the spike / viral card covers it
         if not any(a.get("ticker") == t and a.get("kind") in ("reddit_spike", "viral_peak") for a in alerts):
             items.append(_crowd_item(by_t[t], "crowd_building", why))
-    for p in by_t.values():
-        if any(i["ticker"] == p["ticker"] and i["kind"] == "big_move" for i in items):
-            continue
+    for p in by_t.values():   # a level card shows even next to a big-move card: a trim or review line is its own decision
         it = _level_item(p)
         if it:
             items.append(it)
@@ -494,10 +506,10 @@ def build(hsec: dict, reddit: Optional[pd.DataFrame] = None, lookup: bool = Fals
                 f"Start with: {first['title'].rstrip('.')}. Suggested: {first['default'].lower()}. "
                 + (f"For the other {len(calm)} stocks, doing nothing is the plan." if calm else "") + gap)
     from .export import _rows
-    cols = ["ticker", "sector", "price", "value", "weight_%", "weight_export_%", "gain_%", "add_below", "trim_above", "review_below",
+    cols = ["ticker", "sector", "price", "value", "weight_%", "weight_export_%", "account_now", "gain_%", "add_below", "trim_above", "review_below",
             "ma200", "high_52w", "off_high_%", "month_move_%", "status"]
     return {"note": note, "items": items, "plan": _rows(plan.sort_values("value", ascending=False), cols) if not plan.empty else [],
             "answers": answers(plan, total, conc, items) if not plan.empty else [],
-            "no_prices": unpriced, "weights_as_of": "export",
+            "no_prices": unpriced, "weights_as_of": "export", "price_error": PRICE_ERROR,
             "rules": {"name_target_%": NAME_TARGET_PCT, "name_cap_%": NAME_CAP_PCT, "sector_cap_%": SECTOR_CAP_PCT,
                       "review_months": REVIEW_MONTHS}}
