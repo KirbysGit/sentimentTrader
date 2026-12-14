@@ -9,7 +9,7 @@ the system did each night. Free: GitHub Pages + GitHub Actions. The repository, 
 Six sections in the top bar: **Overview**, **Market** (the market's voice: sub-markets vs SPY, top 10 stories paired
 with their moves, what's worth attention across Reddit, Stocktwits and Bluesky, the biggest moves; display only,
 `backend/src/n_dashboard/voice.py`), **Portfolio** (your holdings), **Paper book**, **Research** (Signals,
-Crowd and news, Graph) and **System** (Pipeline, Nightly runs). Research and System pages sit behind a small
+Crowd and news, Sources: one deep view per source, `backend/src/n_dashboard/sources.py`, Graph) and **System** (Pipeline, Nightly runs). Research and System pages sit behind a small
 sub-nav; the old `#signals`, `#hype`, `#graph`, `#flow` and `#runs` links still work.
 
 The **Overview** answers four questions and nothing else:

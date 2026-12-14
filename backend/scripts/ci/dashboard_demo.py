@@ -258,11 +258,106 @@ def main() -> None:
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     d["voice"] = demo_voice(rnd, today)
+    d["sources"] = demo_sources(rnd, today)
     from src.n_dashboard.export import flow_section
     d["flow"] = flow_section(d, extras={"tickers_found": 214, "mentions": 1380, "headlines_1d": 236, "posts_normal": 488})
     d["logos"] = demo_logos(d, out_path)
     out_path.write_text(json.dumps(d, separators=(",", ":")), encoding="utf-8")
     print(f"wrote {out_path} ({out_path.stat().st_size:,} bytes, synthetic)")
+
+
+
+def demo_sources(rnd: random.Random, today: date) -> dict:
+    """Synthetic Sources page (src/n_dashboard/sources.py shape). Made-up posts and headlines: nothing here happened."""
+    from src.a_social.reddit_archive import CORE, EXTRA
+    from src.n_dashboard.sources import STANDARD
+    g = lambda s=1.0: round(rnd.gauss(0, s), 2)
+    at = lambda h: (datetime.combine(today, datetime.min.time()) - timedelta(hours=h)).isoformat()[:19] + "Z"
+    style = {  # meme, hype, dd, question, news, gain_loss, sarcasm, lean
+        "wallstreetbets": (46, 38, 4, 12, 6, 18, 9, "bullish"), "investing": (3, 6, 12, 48, 14, 1, 2, "mixed"),
+        "stocks": (6, 9, 10, 41, 22, 3, 3, "mixed"), "securityanalysis": (1, 2, 38, 18, 16, 0, 1, None),
+        "valueinvesting": (2, 4, 31, 35, 9, 1, 2, None), "etfs": (1, 3, 6, 62, 4, 0, 1, None), "financialnews": (2, 5, 2, 4, 71, 0, 1, None),
+        "pennystocks": (22, 41, 14, 19, 12, 6, 4, "bullish"), "smallstreetbets": (34, 36, 9, 15, 5, 14, 7, "bullish"),
+        "shortsqueeze": (31, 44, 18, 9, 7, 5, 6, "bullish"), "options": (9, 8, 7, 44, 5, 11, 4, "mixed"),
+        "stockmarket": (12, 14, 5, 26, 31, 6, 5, "mixed"), "daytrading": (8, 11, 4, 39, 3, 16, 5, "mixed"),
+        "wallstreetbetselite": (39, 35, 6, 10, 9, 15, 8, "bullish"), "superstonk": (28, 30, 21, 6, 8, 2, 12, "bullish"),
+        "robinhoodpennystocks": (19, 37, 6, 33, 4, 7, 3, "bullish"), "thetagang": (7, 4, 9, 37, 2, 14, 6, "mixed"),
+        "dividends": (2, 2, 11, 52, 3, 6, 1, None), "wallstreetbetsnew": (37, 40, 3, 14, 4, 13, 10, "bearish"),
+        "biotechplays": (6, 18, 29, 21, 24, 2, 2, "bullish"), "weedstocks": (9, 16, 8, 17, 39, 3, 6, "bearish"), "spacs": (5, 12, 12, 24, 28, 1, 3, None),
+    }
+    talk = {"wallstreetbets": ["NVDA", "TSLA", "PLTR", "AMD", "RKLB"], "investing": ["VOO", "MSFT", "GOOGL", "BRK-B"], "stocks": ["NVDA", "AAPL", "META", "AMZN"],
+            "securityanalysis": ["BRK-B", "META"], "valueinvesting": ["GOOGL", "PYPL", "UNH"], "etfs": ["SCHD", "VTI"], "financialnews": ["NVDA", "JPM"],
+            "pennystocks": ["SOUN", "BBAI", "ACHR", "LUNR"], "smallstreetbets": ["ASTS", "LUNR", "OKLO"], "shortsqueeze": ["GME", "BYND", "OPEN"],
+            "options": ["SPY", "TSLA", "NVDA"], "stockmarket": ["NVDA", "TSLA", "PLTR"], "daytrading": ["TSLA", "NVDA"], "wallstreetbetselite": ["GME", "PLTR", "RKLB"],
+            "superstonk": ["GME"], "robinhoodpennystocks": ["SOUN", "BBAI"], "thetagang": ["TSLA", "AMD"], "dividends": ["SCHD", "O", "JEPI"],
+            "wallstreetbetsnew": ["TSLA", "NVDA"], "biotechplays": ["RXRX", "NVAX", "SAVA"], "weedstocks": ["TLRY", "CGC"], "spacs": ["DJT"]}
+    flairs = {"wallstreetbets": ["Discussion", "YOLO", "Gain"], "pennystocks": ["DD", "General Discussion", "Bullish"], "options": ["Discussion", "Strategy"],
+              "superstonk": ["Data", "Discussion"], "biotechplays": ["DD", "Catalyst"], "stocks": ["Company Discussion", "Industry Discussion"]}
+    size = {"wallstreetbets": 610, "stocks": 220, "investing": 180, "stockmarket": 160, "options": 140, "pennystocks": 120, "daytrading": 110, "superstonk": 95,
+            "wallstreetbetselite": 70, "smallstreetbets": 48, "shortsqueeze": 45, "dividends": 60, "thetagang": 30, "valueinvesting": 40, "etfs": 35,
+            "robinhoodpennystocks": 22, "wallstreetbetsnew": 18, "biotechplays": 16, "weedstocks": 9, "spacs": 7, "securityanalysis": 6, "financialnews": 0}
+    phrase = {"bullish": "leans bullish", "bearish": "leans bearish", "mixed": "no clear lean", None: "too little meme talk to call a lean"}
+    subs = []
+    for name in CORE + EXTRA:
+        k = name.lower()
+        m, h, dd, q, nw, gl, sar, lean = style[k]
+        n = size[k]
+        bits = (["meme-heavy"] if m >= 25 else ["plain-spoken"] if m <= 5 else []) + (["research-minded"] if dd >= 15 else []) + \
+               (["mostly questions"] if q >= 35 else []) + (["news-driven"] if nw >= 25 else []) + (["lots of gain and loss screenshots"] if gl >= 10 else []) + \
+               (["hype over substance"] if h >= 30 else [])
+        sent = (", ".join(bits) or "a mix of styles")
+        sent = sent[0].upper() + sent[1:] + "; " + phrase[lean] + "."
+        hist = 3 if name in EXTRA else 28
+        pop = [{"ticker": t, "posts": max(3, int(n * rnd.uniform(0.06, 0.12))), "authors": max(2, int(n * rnd.uniform(0.02, 0.06))),
+                "vs_normal": round(rnd.uniform(0.7, 3.2), 2) if hist >= 7 else None, "new_here": (i == 3 and hist >= 7),
+                "headlines_3d": rnd.choice([0, 0, 2, 5, 14]), "vs_spy_5d": g(4)} for i, t in enumerate(talk[k][:5])]
+        pop.sort(key=lambda p: -p["authors"])
+        posts = [{"title": tt, "score": rnd.randint(40, 4000), "comments": rnd.randint(20, 900), "flair": (flairs.get(k) or [""])[0],
+                  "tickers": talk[k][:1], "url": None, "at": at(rnd.randint(6, 140))}
+                 for tt in ("Example post title (synthetic demo data)", "Another example thread, made up for the layout", "Third example post")] if n else []
+        subs.append({"name": name, "key": k, "tier": "core" if name in CORE else "archive", "posts_3d": n, "authors_3d": int(n * 0.7),
+                     "normal_3d": round(n / rnd.uniform(0.7, 1.6), 1) if hist >= 7 else None,
+                     "vs_normal": round(rnd.uniform(0.7, 1.6), 2) if hist >= 7 and n else None, "history_days": hist,
+                     "voice": {"posts": min(400, n * 2), "sentence": sent if n >= 8 else "Too few posts this week to describe.", "lean": lean,
+                               "shares": {"meme": m, "hype": h, "dd": dd, "question": q, "news": nw, "gain_loss": gl, "sarcasm": sar} if n >= 8 else {}},
+                     "flairs": [{"flair": f, "share": round(rnd.uniform(8, 40), 1)} for f in flairs.get(k, [])][:3],
+                     "popular": pop if n else [], "top_posts": posts, "names_3d": rnd.randint(3, 60) if n else 0})
+    spread = [
+        {"ticker": "LUNR", "subs": ["pennystocks", "smallstreetbets", "stocks", "options"], "new_subs": ["stocks", "options"], "n_subs": 4, "posts": 9,
+         "authors": 8, "who": "several people", "timing": "no news yet", "lead_h": None, "headline": None, "vs_spy_5d": 2.1, "already_moved": False,
+         "examples": [{"sub": "pennystocks", "title": "Example: why I think this one is early (synthetic)"}]},
+        {"ticker": "OKLO", "subs": ["smallstreetbets", "wallstreetbets", "stockmarket"], "new_subs": ["stockmarket"], "n_subs": 3, "posts": 7,
+         "authors": 6, "who": "several people", "timing": "talk came first", "lead_h": 31.0, "headline": "Example headline that came later (synthetic)",
+         "vs_spy_5d": 6.4, "already_moved": False, "examples": [{"sub": "smallstreetbets", "title": "Example: nobody is talking about this yet (synthetic)"}]},
+        {"ticker": "RXRX", "subs": ["biotechplays", "pennystocks", "investing"], "new_subs": ["investing"], "n_subs": 3, "posts": 5, "authors": 3,
+         "who": "a few people", "timing": "after news", "lead_h": -20.0, "headline": "Example headline that came first (synthetic)", "vs_spy_5d": 11.8,
+         "already_moved": True, "examples": [{"sub": "biotechplays", "title": "Example: thoughts on the trial news? (synthetic)"}]},
+        {"ticker": "KTOS", "subs": ["pennystocks", "daytrading", "robinhoodpennystocks"], "new_subs": [], "n_subs": 3, "posts": 3, "authors": 1,
+         "who": "one account", "timing": "no news yet", "lead_h": None, "headline": None, "vs_spy_5d": -0.8, "already_moved": False,
+         "examples": [{"sub": "pennystocks", "title": "Example: cross-posted everywhere by one account (synthetic)"}]},
+    ]
+    for r in spread:
+        r["first_sub"] = r["subs"][0]
+    reddit = {"as_of": today.isoformat(), "window_days": 3, "base_days": 28, "voice_days": 7, "posts_3d": sum(size.values()),
+              "authors_3d": int(sum(size.values()) * 0.62), "archive_from": "2026-12-11", "subs": subs, "spread": spread}
+    att = lambda t, n, r, **x: {"ticker": t, "authors_3d": n, "vs_normal": r, **x}
+    st = {"as_of": today.isoformat(), "messages_3d": 2140, "authors_3d": 1210, "names_3d": 180, "history_days": 4, "labelled_%": 41.0, "bull_%": 71.0,
+          "loud": [att(t, rnd.randint(30, 240), None, **{"bull_%": round(rnd.uniform(45, 85)), "labelled": rnd.randint(10, 90)}) for t in ("NVDA", "TSLA", "PLTR", "AMD", "SOUN", "RKLB")],
+          "rising": []}
+    bs = {"as_of": today.isoformat(), "posts_3d": 610, "authors_3d": 402, "asked_about": 80, "theme_posts_3d": 190, "history_days": 4,
+          "loud": [att(t, rnd.randint(8, 60), None) for t in ("NVDA", "TSLA", "AAPL", "META")], "rising": [],
+          "theme_found": [{"ticker": "ASTS", "authors_3d": 5, "posts_3d": 7, "example": "Example post found by the phrase search (synthetic)"},
+                          {"ticker": "NNE", "authors_3d": 3, "posts_3d": 3, "example": "Another example (synthetic)"}]}
+    cf = [{"ticker": "OKLO", "headlines_3d": 3, "first_headline": at(10), "headline": "Example headline that came after the talk (synthetic)",
+           "posts_before": 7, "subs_before": 3, "crowd_first": True, "lead_h": 31.0},
+          {"ticker": "PLTR", "headlines_3d": 9, "first_headline": at(30), "headline": "Example headline (synthetic)", "posts_before": 44, "subs_before": 6,
+           "crowd_first": True, "lead_h": 70.0}]
+    mc = cf + [{"ticker": t, "headlines_3d": rnd.randint(3, 20), "first_headline": at(rnd.randint(4, 60)), "headline": "Example headline (synthetic)",
+                "posts_before": rnd.choice([0, 0, 1]), "subs_before": 0, "crowd_first": False, "lead_h": None} for t in ("AAPL", "JPM", "UNH", "XOM")]
+    news = {"as_of": at(2), "headlines_3d": 640, "names_3d": 290, "minor_%": 38.0,
+            "publishers": [{"source": "benzinga", "share": 88.0}, {"source": "unknown", "share": 12.0}],
+            "crowd_first": cf, "crowd_first_n": 2, "names_with_story": 210, "most_covered": sorted(mc, key=lambda r: -r["headlines_3d"])}
+    return {"display_only": True, "standard": STANDARD, "prices_through": today.isoformat(), "reddit": reddit, "stocktwits": st, "bluesky": bs, "news": news}
 
 
 def demo_voice(rnd: random.Random, today: date) -> dict:

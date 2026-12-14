@@ -248,3 +248,7 @@ kbd { font-family: var(--mono); font-size: 11px; color: var(--ink-2); background
 }
 @media (prefers-reduced-motion: reduce) { .px, .px-toggle, .px-node, .px-edge, .px-eline, .px-info-ring, .px-info-i { transition: none; } }
 @media (forced-colors: active) { .px-light, .px-hist i, .px-accent, .px-rail, .px-rule { forced-color-adjust: none; } }
+.px-view { display: flex; align-items: center; justify-content: center; text-decoration: none; margin: 14px 0; color: var(--ink); }
+.px-view::after { content: "→"; margin-left: 6px; transition: transform .15s; }
+.px-view:hover::after { transform: translateX(2px); }
+.px-view:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

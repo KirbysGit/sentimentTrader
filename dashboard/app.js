@@ -176,10 +176,10 @@ function initTheme() {
 }
 
 // ---------------------------------------------------------------- router
-const PAGES = { overview: pageOverview, market: pageMarket, flow: pageFlow, runs: pageRuns, performance: pagePerformance, signals: pageSignals, hype: pageHype, graph: pageGraph, holdings: pageHoldings };
+const PAGES = { overview: pageOverview, market: pageMarket, flow: pageFlow, runs: pageRuns, performance: pagePerformance, signals: pageSignals, hype: pageHype, sources: pageSources, graph: pageGraph, holdings: pageHoldings };
 // five top-level sections; Research and System hold several pages behind a small sub-nav (the hash routes are unchanged)
-const GROUP = { overview: "overview", market: "market", holdings: "holdings", performance: "performance", signals: "research", hype: "research", graph: "research", flow: "system", runs: "system" };
-const SUBNAV = { research: [["signals", "Signals"], ["hype", "Crowd and news"], ["graph", "Graph"]], system: [["flow", "Pipeline"], ["runs", "Nightly runs"]] };
+const GROUP = { overview: "overview", market: "market", holdings: "holdings", performance: "performance", signals: "research", hype: "research", sources: "research", graph: "research", flow: "system", runs: "system" };
+const SUBNAV = { research: [["signals", "Signals"], ["hype", "Crowd and news"], ["sources", "Sources"], ["graph", "Graph"]], system: [["flow", "Pipeline"], ["runs", "Nightly runs"]] };
 let teardown = null;
 function route() {
   const id = (location.hash.slice(1).split("/")[0] || "overview");
@@ -850,6 +850,135 @@ function pageMarket(root) {
       ], movers, { empty: "No price data tonight." })}
     </div>
     <p class="ref">${esc(covTxt)}. Stocktwits and Bluesky count each author once a day. Display only: nothing on this page feeds the model or the paper book.${V.reused ? " Social numbers are from the last nightly run." : ""}${V.social_missing ? " Stocktwits and Bluesky aren't in this rebuild; they return with the next nightly run." : ""}</p>`;
+  return null;
+}
+
+// ---------------------------------------------------------------- Sources (one deep view per input source)
+// Research > Sources: every subreddit we pull with its activity against its own normal, its voice, what it talks about
+// and its most-engaged posts; names quietly spreading across subreddits before they are loud; and the same idea for
+// Stocktwits, Bluesky and the news (backend/src/n_dashboard/sources.py). The standard on top: preventative, not
+// responsive. Display only: nothing on this page feeds the model or the paper book.
+const SRC_TABS = [["reddit", "Reddit"], ["stocktwits", "Stocktwits"], ["bluesky", "Bluesky"], ["news", "News"]];
+const VOICE_KEYS = [["meme", "Meme language"], ["hype", "Hype over substance"], ["dd", "Research (DD)"], ["question", "Questions"], ["news", "News links"], ["gain_loss", "Gain and loss screenshots"], ["sarcasm", "Sarcasm"]];
+const hrs = (h) => (!isNum(h) ? "" : Math.abs(h) >= 48 ? `${Math.round(Math.abs(h) / 24)} days` : `${Math.round(Math.abs(h))} h`);
+function timingTag(r) {
+  const t = r.timing;
+  if (t === "talk came first") return `<span class="tag src-first" data-tip="${esc(`First headline ${hrs(r.lead_h)} after the talk started: ${r.headline || ""}`)}">talk first · news ${esc(hrs(r.lead_h))} later</span>`;
+  if (t === "no news yet") return `<span class="tag src-first">talk first · no news yet</span>`;
+  if (t === "after news") return `<span class="tag" data-tip="${esc(`The headline came first (${r.headline || ""}): the crowd is reacting`)}">after the news</span>`;
+  return `<span class="muted small">no news feed</span>`;
+}
+function subName(key, subs) { const s = (subs || []).find((x) => x.key === key); return s ? s.name : key; }
+function srcVoiceBars(v) {
+  const sh = v?.shares || {};
+  if (!Object.keys(sh).length) return `<p class="muted small">${esc(v?.sentence || "No posts this week.")}</p>`;
+  return `<ul class="src-bars">${VOICE_KEYS.map(([k, l]) => { const x = sh[k]; return `<li><span>${l}</span><span class="bar" aria-hidden="true"><i style="width:${Math.min(100, x || 0).toFixed(0)}%"></i></span><span class="num">${isNum(x) ? fx(x, 0) + "%" : "–"}</span></li>`; }).join("")}</ul>`;
+}
+function srcSubDetail(s, R) {
+  if (!s) return `<div class="empty">Select a subreddit.</div>`;
+  const pop = s.popular || [], posts = s.top_posts || [];
+  const vsN = isNum(s.vs_normal) ? `${fx(s.vs_normal, 1)}× its normal` : s.history_days ? `no normal yet (${int(s.history_days)} of 7 days of history)` : "no history yet";
+  return `<div class="src-dh"><h3>r/${esc(s.name)}</h3><span class="tag">${s.tier === "core" ? "feeds the Reddit input" : "stored for research"}</span></div>
+    <p class="src-say">${esc(s.voice?.sentence || "")}</p>
+    <dl class="src-kv"><dt>Last 3 days</dt><dd>${int(s.posts_3d)} posts from ${int(s.authors_3d)} people · ${esc(vsN)}</dd>
+      <dt>Top flairs</dt><dd>${(s.flairs || []).length ? s.flairs.map((f) => `<span class="tag">${esc(f.flair)} ${fx(f.share, 0)}%</span>`).join("") : `<span class="muted">none</span>`}</dd></dl>
+    <h4>Voice <span class="muted small">last ${int(R.voice_days || 7)} days, ${int(s.voice?.posts || 0)} posts</span></h4>
+    ${srcVoiceBars(s.voice)}
+    <h4>Talking about <span class="muted small">last 3 days</span></h4>
+    ${pop.length ? `<table class="src-mini"><thead><tr><th>Ticker</th><th class="n">People</th><th class="n">Posts</th><th>Here</th><th class="n">News</th><th class="n">5d vs SPY</th></tr></thead><tbody>${pop.map((p) => `<tr><td>${tkCell(p.ticker)}</td><td class="n">${int(p.authors)}</td><td class="n">${int(p.posts)}</td><td>${p.new_here ? `<span class="tag src-first">new here</span>` : isNum(p.vs_normal) && p.vs_normal >= 2 ? `<span class="tag">${xNormal(p.vs_normal)}</span>` : `<span class="muted small">usual</span>`}</td><td class="n">${p.headlines_3d ? int(p.headlines_3d) : `<span class="muted">0</span>`}</td><td class="n">${vsCell(p.vs_spy_5d)}</td></tr>`).join("")}</tbody></table>` : `<p class="muted small">No ticker mentions in the last 3 days.</p>`}
+    <h4>Most engaged posts <span class="muted small">last ${int(R.voice_days || 7)} days</span></h4>
+    ${posts.length ? `<ol class="src-posts">${posts.map((p) => `<li>${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.title)}</a>` : `<span>${esc(p.title)}</span>`}
+      <span class="st-meta">${int(p.score)} points · ${int(p.comments)} comments${p.flair ? " · " + esc(p.flair) : ""}${(p.tickers || []).length ? " · " + p.tickers.map((t) => `<span class="tk">${esc(t)}</span>`).join(" ") : ""} · ${esc(when(p.at))}</span></li>`).join("")}</ol>` : `<p class="muted small">No posts this week.</p>`}
+    <p class="ref">Points and comments are as we stored them, usually within a day of posting, so a post that took off later ranks low.</p>`;
+}
+function srcReddit(R, pick) {
+  const subs = R.subs || [];
+  if (!subs.length) return `<div class="card"><div class="empty">The subreddit view isn't in tonight's data yet. It is built by the nightly run from the Reddit archive and appears after the next run.</div></div>`;
+  const core = subs.filter((s) => s.tier === "core").length;
+  const sel = subs.find((s) => s.key === pick) || [...subs].sort((a, b) => b.posts_3d - a.posts_3d)[0];
+  const sp = R.spread || [];
+  const subTag = (k, isNew) => `<span class="tag${isNew ? " src-first" : ""}"${isNew ? ` title="Hadn't named it in the ${int(R.base_days || 28)} days before"` : ""}>r/${esc(subName(k, subs))}${isNew ? " · new" : ""}</span>`;
+  return `
+    <div class="card src-strip"><p><b>${int(subs.length)} subreddits.</b> ${int(core)} feed the Reddit input; ${int(subs.length - core)} more are stored for research and shown here. ${int(R.posts_3d)} posts from ${int(R.authors_3d)} people in the last 3 days${R.as_of ? `, through ${esc(shortDate(R.as_of))}` : ""}.</p>
+      <p class="muted small">Every subreddit with authors and flairs since ${esc(shortDate(R.archive_from))}; the 7 core ones go back further, so their normal is steadier. "Normal" = the ${int(R.base_days || 28)} days before the last 3.</p></div>
+    <div class="card flush"><div class="card-head"><div><h2>Early spread</h2><p class="sub">Names that aren't loud anywhere yet but turned up in ${int(3)} or more subreddits in the last 3 days, ranked by how many different people and how many subreddits are new to them. Low confidence by design: these are things to look into, not signals.</p></div></div>
+      ${table([
+        { k: "ticker", label: "Ticker", fmt: (v, r) => tkCell(v) + (r.already_moved ? ` <span class="tag" title="Already moved 10% or more against SPY in 5 days">already moved</span>` : "") },
+        { k: "subs", label: "Where, in order", sort: false, fmt: (v, r) => `<div class="src-subs">${(v || []).map((k) => subTag(k, (r.new_subs || []).includes(k))).join("")}</div>` },
+        { k: "authors", label: "People", n: true, fmt: (v, r) => `<span data-tip="${esc(r.who === "one account" ? "One account posted it everywhere: that's not a crowd" : `${int(v)} different authors, ${int(r.posts)} posts`)}">${int(v)}</span>${r.who === "one account" ? `<div class="muted small nowrap">one account</div>` : ""}` },
+        { k: "timing", label: "Before or after the news", sort: false, fmt: (v, r) => timingTag(r) },
+        { k: "vs_spy_5d", label: "5d vs SPY", n: true, fmt: (v) => vsCell(v) },
+        { k: "examples", label: "What they're saying", sort: false, fmt: (v) => { const e = (v || [])[0]; return e ? `<div class="clip small" data-tip="${esc(esc(e.title))}">${esc(e.title)}</div><div class="muted small">r/${esc(subName(e.sub, subs))}</div>` : ""; } },
+      ], sp, { empty: "Nothing spreading quietly tonight: no name outside the loudest 15 turned up in 3 or more subreddits." })}
+    </div>
+    <div class="src-split">
+      <div class="card flush src-list"><h2>Subreddits</h2><p class="sub">Last 3 days against each one's own normal. Select one for its voice, names and posts.</p>
+        <div class="tbl-wrap"><table><thead><tr><th>Subreddit</th><th class="n">Posts</th><th class="n">vs normal</th><th>Talking about</th></tr></thead><tbody>
+        ${subs.map((s) => `<tr class="src-row${s.key === sel.key ? " on" : ""}" data-sub="${esc(s.key)}" tabindex="0"${s.key === sel.key ? ' aria-current="true"' : ""}><td><span class="src-nm">r/${esc(s.name)}</span>${s.tier === "core" ? ` <span class="muted small" title="Feeds the Reddit input">core</span>` : ""}</td><td class="n">${int(s.posts_3d)}</td><td class="n">${isNum(s.vs_normal) ? fx(s.vs_normal, 1) + "×" : `<span class="muted" title="Not enough history for a normal yet">–</span>`}</td><td class="small">${(s.popular || []).slice(0, 3).map((p) => `<span class="tk">${esc(p.ticker)}</span>`).join(" ") || `<span class="muted">–</span>`}</td></tr>`).join("")}
+        </tbody></table></div></div>
+      <div class="card src-detail" id="src-detail" aria-live="polite">${srcSubDetail(sel, R)}</div>
+    </div>`;
+}
+function srcAttTable(rows, extra = []) {
+  return table([{ k: "ticker", label: "Ticker", fmt: tkCell }, { k: "authors_3d", label: "People, 3 days", n: true, fmt: int },
+    { k: "vs_normal", label: "vs normal", n: true, fmt: (v) => (isNum(v) ? fx(v, 1) + "×" : `<span class="muted">–</span>`) }, ...extra], rows, { empty: "Nothing yet." });
+}
+function srcStocktwits(T) {
+  if (!T || !T.as_of) return `<div class="card"><div class="empty">No Stocktwits messages stored yet. They are collected each night and appear after the next run.</div></div>`;
+  const bull = { k: "bull_%", label: "Bullish (self-labelled)", n: true, fmt: (v, r) => (isNum(v) ? `${fx(v, 0)}% <span class="muted small">of ${int(r.labelled)}</span>` : `<span class="muted">too few</span>`) };
+  return `<div class="card src-strip"><p><b>${int(T.messages_3d)} messages from ${int(T.authors_3d)} people</b> about ${int(T.names_3d)} names in the last 3 days, through ${esc(shortDate(T.as_of))}. ${isNum(T["labelled_%"]) ? `${fx(T["labelled_%"], 0)}% are labelled bullish or bearish by their author; ${fx(T["bull_%"], 0)}% of those say bullish.` : ""}</p>
+      <p class="muted small">What we pull: the public message stream for each name on tonight's watch list (Reddit's most talked about, the small-cap leads, then a rotating slice of the universe). Stocktwits only answers about names we ask for, so it confirms talk more than it discovers it. ${int(T.history_days)} days of history; a normal needs 7.</p></div>
+    <div class="grid g2"><div class="card flush"><h2>Loudest</h2><p class="sub">Most different people, last 3 days</p>${srcAttTable(T.loud, [bull])}</div>
+      <div class="card flush"><h2>Rising</h2><p class="sub">At least twice their normal, 5 or more people</p>${srcAttTable(T.rising, [bull])}</div></div>`;
+}
+function srcBluesky(B) {
+  if (!B || !B.as_of) return `<div class="card"><div class="empty">No Bluesky posts stored yet. They are collected each night and appear after the next run.</div></div>`;
+  return `<div class="card src-strip"><p><b>${int(B.posts_3d)} posts from ${int(B.authors_3d)} people</b> in the last 3 days, through ${esc(shortDate(B.as_of))}.</p>
+      <p class="muted small">What we pull: a cashtag search for the ${int(B.asked_about)} names on tonight's watch list, plus broad phrases ("short squeeze", "stock market", "earnings call" and a few more; ${int(B.theme_posts_3d)} posts). Names found only through the phrases are the discovery part: nobody asked about them. ${int(B.history_days)} days of history.</p></div>
+    <div class="card flush"><h2>Found by the phrase search</h2><p class="sub">Cashtags in posts that the broad phrases turned up, for names we never searched for</p>
+      ${table([{ k: "ticker", label: "Ticker", fmt: tkCell }, { k: "authors_3d", label: "People", n: true, fmt: int }, { k: "posts_3d", label: "Posts", n: true, fmt: int },
+        { k: "example", label: "Example", sort: false, fmt: (v) => (v ? `<div class="clip small" data-tip="${esc(esc(v))}">${esc(v)}</div>` : "") }], B.theme_found, { empty: "The phrase search found no new names in the last 3 days." })}</div>
+    <div class="grid g2"><div class="card flush"><h2>Loudest</h2><p class="sub">Most different people, last 3 days</p>${srcAttTable(B.loud)}</div>
+      <div class="card flush"><h2>Rising</h2><p class="sub">At least twice their normal, 3 or more people</p>${srcAttTable(B.rising)}</div></div>`;
+}
+function srcNews(N, subs) {
+  if (!N || !N.as_of) return `<div class="card"><div class="empty">No headlines stored yet. They come from Alpaca's free news feed each night.</div></div>`;
+  const lead = { k: "crowd_first", label: "Crowd before the news?", sort: false, fmt: (v, r) => (v ? `<span class="tag src-first">yes · ${int(r.posts_before)} posts in ${int(r.subs_before)} subreddits, ${esc(hrs(r.lead_h))} ahead</span>` : r.posts_before ? `<span class="muted small">${int(r.posts_before)} post${r.posts_before > 1 ? "s" : ""} before</span>` : `<span class="muted small">no</span>`) };
+  return `<div class="card src-strip"><p><b>${int(N.headlines_3d)} headlines about ${int(N.names_3d)} names</b> in the last 3 days. ${isNum(N["minor_%"]) ? `${fx(N["minor_%"], 0)}% are roundups, analyst notes or movers lists rather than stories.` : ""} The crowd was talking before the first headline for <b>${int(N.crowd_first_n)}</b> of ${int(N.names_with_story)} names with a real story.</p>
+      <p class="muted small">What we pull: Alpaca's free feed (headline, publisher, time to the minute and a short summary; no article bodies). Publishers: ${(N.publishers || []).map((p) => `${esc(p.source)} ${fx(p.share, 0)}%`).join(", ")}. News is the responsive side: it's here so we can see who got there first.</p></div>
+    <div class="card flush"><h2>The crowd got there first</h2><p class="sub">Names in the news where Reddit had ${int(3)} or more posts in ${int(2)} or more subreddits in the 5 days before the first headline</p>
+      ${table([{ k: "ticker", label: "Ticker", fmt: tkCell }, lead, { k: "headline", label: "First headline", sort: false, fmt: (v, r) => `<div class="clip small" data-tip="${esc(esc(v))}">${esc(v)}</div><div class="muted small">${esc(when(r.first_headline))}</div>` }], N.crowd_first, { empty: "For every name in the news, the headline came before the crowd talk." })}</div>
+    <div class="card flush"><h2>Most covered</h2><p class="sub">Most headlines in the last 3 days, and whether the crowd was ahead</p>
+      ${table([{ k: "ticker", label: "Ticker", fmt: tkCell }, { k: "headlines_3d", label: "Headlines", n: true, fmt: int }, lead, { k: "headline", label: "First headline", sort: false, fmt: (v) => `<div class="clip small" data-tip="${esc(esc(v))}">${esc(v)}</div>` }], N.most_covered)}</div>`;
+}
+function pageSources(root) {
+  const S = DATA.sources || {};
+  const parts = location.hash.slice(1).split("/");
+  const src = SRC_TABS.some(([k]) => k === parts[1]) ? parts[1] : "reddit";
+  const R = S.reddit || {};
+  const count = { reddit: (R.subs || []).length ? `${(R.subs || []).length} subreddits` : "", stocktwits: S.stocktwits?.as_of ? `${int(S.stocktwits.authors_3d)} people` : "", bluesky: S.bluesky?.as_of ? `${int(S.bluesky.authors_3d)} people` : "", news: S.news?.as_of ? `${int(S.news.headlines_3d)} headlines` : "" };
+  root.classList.add("src");
+  const body = src === "reddit" ? srcReddit(R, parts[2]) : src === "stocktwits" ? srcStocktwits(S.stocktwits) : src === "bluesky" ? srcBluesky(S.bluesky) : srcNews(S.news, R.subs);
+  root.innerHTML = head("Sources", "Each input on its own: where it comes from, what it's saying, and what is building before the news.") + `
+    <p class="src-std"><b>Standard</b> Preventative, not responsive. A headline is the market reacting; we look for the talk that builds before it. Each name says whether the crowd got there before the news or after.</p>
+    <nav class="seg src-tabs" aria-label="Source">${SRC_TABS.map(([k, l]) => `<a href="#sources/${k}" class="${k === src ? "on" : ""}"${k === src ? ' aria-current="page"' : ""}>${l}${count[k] ? `<span class="muted small"> · ${esc(count[k])}</span>` : ""}</a>`).join("")}</nav>
+    ${body}
+    <p class="ref">Display only: nothing on this page feeds the model or the paper book. The rules are fixed by hand for reading, not fitted to returns; ideas worth testing wait for the end of the locked test period (June 2027).${S.reused ? " Built by the last nightly run." : ""}${S.archive_missing ? " The social archive isn't in this rebuild, so it returns with the next nightly run." : ""}</p>`;
+  const pick = (key) => {
+    const s = (R.subs || []).find((x) => x.key === key);
+    if (!s) return;
+    root.querySelectorAll(".src-row").forEach((tr) => { const on = tr.dataset.sub === key; tr.classList.toggle("on", on); if (on) tr.setAttribute("aria-current", "true"); else tr.removeAttribute("aria-current"); });
+    $("#src-detail").innerHTML = srcSubDetail(s, R);
+    history.replaceState(null, "", `#sources/reddit/${key}`);
+    if (innerWidth <= 980) $("#src-detail").scrollIntoView({ block: "start", behavior: REDUCED.matches ? "auto" : "smooth" });
+  };
+  root.addEventListener("click", (e) => { const tr = e.target.closest(".src-row"); if (tr) pick(tr.dataset.sub); });
+  root.addEventListener("keydown", (e) => {
+    const tr = e.target.closest(".src-row");
+    if (!tr) return;
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(tr.dataset.sub); }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); const n = e.key === "ArrowDown" ? tr.nextElementSibling : tr.previousElementSibling; if (n) { n.focus(); pick(n.dataset.sub); } }
+  });
   return null;
 }
 
