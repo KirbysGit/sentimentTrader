@@ -522,7 +522,7 @@
       const conn = (e, text) => { const v = L.edges.find((x) => x.raw.includes(idx(e))); return v ? `<button type="button" class="px-elink" data-edge-sel="${v.id}" title="Inspect this connection">${esc(text)}</button>` : `<span>${esc(text)}</span>`; };
       const tabs = [["overview", "Overview"], ["data", "Data"], ["history", "History"], ["code", "Code"]];
       let body = "";
-      if (tab === "overview") body = `${aboutBlock(n.about)}
+      if (tab === "overview") body = `${n.view ? `<a class="px-btn px-wide px-view" href="${esc(n.view)}">Open the source view</a>` : ""}${aboutBlock(n.about)}
         <h4>${n.about ? "How it works" : "What it does"}</h4><p class="px-does px-does-flush">${esc(n.does)}</p>
         <h4>Parts</h4><ul class="px-list">${(n.parts || []).map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
         <h4>Last night</h4>${liveBlock(n, false)}`;
@@ -583,6 +583,7 @@
         <h2 class="px-ititle">How the system fits together</h2>
         <p class="px-does">Data enters at the top and moves down through four stages. Select any component, connection or stage heading to see what it does, what it receives and sends, and how it did on recent nights.</p>
         ${callout}
+        ${(def.standards || []).map((x) => `<h4>Standard</h4><p class="px-note"><b>${esc(x.name)}.</b> ${esc(x.text)}</p>`).join("")}
         <h4>Stages</h4><ul class="px-flows">${def.stages.map((s) => `<li><button type="button" class="px-ref st-${s.id}" data-gostage="${s.id}"><i></i>${esc(s.name)}</button><span>${def.nodes.filter((n) => n.stage === s.id).length} components</span></li>`).join("")}</ul>
         <h4>Shapes</h4><ul class="px-legend">${["source", "processor", "storage", "gate", "output"].map((t) => `<li>${glyph(t)}<span>${KIND[t]}</span></li>`).join("")}
           <li><svg viewBox="0 0 24 20" width="24" height="20" aria-hidden="true"><path class="g-fb" d="M2 10h20"/></svg><span>Feedback (dashed)</span></li></ul>

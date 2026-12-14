@@ -21,6 +21,10 @@ window.SCRIP_PIPELINE = {
   // "Where the system stands today", docs/FEATURES.md). Not an evidence date: each status sums up the latest
   // research run for that input. Change it when you re-check them all.
   notesReviewed: "2026-12-13",
+  // the standards every part is held to (shown in the inspector's system panel; docs/ARCHITECTURE.md "Standards")
+  standards: [
+    { name: "Preventative, not responsive", text: "A headline is the market reacting. We look for the talk that builds before it: where attention starts, how it spreads across communities, and whether the news has caught up yet. Each source view says, per name, whether the crowd got there before the news or after." },
+  ],
   // the status words an `about` note may use, and what each means (shown in the inspector's legend)
   statusWords: {
     "in use": "a working part of the system, or something every step relies on",
@@ -50,7 +54,7 @@ window.SCRIP_PIPELINE = {
   ],
   nodes: [
     // ------------------------------------------------------------ Collect: sources
-    { id: "reddit", stage: "collect", type: "source", group: "market", step: "1", row: 0, x: -705, name: "Reddit", sub: "7 finance subreddits",
+    { id: "reddit", view: "#sources/reddit", stage: "collect", type: "source", group: "market", step: "1", row: 0, x: -705, name: "Reddit", sub: "7 finance subreddits",
       does: "Posts and comments from seven finance subreddits, with ticker mentions resolved against a collision list (so CAT the word isn't CAT the stock).",
       parts: ["r/wallstreetbets and six others", "Ticker resolver + collision list", "Archive backfill folds in by day"],
       outputs: ["reddit posts", "mention counts per ticker"],
@@ -61,7 +65,7 @@ window.SCRIP_PIPELINE = {
         tells: "Which stocks people are suddenly talking about, how loud it is, and how many separate communities have joined in.",
         cant: "Whether the talk is right. A few loud accounts can look like a crowd, and reliable history only starts in early 2026.",
         status: ["no edge yet", "No Reddit input beats SPY on months it never saw. Unusual mention spikes on small companies, two days ahead, came within a hair of the bar."] } },
-    { id: "news", stage: "collect", type: "source", group: "market", step: "1", row: 0, x: -555, name: "Alpaca news", sub: "headlines, free tier",
+    { id: "news", view: "#sources/news", stage: "collect", type: "source", group: "market", step: "1", row: 0, x: -555, name: "Alpaca news", sub: "headlines, free tier",
       does: "News headlines per ticker from Alpaca's free news feed, timestamped so nothing published after the decision is used.",
       parts: ["Headline + time + tickers", "Counted per stock per day"], outputs: ["headlines"],
       code: ["backend/src/i_pipeline/news.py", "backend/src/i_pipeline/sources/news.py"], doc: "1. Inputs (data collection)",
@@ -179,7 +183,7 @@ window.SCRIP_PIPELINE = {
         tells: "Nothing by itself: it is the memory every later step reads from.",
         cant: "Fill a missed night after the fact. A day that wasn't collected stays missing (Reddit's archive is the one exception).",
         status: ["in use", "Pulled and pushed back by every nightly run since December 4."] } },
-    { id: "socialarchive", stage: "collect", type: "storage", step: "1", row: 1, x: -460, name: "Social archive", sub: "Stocktwits, Bluesky, wide Reddit",
+    { id: "socialarchive", view: "#sources/reddit", stage: "collect", type: "storage", step: "1", row: 1, x: -460, name: "Social archive", sub: "Stocktwits, Bluesky, wide Reddit",
       does: "Whole posts with author ids from 22 subreddits, Stocktwits public streams and Bluesky cashtag search, stored in monthly encrypted files of their own. Storage only during the freeze.",
       parts: ["22 subreddits, every flair", "Stocktwits public streams", "Bluesky cashtag search"], outputs: ["posts by platform", "authors per ticker per day"],
       code: ["backend/src/a_social/archive.py", "backend/src/a_social/collect.py", "backend/scripts/pipeline/run_social.py"],
@@ -341,6 +345,16 @@ window.SCRIP_PIPELINE = {
         tells: "Which names several platforms agree on, which are suddenly talked about far more than normal, and whether a big move came with news, crowd talk, both or neither.",
         cant: "Say what will happen next. It is a description of the day built from fixed rules, and nothing on it feeds the model or the paper book.",
         status: ["in use", "Rebuilt every night. Stocktwits and Bluesky have only a few days of history, so their normal levels fill in over the coming weeks."] } },
+    { id: "sources", view: "#sources/reddit", stage: "act", type: "processor", step: "", row: 3, x: 330, name: "Source views", sub: "Research > Sources",
+      does: "One deep page per source. Reddit: all 22 subreddits with activity against each one's own normal, voice (meme, research, questions, news links, lean), flairs, names and most-engaged posts, plus names quietly spreading across subreddits with whether the talk came before the news. Stocktwits, Bluesky and news get the same treatment.",
+      parts: ["Per-subreddit activity, voice and names", "Early spread across subreddits", "Talk first or after the news", "Stocktwits, Bluesky, news views"],
+      outputs: ["Sources page"],
+      code: ["backend/src/n_dashboard/sources.py"], doc: "11. Dashboard (seeing the system at a glance)",
+      about: { what: "A drill-down for each input: which communities we read, what each one sounds like and talks about, and which names are quietly turning up in several places before the news.",
+        why: "The standard is preventative, not responsive: catch talk building up before a story, not the crowd reacting after it. That needs to see each source in depth, not one mention count.",
+        tells: "Where a name first appeared, how many different people and communities are talking, and whether the first headline came before or after the talk.",
+        cant: "Say the talk is right, or that it predicts anything yet. It is built from fixed display rules; the ideas it suggests wait for the end of the locked test period to be tested.",
+        status: ["too new", "Display only, from December 14. The extra 15 subreddits have only a few days of history, so their normal fills in over the coming weeks."] } },
     { id: "dashboard", stage: "act", type: "output", step: "11", row: 3, x: 0, name: "Scrip", sub: "this dashboard",
       does: "An encrypted nightly summary published to GitHub Pages and decrypted in your browser.",
       parts: ["Encrypted summary", "Company logos (inside the summary)", "Overview, Portfolio, Paper book, Research, System"], outputs: ["this site"],
@@ -376,5 +390,7 @@ window.SCRIP_PIPELINE = {
     ["report", "dashboard", "nightly summary (encrypted)"],
     ["socialarchive", "voice", "authors per ticker, by platform"], ["snapshot", "voice", "prices, Reddit mentions, headlines"],
     ["voice", "dashboard", "Market page (inside the encrypted summary)"],
+    ["socialarchive", "sources", "posts by subreddit, Stocktwits and Bluesky authors"], ["snapshot", "sources", "core subreddit history, headlines, prices"],
+    ["sources", "dashboard", "Sources page (inside the encrypted summary)"],
   ],
 };
