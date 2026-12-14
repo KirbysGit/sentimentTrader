@@ -66,12 +66,20 @@ def main(argv=None) -> int:
                               else f"ok, {len(c.get('positions', []))} assets in {c.get('portfolios', 0)} portfolio(s)"))
     if d["meta"]["errors"]:
         print("sections that failed (left empty): " + "; ".join(f"{k}: {v}" for k, v in d["meta"]["errors"].items()))
+    alerts = (d.get("holdings") or {}).get("alerts", [])
+    from src.n_dashboard import holdings
     if a.email:
         try:
-            from src.n_dashboard import holdings
-            print("holdings email: " + holdings.send_email((d.get("holdings") or {}).get("alerts", []), site_url()))
+            print("holdings email: " + holdings.send_email(alerts, site_url()))
         except Exception as ex:
             print(f"::warning::holdings email failed: {type(ex).__name__}: {str(ex)[:200]}")
+    if alerts:   # every heads-up (emailed or not) -> the agent log, private (inside the encrypted snapshot only)
+        try:
+            from src.n_dashboard import agent_log, health
+            agent_log.record_holdings(alerts, holdings.last_emailed)
+            print(f"agent log: {len(alerts)} holdings heads-ups; " + agent_log.write_digest(health=health.load_latest()))
+        except Exception as ex:
+            print(f"::warning::agent log (holdings) failed: {type(ex).__name__}: {str(ex)[:200]}")
     if a.plain:
         (out / "data.json").write_text(export.to_json(d), encoding="utf-8")
         print(f"wrote {out / 'data.json'} (unencrypted, do not publish)")

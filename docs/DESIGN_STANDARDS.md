@@ -5,7 +5,7 @@ a tool a professional trading desk would keep open all day: quiet, dense where i
 it knows. This page is the checklist every interface change is held to. The design review panel
 (`backend/scripts/review/panel.py`) gives it to the reviewers whenever a pull request touches `dashboard/`.
 
-Last updated: 2026-12-13 (Motion and Company logos sections; first version 2026-12-11, written with the Pipeline Explorer).
+Last updated: 2026-12-14 (Emails section; 2026-12-13 Motion and Company logos sections; first version 2026-12-11, written with the Pipeline Explorer).
 
 ## Principles
 
@@ -94,6 +94,18 @@ Motion in Scrip either **reveals data that just arrived** or **confirms a state 
 - Logos drawn white for dark screens get a dark tile in the light theme.
 - **Privacy:** the browser never fetches a logo from a third party (that would reveal holdings). Logos come inside
   the encrypted summary (`backend/src/n_dashboard/logos.py`).
+
+## Emails
+
+- One layout for every email (`backend/src/n_dashboard/email_html.py`): Scrip mark + wordmark, a date line, one white
+  card (1 px border, 8 px radius) with status, a one-sentence title, an optional one-line lead, labeled row lists and
+  at most one accent link; footer in muted text. No hero images, gradients, emoji or buttons with fills.
+- Status is a word with a shape: ● All fine (blue), ▲ Needs a look (amber), ■ Failed (red). Green and red on a value
+  mean a return only; tickers in mono; numbers right-aligned and tabular.
+- Table layout with inline styles (Gmail drops most `<style>` rules); a `prefers-color-scheme: dark` block gives the
+  dark palette where clients honor it. Always a plain-text twin with the same content.
+- An email exists only when something needs Colin (see ARCHITECTURE stage 10); detail belongs on the dashboard or in
+  the agent log, so an email stays under ~8 rows.
 
 ## Pipeline Explorer specifics (System > Pipeline)
 

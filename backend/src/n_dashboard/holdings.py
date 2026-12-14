@@ -20,8 +20,10 @@ Heads-ups (one row per holding per reason, computed from data the evening alread
 Fund look-through (free, Yahoo funds data, cached a week in data/private/fund_lookthrough.json): a fund's value is
 spread over its sector weights (whole fund) and its top ~10 holdings, so the NVDA inside QQQ and VOO counts toward
 your NVDA exposure. Funds Yahoo has no breakdown for (gold, bitcoin ETFs) stay in their own bucket.
-Email: send_email() mails only heads-ups not already sent in the last 5 days (data/private/alerts_sent.csv),
-through any SMTP account (e.g. Gmail + an app password) set in ALERT_SMTP_USER / ALERT_SMTP_PASS / ALERT_EMAIL_TO.
+Email (Dec 14 2026: only what needs Colin): send_email() mails only the big ones, concentration and a holding
+>= BIG_MOVE_EMAIL_PCT vs SPY in 5 days (EMAIL_KINDS), at most EMAIL_MAX_LINES lines, and not if already sent in the
+last 5 days (data/private/alerts_sent.csv; concentration 30). Every heads-up, emailed or not, goes to the agent log
+(src/n_dashboard/agent_log.py) and the Portfolio page. SMTP: ALERT_SMTP_USER / ALERT_SMTP_PASS / ALERT_EMAIL_TO.
 """
 from __future__ import annotations
 
@@ -55,6 +57,9 @@ YAHOO_TO_GICS = {
 SPIKE_X, SPIKE_MIN, NEWS_MIN, MOVE_PCT, SECTOR_PCT, EARN_DAYS = 3.0, 10, 8, 10.0, 4.0, 5
 CONCENTRATION_PCT = 40.0          # one sector or one theme (sub-industry) above this share of the account, funds looked through
 RESEND_DAYS = 5
+BIG_MOVE_EMAIL_PCT = 15.0         # a holding this far from SPY in 5 days is emailed; 10-15% only shows on the dashboard
+EMAIL_KINDS = {"concentration", "big_move"}
+EMAIL_MAX_LINES = 6
 RESEND_DAYS_BY_KIND = {"concentration": 30}
 LOOKTHROUGH_MAX_AGE_DAYS = 7
 YAHOO_FUND_SECTORS = {
@@ -418,25 +423,75 @@ def new_alerts(alerts: List[dict], today: Optional[pd.Timestamp] = None) -> pd.D
     return a.reset_index(drop=True)
 
 
+def _move_pct(detail: str) -> float:
+    try:
+        return abs(float(str(detail).split("%")[0]))
+    except ValueError:
+        return float("nan")
+
+
+def email_worthy(alerts: pd.DataFrame) -> pd.DataFrame:
+    """Only what needs Colin: concentration, and big moves >= BIG_MOVE_EMAIL_PCT (big_move details start '+13.7% vs SPY')."""
+    if alerts.empty:
+        return alerts
+    keep = alerts["kind"].isin(EMAIL_KINDS)
+    big = alerts["kind"] != "big_move"
+    big |= alerts["detail"].map(_move_pct) >= BIG_MOVE_EMAIL_PCT
+    return alerts[keep & big].reset_index(drop=True)
+
+
+CONC = __import__("re").compile(r"^(sector|theme) (.+) is (\d+)% of the account.*above (\d+)%")
+
+
+def email_model(a: pd.DataFrame, site_url: str = "", today: Optional[pd.Timestamp] = None) -> dict:
+    """The Scrip email (src/n_dashboard/email_html.py) for the heads-ups that need Colin."""
+    today = (today or pd.Timestamp.now()).normalize()
+    conc, moves = [], []
+    for r in a.itertuples():
+        if r.kind == "concentration":
+            m = CONC.match(str(r.detail))
+            conc.append({"key": m.group(2), "value": f"{m.group(3)}%", "note": f"{m.group(1)}, above your {m.group(4)}% limit, funds looked through"}
+                        if m else {"key": "Your account", "value": "", "note": r.detail})
+        else:
+            pct = str(r.detail).split(" ")[0]
+            moves.append({"key": r.ticker, "value": pct, "tone": "neg" if pct.startswith("-") else "pos", "mono": True,
+                          "note": "vs SPY over 5 days"})
+    shown = (conc + moves)[:EMAIL_MAX_LINES]
+    sections = []
+    if [x for x in shown if x in conc]:
+        sections.append({"label": "Concentration", "rows": [x for x in shown if x in conc]})
+    if [x for x in shown if x in moves]:
+        sections.append({"label": f"Big moves, {BIG_MOVE_EMAIL_PCT:.0f}%+ vs SPY", "rows": [x for x in shown if x in moves]})
+    n_more = len(conc) + len(moves) - len(shown)
+    bits = ([f"{len(conc)} concentration"] if conc else []) + ([f"{len(moves)} big move{'s' if len(moves) != 1 else ''}"] if moves else [])
+    return {"status": "warning", "eyebrow": f"Your holdings, {today:%b %d}",
+            "title": "Your holdings need a look",
+            "lead": " and ".join(bits) + " since the last email." + (f" {n_more} more on the dashboard." if n_more > 0 else ""),
+            "sections": sections, "links": [("Open Portfolio", f"{site_url}#holdings" if site_url else "")],
+            "footer": "Watch only, nothing was traded. Smaller heads-ups (news, earnings dates, sector swings) are on the "
+                      "Portfolio page, not in email."}
+
+
+last_emailed: List[tuple] = []     # (ticker, kind) of the last send_email() call, for the agent log
+
+
 def send_email(alerts: List[dict], site_url: str = "", today: Optional[pd.Timestamp] = None, smtp_cls=None) -> str:
+    global last_emailed
+    last_emailed = []
     cfg = email_config()
     if not cfg:
         return "email off (ALERT_SMTP_USER / ALERT_SMTP_PASS / ALERT_EMAIL_TO not set)"
-    a = new_alerts(alerts, today)
+    a = email_worthy(new_alerts(alerts, today))
     if a.empty:
-        return "no new heads-ups to email"
+        return "nothing on your holdings needs an email (all heads-ups are on the dashboard and in the agent log)"
     today = (today or pd.Timestamp.now()).normalize()
-    lines = [f"{'Your account' if r.ticker == 'ACCOUNT' else r.ticker}: {r.detail} [{r.kind.replace('_', ' ')}]" for r in a.itertuples()]
-    msg = EmailMessage()
-    msg["Subject"] = f"SentimentTrader: {len(a)} heads-up{'s' if len(a) > 1 else ''} on your holdings ({', '.join(a['ticker'].unique()[:5])})"
-    msg["From"], msg["To"] = cfg["ALERT_SMTP_USER"], cfg["ALERT_EMAIL_TO"]
-    msg.set_content("Watch only, nothing was traded.\n\n" + "\n".join(lines) + (f"\n\nDashboard: {site_url}#holdings" if site_url else ""))
-    smtp_cls = smtp_cls or smtplib.SMTP_SSL
-    with smtp_cls(cfg["host"], cfg["port"], timeout=30) as s:
-        s.login(cfg["ALERT_SMTP_USER"], cfg["ALERT_SMTP_PASS"])
-        s.send_message(msg)
+    a = a.sort_values("kind", key=lambda k: k != "concentration").reset_index(drop=True)
+    from . import email_html as E
+    subject = f"Scrip: your holdings need a look ({', '.join(a['ticker'].replace('ACCOUNT', 'account').unique()[:4])})"
+    E.send(subject, email_model(a, site_url, today), smtp_cls)
     _private().mkdir(parents=True, exist_ok=True)
     p = _private() / "alerts_sent.csv"
     row = a[["ticker", "kind"]].assign(date=today.date().isoformat())[["date", "ticker", "kind"]]
     (pd.concat([pd.read_csv(p), row]) if p.exists() else row).to_csv(p, index=False)
+    last_emailed = list(zip(a["ticker"], a["kind"]))
     return f"emailed {len(a)} heads-ups"
