@@ -241,3 +241,23 @@ def test_rebuild_without_archive_reuses_saved_or_says_so(tmp_path, monkeypatch):
     S.sources_path().unlink()
     bare = S.section()
     assert bare.get("archive_missing") and not bare["reddit"]["spread"]   # core history only, no archive
+    assert bare["reddit"]["archive_missing"]          # the page shows "partial view", not "0 people"
+    inv = next(s for s in bare["reddit"]["subs"] if s["key"] == "investing")
+    assert inv["authors_3d"] == 0 and inv["authors_unknown_3d"] == inv["posts_3d"]
+
+
+def test_image_and_no_ticker_posts_count(tmp_path, monkeypatch):
+    """A gain screenshot with no ticker (r/smallstreetbets "$300 to $13k") still counts as a post and a person."""
+    _setup(tmp_path, monkeypatch)
+    before = next(s for s in S.section()["reddit"]["subs"] if s["key"] == "smallstreetbets")
+    day = LAST.date().isoformat()
+    f = tmp_path / "social_archive" / day[:7] / "reddit_posts" / f"{day}.csv.gz"
+    old = pd.read_csv(f, dtype=str) if f.exists() else pd.DataFrame()
+    img = _post(900, "smallstreetbets", day, "$300 to 13k with investment, 3 days", "t2_gain")
+    img.update({"is_self": False, "domain": "i.redd.it", "flair": "Gain"})
+    f.parent.mkdir(parents=True, exist_ok=True)
+    pd.concat([old, pd.DataFrame([img]).astype(str)]).to_csv(f, index=False, compression="gzip")
+    after = next(s for s in S.section()["reddit"]["subs"] if s["key"] == "smallstreetbets")
+    assert after["posts_3d"] == before["posts_3d"] + 1
+    assert after["authors_3d"] >= 1 and after["authors_unknown_3d"] == before["authors_unknown_3d"]
+    assert any(p["title"].startswith("$300 to 13k") for p in after["top_posts"]) or after["posts_3d"] > 3

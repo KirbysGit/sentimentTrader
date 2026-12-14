@@ -885,6 +885,14 @@ function srcVoiceBars(v) {
   if (!Object.keys(sh).length) return `<p class="muted small">${esc(v?.sentence || "No posts this week.")}</p>`;
   return `<ul class="src-bars">${VOICE_KEYS.map(([k, l]) => { const x = sh[k]; return `<li><span>${l}</span><span class="bar" aria-hidden="true"><i style="width:${Math.min(100, x || 0).toFixed(0)}%"></i></span><span class="num">${isNum(x) ? fx(x, 0) + "%" : "–"}</span></li>`; }).join("")}</ul>`;
 }
+// "N posts from M people", honest about posts whose author isn't on file (core posts from before the archive) and
+// about a rebuild that doesn't carry the archive at all (then the 15 research subreddits weren't read, not empty).
+function srcPeople(s, R) {
+  const n = int(s.posts_3d), unk = s.authors_unknown_3d || 0;
+  if (R?.archive_missing && s.tier === "archive") return `not loaded in this rebuild`;
+  if (s.posts_3d && unk >= s.posts_3d) return `${n} posts · authors not on file`;
+  return `${n} posts from ${int(s.authors_3d)} people${unk ? ` <span class="muted small">(+${int(unk)} posts with no author on file)</span>` : ""}`;
+}
 function srcSubDetail(s, R) {
   if (!s) return `<div class="empty">Select a subreddit.</div>`;
   const pop = s.popular || [], posts = s.top_posts || [];
@@ -892,7 +900,7 @@ function srcSubDetail(s, R) {
     + (isNum(s.vs_normal) ? (isNum(s.people_vs_normal) ? `, people ${fx(s.people_vs_normal, 1)}× normal` : ", people: not enough author history yet") : "");
   return `<div class="src-dh"><h3>r/${esc(s.name)}</h3><span class="tag">${s.tier === "core" ? "feeds the Reddit input" : "stored for research"}</span></div>
     <p class="src-say">${esc(s.voice?.sentence || "")}</p>
-    <dl class="src-kv"><dt>Last 3 days</dt><dd>${int(s.posts_3d)} posts from ${int(s.authors_3d)} people · ${esc(vsN)}</dd>
+    <dl class="src-kv"><dt>Last 3 days</dt><dd>${srcPeople(s, R)} · ${esc(vsN)}</dd>
       <dt>Top flairs</dt><dd>${(s.flairs || []).length ? s.flairs.map((f) => `<span class="tag">${esc(f.flair)} ${fx(f.share, 0)}%</span>`).join("") : `<span class="muted">none</span>`}</dd></dl>
     <h4>Voice <span class="muted small">last ${int(R.voice_days || 7)} days, ${int(s.voice?.posts || 0)} posts</span></h4>
     ${srcVoiceBars(s.voice)}
@@ -911,7 +919,8 @@ function srcReddit(R, pick) {
   const sp = R.spread || [];
   const subTag = (k, isNew) => `<span class="tag${isNew ? " src-first" : ""}"${isNew ? ` title="Hadn't named it in the ${int(R.base_days || 28)} days before"` : ""}>r/${esc(subName(k, subs))}${isNew ? " · new" : ""}</span>`;
   return `
-    <div class="card src-strip"><p><b>${int(subs.length)} subreddits.</b> ${int(core)} feed the Reddit input; ${int(subs.length - core)} more are stored for research and shown here. ${int(R.posts_3d)} posts from ${int(R.authors_3d)} people in the last 3 days${R.as_of ? `, through ${esc(shortDate(R.as_of))}` : ""}.</p>
+    <div class="card src-strip"><p><b>${int(subs.length)} subreddits.</b> ${int(core)} feed the Reddit input; ${int(subs.length - core)} more are stored for research and shown here. ${srcPeople({ ...R, tier: "all" }, R)} in the last 3 days${R.as_of ? `, through ${esc(shortDate(R.as_of))}` : ""}.</p>
+      ${R.archive_missing ? `<p class="src-note"><b>Partial view.</b> This copy of the site was rebuilt during the day, without the social archive (it is only loaded by the nightly run). Only the 7 core subreddits' older posts are shown, without authors; the 15 research subreddits, people counts, image and meme posts and the early spread fill in with the next nightly run.</p>` : ""}
       <p class="muted small">Every subreddit with authors and flairs since ${esc(shortDate(R.archive_from))}; the 7 core ones go back further, so their normal is steadier (but carry no author, and a post with no author on file never counts as a person). "Normal" = the ${int(R.base_days || 28)} days before the last 3.</p></div>
     <div class="card flush"><div class="card-head"><div><h2>Early spread</h2><p class="sub">Names that aren't loud anywhere yet but turned up in ${int(3)} or more subreddits in the last 3 days, ranked by how many different people and how many subreddits are new to them. Low confidence by design: these are things to look into, not signals.</p></div></div>
       ${table([
@@ -926,7 +935,7 @@ function srcReddit(R, pick) {
     <div class="src-split">
       <div class="card flush src-list"><h2>Subreddits</h2><p class="sub">Last 3 days against each one's own normal. Select one for its voice, names and posts.</p>
         <div class="tbl-wrap"><table><thead><tr><th>Subreddit</th><th class="n">Posts</th><th class="n">vs normal</th><th>Talking about</th></tr></thead><tbody>
-        ${subs.map((s) => `<tr class="src-row${s.key === sel.key ? " on" : ""}" data-sub="${esc(s.key)}" tabindex="0"${s.key === sel.key ? ' aria-current="true"' : ""}><td><span class="src-nm">r/${esc(s.name)}</span>${s.tier === "core" ? ` <span class="muted small" title="Feeds the Reddit input">core</span>` : ""}</td><td class="n">${int(s.posts_3d)}</td><td class="n">${isNum(s.vs_normal) ? fx(s.vs_normal, 1) + "×" : `<span class="muted" title="Not enough history for a normal yet">–</span>`}</td><td class="small">${(s.popular || []).slice(0, 3).map((p) => `<span class="tk">${esc(p.ticker)}</span>`).join(" ") || `<span class="muted">–</span>`}</td></tr>`).join("")}
+        ${subs.map((s) => `<tr class="src-row${s.key === sel.key ? " on" : ""}" data-sub="${esc(s.key)}" tabindex="0"${s.key === sel.key ? ' aria-current="true"' : ""}><td><span class="src-nm">r/${esc(s.name)}</span>${s.tier === "core" ? ` <span class="muted small" title="Feeds the Reddit input">core</span>` : ""}</td><td class="n">${R.archive_missing && s.tier === "archive" ? `<span class="muted" title="Not loaded in this rebuild; fills in with the next nightly run">–</span>` : int(s.posts_3d)}</td><td class="n">${isNum(s.vs_normal) ? fx(s.vs_normal, 1) + "×" : `<span class="muted" title="Not enough history for a normal yet">–</span>`}</td><td class="small">${(s.popular || []).slice(0, 3).map((p) => `<span class="tk">${esc(p.ticker)}</span>`).join(" ") || `<span class="muted">–</span>`}</td></tr>`).join("")}
         </tbody></table></div></div>
       <div class="card src-detail" id="src-detail" aria-live="polite">${srcSubDetail(sel, R)}</div>
     </div>`;

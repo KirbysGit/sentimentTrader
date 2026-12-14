@@ -737,6 +737,8 @@ def section() -> dict:
             return saved
         out = build_section()
         out["archive_missing"] = True
+        if isinstance(out.get("reddit"), dict):   # the page says which numbers are partial, not "0 people"
+            out["reddit"]["archive_missing"] = True
         return out
     out = build_section()
     try:   # write a temp file, then swap it in: an interrupted build can't leave a broken cache for site-only rebuilds
