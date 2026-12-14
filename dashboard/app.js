@@ -863,8 +863,8 @@ const VOICE_KEYS = [["meme", "Meme language"], ["hype", "Hype over substance"], 
 const hrs = (h) => (!isNum(h) ? "" : Math.abs(h) >= 48 ? `${Math.round(Math.abs(h) / 24)} days` : `${Math.round(Math.abs(h))} h`);
 function timingTag(r) {
   const t = r.timing;
-  if (t === "talk came first") return `<span class="tag src-first" data-tip="${esc(`First headline ${hrs(r.lead_h)} after the talk started: ${r.headline || ""}`)}">talk first · news ${esc(hrs(r.lead_h))} later</span>`;
-  if (t === "no news yet") return `<span class="tag src-first">talk first · no news yet</span>`;
+  if (t === "talk came first") return `<span class="tag src-first" data-tip="${esc(`First real headline (looking back ${int(DATA.sources?.reddit?.news_lookback_days || 7)} days before the talk) came ${hrs(r.lead_h)} after the talk started: ${r.headline || ""}`)}">talk first · news ${esc(hrs(r.lead_h))} later</span>`;
+  if (t === "no news yet") return `<span class="tag src-first" title="No real headline from ${int(DATA.sources?.reddit?.news_lookback_days || 7)} days before the talk began until now">talk first · no news yet</span>`;
   if (t === "after news") return `<span class="tag" data-tip="${esc(`The headline came first (${r.headline || ""}): the crowd is reacting`)}">after the news</span>`;
   return `<span class="muted small">no news feed</span>`;
 }
@@ -877,7 +877,8 @@ function srcVoiceBars(v) {
 function srcSubDetail(s, R) {
   if (!s) return `<div class="empty">Select a subreddit.</div>`;
   const pop = s.popular || [], posts = s.top_posts || [];
-  const vsN = isNum(s.vs_normal) ? `${fx(s.vs_normal, 1)}× its normal` : s.history_days ? `no normal yet (${int(s.history_days)} of 7 days of history)` : "no history yet";
+  const vsN = (isNum(s.vs_normal) ? `posts ${fx(s.vs_normal, 1)}× normal` : s.history_days ? `no normal yet (${int(s.history_days)} of 7 days of history)` : "no history yet")
+    + (isNum(s.vs_normal) ? (isNum(s.people_vs_normal) ? `, people ${fx(s.people_vs_normal, 1)}× normal` : ", people: not enough author history yet") : "");
   return `<div class="src-dh"><h3>r/${esc(s.name)}</h3><span class="tag">${s.tier === "core" ? "feeds the Reddit input" : "stored for research"}</span></div>
     <p class="src-say">${esc(s.voice?.sentence || "")}</p>
     <dl class="src-kv"><dt>Last 3 days</dt><dd>${int(s.posts_3d)} posts from ${int(s.authors_3d)} people · ${esc(vsN)}</dd>
@@ -946,7 +947,7 @@ function srcNews(N, subs) {
   const lead = { k: "crowd_first", label: "Crowd before the news?", sort: false, fmt: (v, r) => (v ? `<span class="tag src-first">yes · ${int(r.posts_before)} posts in ${int(r.subs_before)} subreddits, ${esc(hrs(r.lead_h))} ahead</span>` : r.posts_before ? `<span class="muted small">${int(r.posts_before)} post${r.posts_before > 1 ? "s" : ""} before</span>` : `<span class="muted small">no</span>`) };
   return `<div class="card src-strip"><p><b>${int(N.headlines_3d)} headlines about ${int(N.names_3d)} names</b> in the last 3 days. ${isNum(N["minor_%"]) ? `${fx(N["minor_%"], 0)}% are roundups, analyst notes or movers lists rather than stories.` : ""} The crowd was talking before the first headline for <b>${int(N.crowd_first_n)}</b> of ${int(N.names_with_story)} names with a real story.</p>
       <p class="muted small">What we pull: Alpaca's free feed (headline, publisher, time to the minute and a short summary; no article bodies). Publishers: ${(N.publishers || []).map((p) => `${esc(p.source)} ${fx(p.share, 0)}%`).join(", ")}. News is the responsive side: it's here so we can see who got there first.</p></div>
-    <div class="card flush"><h2>The crowd got there first</h2><p class="sub">Names in the news where Reddit had ${int(3)} or more posts in ${int(2)} or more subreddits in the 5 days before the first headline</p>
+    <div class="card flush"><h2>The crowd got there first</h2><p class="sub">Names in the news where Reddit had 3 or more posts in 2 or more subreddits in the 5 days before the first headline (first in the ${int(N.first_lookback_days || 0)} days of news on file)</p>
       ${table([{ k: "ticker", label: "Ticker", fmt: tkCell }, lead, { k: "headline", label: "First headline", sort: false, fmt: (v, r) => `<div class="clip small" data-tip="${esc(esc(v))}">${esc(v)}</div><div class="muted small">${esc(when(r.first_headline))}</div>` }], N.crowd_first, { empty: "For every name in the news, the headline came before the crowd talk." })}</div>
     <div class="card flush"><h2>Most covered</h2><p class="sub">Most headlines in the last 3 days, and whether the crowd was ahead</p>
       ${table([{ k: "ticker", label: "Ticker", fmt: tkCell }, { k: "headlines_3d", label: "Headlines", n: true, fmt: int }, lead, { k: "headline", label: "First headline", sort: false, fmt: (v) => `<div class="clip small" data-tip="${esc(esc(v))}">${esc(v)}</div>` }], N.most_covered)}</div>`;

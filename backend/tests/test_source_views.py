@@ -209,6 +209,27 @@ def test_report_stops_at_the_evening_cutoff_and_asked_names_are_not_discoveries(
     assert not list(S.sources_path().parent.glob("*.tmp"))
 
 
+def test_round3_people_and_platform_edges(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch)
+    wsb = next(s for s in S.section()["reddit"]["subs"] if s["key"] == "wallstreetbets")
+    assert wsb["people_vs_normal"] is not None and wsb["people_normal_3d"] > 0
+    # Bluesky: AARD also turns up in a cashtag search -> not a phrase-only discovery; a missing author isn't a person
+    bs = [{"platform": "bluesky", "id": "bsx", "author_id": "", "created_utc": f"{LAST.date()}T16:00:00Z",
+           "indexed_utc": f"{LAST.date()}T16:00:05Z", "collected_utc": f"{LAST.date()}T23:00:00Z", "tickers": "AARD|NVDA",
+           "query": "$NVDA", "likes": 0, "backfill": False}]
+    _write(tmp_path, "bluesky", bs)
+    out = S.bluesky_section()
+    assert out["theme_found"] == []
+    # every Stocktwits row after the cutoff -> the no-data state, not a crash
+    import shutil
+    for d in (tmp_path / "social_archive").glob("*/stocktwits"):
+        shutil.rmtree(d)
+    _write(tmp_path, "stocktwits", [{"platform": "stocktwits", "id": "late", "author_id": "q", "created_utc": "2026-12-12T20:00:00Z",
+                                     "collected_utc": "2026-12-12T23:00:00Z", "tickers": "NVDA", "sentiment": ""}])
+    monkeypatch.setattr(S, "_CUTOFF", S.report_cutoff(LAST.date().isoformat()))
+    assert S.stocktwits_section() == {"as_of": None}
+
+
 def test_rebuild_without_archive_reuses_saved_or_says_so(tmp_path, monkeypatch):
     _setup(tmp_path, monkeypatch)
     first = S.section()

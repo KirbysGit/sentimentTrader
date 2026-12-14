@@ -1067,6 +1067,10 @@ when the site changes (or by hand).
   6 PM New York on the last priced session, so a run GitHub starts the next morning doesn't mix next-morning talk into
   the night's report. **People:** a post with no author on file (core posts from before the archive, deleted
   accounts) never counts as a person; "people vs normal" is shown only where a subreddit has 7+ days of authors.
+  Each subreddit also shows its people in the last 3 days against its own 3-day people normal; Stocktwits and
+  Bluesky messages with no author id stay unknown too. Bluesky's "found only by phrase" list counts only rows from a
+  recorded phrase query and drops any name a cashtag search also found. "First headline" and "crowd first" only see
+  the news we have stored (the page says how many days back that is), so "talk first" means first within that window.
   Only public post titles leave the snapshot (Reddit titles from the title field; no bodies, no author ids, no
   Bluesky text).
 - **Company logos (2026-12-13).** `src/n_dashboard/logos.py` picks the tickers the site lists (your holdings and
