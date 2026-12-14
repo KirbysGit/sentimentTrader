@@ -1074,6 +1074,10 @@ when the site changes (or by hand).
   Bluesky messages with no author id stay unknown too. Bluesky's "found only by phrase" list counts only rows from a
   recorded phrase query and drops any name a cashtag search also found. "First headline" and "crowd first" only see
   the news we have stored (the page says how many days back that is), so "talk first" means first within that window.
+  A daytime rebuild (`dashboard.yml`) has no social archive on disk: it reuses the nightly's `sources.json`, and
+  before the first nightly with this page it shows a **partial view** (core subreddits' older posts only, "authors not
+  on file", the 15 research subreddits "not loaded") instead of "0 people" and "0 posts". Image and link posts (gain
+  screenshots, charts) are stored and counted like any post; only their tickers depend on the title.
   Only public post titles leave the snapshot (Reddit titles from the title field; no bodies, no author ids, no
   Bluesky text).
 - **Look inside a source (2026-12-14).** Colin: "I see Reddit, it says 7 finance subreddits... what are the 7?...
