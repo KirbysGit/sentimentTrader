@@ -439,6 +439,9 @@ def test_write_failure_leaves_cursors_where_they_were(store, monkeypatch):
 
 
 def test_bluesky_page_cap_queues_the_unread_window(store):
+    import datetime as _dt
+    day = (_dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(days=1)).strftime("%Y-%m-%d")   # inside the look-back window, whatever today is
+
     class Busy(BskySession):
         def get(self, url, params=None, headers=None, timeout=None):
             self.calls.append((url, dict(params or {}), {}))
@@ -446,7 +449,7 @@ def test_bluesky_page_cap_queues_the_unread_window(store):
             k = len(self.calls)
             posts = [_bsky_post(f"at://p/{q}/{k}/{i}", f"{q} {i}") for i in range(B.PAGE)]
             for i, p in enumerate(posts):
-                p["indexedAt"] = f"2026-12-11T{10 + k % 10:02d}:{i % 60:02d}:00Z"
+                p["indexedAt"] = f"{day}T{10 + k % 10:02d}:{i % 60:02d}:00Z"
             return Resp(data={"posts": posts, "cursor": "more"})
     B.collect(session=Busy(), pause=0, max_tickers=1)
     gaps = A.load_state("bluesky")["gaps"]
