@@ -39,7 +39,14 @@ def _setup(tmp, monkeypatch, news=True):
     monkeypatch.setattr(paths, "news_dir", tmp / "news")
     monkeypatch.setattr(S, "_now", lambda: NOW)
     import src.l_nlp.texts as T
-    monkeypatch.setattr(T, "posts_path", tmp / "none.csv")
+    # the 7 core subreddits' processed posts (before the archive): no author ids, tickers from post_tickers_all.csv
+    monkeypatch.setattr(T, "posts_path", tmp / "posts_all.csv")
+    monkeypatch.setattr(T, "post_tickers_path", tmp / "post_tickers_all.csv")
+    monkeypatch.setattr(T, "backfill_tickers_path", tmp / "none.csv.gz")
+    core = [{"post_id": f"old{k}", "created_at": f"{(LAST - pd.Timedelta(days=25 - k)).date()} 14:00:00", "subreddit": "investing",
+             "title": "Long term MSFT holders?", "text": "thoughts", "engagement": 3} for k in range(5)]
+    pd.DataFrame(core).to_csv(T.posts_path, index=False)
+    pd.DataFrame({"post_id": [c["post_id"] for c in core], "ticker": "MSFT"}).to_csv(T.post_tickers_path, index=False)
     rows, i = [], 0
     days = pd.date_range(LAST - pd.Timedelta(days=20), LAST)
     for d in days:
@@ -57,6 +64,12 @@ def _setup(tmp, monkeypatch, news=True):
         # pennystocks: quiet chatter
         i += 1
         rows.append(_post(i, "pennystocks", d, "Watching some small names today", "p1"))
+    # 16 loud names in the last 3 days (the loudest 15 never count as "early")
+    loud = ["MSFT", "AMZN", "META", "GOOGL", "AMD", "INTC", "PLTR", "TSLA", "NFLX", "ORCL", "CRM", "ADBE", "QCOM", "AVGO", "MU", "SHOP"]
+    for j, tk in enumerate(loud):
+        for k in range(6):
+            i += 1
+            rows.append(_post(i, "wallstreetbets", LAST - pd.Timedelta(days=k % 3), f"{tk} calls are printing", f"l{j}{k}", tags="meme"))
     # AARD: never mentioned before, then 4 different people in 4 subreddits over the last 3 days (early spread)
     for j, (sub, who) in enumerate([("pennystocks", "a1"), ("smallstreetbets", "a2"), ("stocks", "a3"), ("wallstreetbets", "a4")]):
         d = LAST - pd.Timedelta(days=2 - min(j, 2))
@@ -108,7 +121,9 @@ def test_every_subreddit_listed_with_activity_voice_and_names(tmp_path, monkeypa
     assert [s["name"] for s in R["subs"]] == SUBS            # all 22, in the configured order
     wsb = next(s for s in R["subs"] if s["key"] == "wallstreetbets")
     assert wsb["tier"] == "core" and wsb["vs_normal"] > 1.5   # doubled vs its own normal
-    assert wsb["popular"][0]["ticker"] == "NVDA"
+    assert wsb["popular"][0]["ticker"] == "NVDA" and wsb["authors_unknown_3d"] == 0
+    inv = next(s for s in R["subs"] if s["key"] == "investing")
+    assert inv["history_days"] >= 5 and inv["authors_3d"] == 0      # core-only posts: no author on file, no "people"
     assert "Meme-heavy" in wsb["voice"]["sentence"] and wsb["voice"]["shares"]["meme"] > 80
     assert wsb["flairs"][0]["flair"] == "YOLO" and wsb["top_posts"][0]["url"].startswith("https://www.reddit.com/r/")
     stocks = next(s for s in R["subs"] if s["key"] == "stocks")
@@ -132,6 +147,7 @@ def test_early_spread_finds_quiet_cross_sub_names_and_news_timing(tmp_path, monk
     assert a["first_sub"] == "pennystocks" and a["examples"]
     one = sp["AAPG"]
     assert one["authors"] == 1 and one["who"] == "one account"
+    assert "MSFT" not in sp                                   # loud (top 15), even though it is in 2+ subreddits
     assert list(sp).index("AARD") < list(sp).index("AAPG")   # a real crowd ranks above one cross-poster
 
 
@@ -142,6 +158,7 @@ def test_other_sources_and_news_crowd_first(tmp_path, monkeypatch):
     assert st["loud"][0]["ticker"] == "NVDA" and st["bull_%"] > 50 and st["rising"][0]["ticker"] == "NVDA"
     bs = out["bluesky"]
     assert bs["asked_about"] == 1 and [f["ticker"] for f in bs["theme_found"]] == ["AARD"]
+    assert bs["theme_found"][0]["phrase"] == "short squeeze" and "text" not in json.dumps(bs["theme_found"])
     nw = out["news"]
     first = {r["ticker"]: r for r in nw["crowd_first"]}
     assert "AARD" in first and first["AARD"]["subs_before"] >= 2
@@ -179,4 +196,4 @@ def test_rebuild_without_archive_reuses_saved_or_says_so(tmp_path, monkeypatch):
     assert again.get("reused") and again["reddit"]["spread"] == first["reddit"]["spread"]
     S.sources_path().unlink()
     bare = S.section()
-    assert bare.get("archive_missing") and bare["reddit"]["subs"] == []
+    assert bare.get("archive_missing") and not bare["reddit"]["spread"]   # core history only, no archive

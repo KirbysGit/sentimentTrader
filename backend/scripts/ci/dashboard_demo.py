@@ -346,8 +346,8 @@ def demo_sources(rnd: random.Random, today: date) -> dict:
           "rising": []}
     bs = {"as_of": today.isoformat(), "posts_3d": 610, "authors_3d": 402, "asked_about": 80, "theme_posts_3d": 190, "history_days": 4,
           "loud": [att(t, rnd.randint(8, 60), None) for t in ("NVDA", "TSLA", "AAPL", "META")], "rising": [],
-          "theme_found": [{"ticker": "ASTS", "authors_3d": 5, "posts_3d": 7, "example": "Example post found by the phrase search (synthetic)"},
-                          {"ticker": "NNE", "authors_3d": 3, "posts_3d": 3, "example": "Another example (synthetic)"}]}
+          "theme_found": [{"ticker": "ASTS", "authors_3d": 5, "posts_3d": 7, "phrase": "short squeeze"},
+                          {"ticker": "NNE", "authors_3d": 3, "posts_3d": 3, "phrase": "stock market"}]}
     cf = [{"ticker": "OKLO", "headlines_3d": 3, "first_headline": at(10), "headline": "Example headline that came after the talk (synthetic)",
            "posts_before": 7, "subs_before": 3, "crowd_first": True, "lead_h": 31.0},
           {"ticker": "PLTR", "headlines_3d": 9, "first_headline": at(30), "headline": "Example headline (synthetic)", "posts_before": 44, "subs_before": 6,

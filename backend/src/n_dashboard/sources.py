@@ -225,7 +225,8 @@ def reddit_posts(days: int) -> pd.DataFrame:
     d = d.dropna(subset=["created"])
     d = d[d["sub"].isin({s.lower() for s in SUBS})]
     d["day"] = _ny_day(d["created"])
-    d["author"] = d["author"].where(d["author"].astype(str) != "", d["id"])        # unknown author counts once per post
+    # unknown author (core posts from before the archive, deleted accounts) stays unknown: it never counts as a person
+    d["author"] = d["author"].fillna("").astype(str).replace("", np.nan)
     return d.reset_index(drop=True)
 
 
@@ -245,24 +246,28 @@ def _news(days: int) -> pd.DataFrame:
 
 def _closes_all() -> pd.DataFrame:
     """Last 8 sessions of closes for every priced name (prices_daily + the small-cap file)."""
-    parts = []
-    for p in (paths.prices_path, paths.market_dir / "prices_smallcap.csv.gz"):
-        if not p.exists():
-            continue
+    files = [p for p in (paths.prices_path, paths.market_dir / "prices_smallcap.csv.gz") if p.exists()]
+    spy_days = set()
+    for f in files:          # pass 1: SPY's sessions (date + ticker columns only)
         try:
-            for ch in pd.read_csv(p, usecols=lambda c: c in ("date", "ticker", "close", "adj_close"), chunksize=500_000):
-                ch = ch.copy()
-                ch["date"] = ch["date"].astype(str).str[:10]
-                parts.append(ch)
+            for ch in pd.read_csv(f, usecols=["date", "ticker"], chunksize=500_000):
+                spy_days |= set(ch.loc[ch["ticker"] == "SPY", "date"].astype(str).str[:10])
+        except Exception:
+            continue
+    last = set(sorted(spy_days)[-8:])
+    if not last:
+        return pd.DataFrame()
+    parts = []
+    for f in files:          # pass 2: keep only those 8 sessions, chunk by chunk
+        try:
+            for ch in pd.read_csv(f, usecols=lambda c: c in ("date", "ticker", "close", "adj_close"), chunksize=500_000):
+                ch = ch.assign(date=ch["date"].astype(str).str[:10])
+                parts.append(ch[ch["date"].isin(last)])
         except Exception:
             continue
     if not parts:
         return pd.DataFrame()
     p = pd.concat(parts)
-    last = sorted(p.loc[p["ticker"] == "SPY", "date"].unique())[-8:]
-    if not last:
-        return pd.DataFrame()
-    p = p[p["date"].isin(set(last))]
     px = p["adj_close"].fillna(p["close"]) if "adj_close" in p.columns else p["close"]
     wide = (p.assign(px=pd.to_numeric(px, errors="coerce"), date=pd.to_datetime(p["date"]))
             .pivot_table(index="date", columns="ticker", values="px", aggfunc="last").sort_index())
@@ -341,8 +346,10 @@ def _news_timing(tk: str, first_talk: pd.Timestamp, news: pd.DataFrame) -> dict:
     n = n[n["created_at"] >= first_talk - pd.Timedelta(days=NEWS_LOOKBACK_DAYS)].sort_values("created_at")
     if n.empty:
         return {"timing": "no news yet", "first_headline": None, "headline": None, "lead_h": None}
-    real = n[~n["headline"].str.contains(_MINOR, na=False)]
-    first = (real if len(real) else n).iloc[0]
+    real = n[~n["headline"].str.contains(_MINOR, na=False)]      # roundups and analyst notes aren't "the news"
+    if real.empty:
+        return {"timing": "no news yet", "first_headline": None, "headline": None, "lead_h": None}
+    first = real.iloc[0]
     lead = (first["created_at"] - first_talk).total_seconds() / 3600.0
     return {"timing": "talk came first" if lead > 0 else "after news", "first_headline": first["created_at"].isoformat()[:19] + "Z",
             "headline": str(first["headline"])[:200], "lead_h": _num(lead, 1)}
@@ -373,8 +380,8 @@ def reddit_section(posts: pd.DataFrame, news: pd.DataFrame, moves: pd.DataFrame)
         er, eb = ex_recent[ex_recent["sub"] == s], ex_base[ex_base["sub"] == s]
         pop = []
         if len(er):
-            g = er.groupby("ticker").agg(posts=("id", "nunique"), authors=("author", "nunique")).sort_values(
-                ["authors", "posts"], ascending=False)
+            g = er.groupby("ticker").agg(posts=("id", "nunique"), authors=("author", "nunique")).reset_index()
+            g = g.sort_values(["authors", "posts", "ticker"], ascending=[False, False, True]).set_index("ticker")
             g = g[~g.index.isin(FUNDS)].head(POPULAR_TOP)
             bc = eb.groupby("ticker")["id"].nunique()
             for tk, row in g.iterrows():
@@ -398,13 +405,15 @@ def reddit_section(posts: pd.DataFrame, news: pd.DataFrame, moves: pd.DataFrame)
             fc = w.loc[w["flair"] != "", "flair"].value_counts()
             flairs = [{"flair": str(f)[:40], "share": _pct(c, len(w))} for f, c in fc.head(3).items()]
         subs.append({"name": name, "key": s, "tier": "core" if name in CORE else "archive",
-                     "posts_3d": int(len(r)), "authors_3d": int(r.loc[r["author"] != r["id"], "author"].nunique()),
+                     "posts_3d": int(len(r)), "authors_3d": int(r["author"].nunique()),
+                     "authors_unknown_3d": int(r["author"].isna().sum()),
                      "normal_3d": _num(normal, 1), "vs_normal": _num((len(r) + 1) / (normal + 1), 2) if normal is not None else None,
                      "history_days": bd, "voice": _voice(w), "flairs": flairs, "popular": pop, "top_posts": top,
                      "names_3d": int(er["ticker"].nunique()) if len(er) else 0})
 
     return {"as_of": last.date().isoformat(), "window_days": RECENT_DAYS, "base_days": BASE_DAYS, "voice_days": VOICE_DAYS,
-            "posts_3d": int(len(recent)), "authors_3d": int(recent.loc[recent["author"] != recent["id"], "author"].nunique()),
+            "posts_3d": int(len(recent)), "authors_3d": int(recent["author"].nunique()),
+            "authors_unknown_3d": int(recent["author"].isna().sum()),
             "archive_from": _archive_start(posts), "subs": subs,
             "spread": early_spread(ex_recent, ex_base, base_days, posts, news, moves)}
 
@@ -423,11 +432,11 @@ def early_spread(ex_recent: pd.DataFrame, ex_base: pd.DataFrame, base_days: pd.S
     if ex_recent.empty:
         return []
     er = ex_recent[~ex_recent["ticker"].isin(FUNDS)]
-    tot = er.groupby("ticker")["id"].nunique().sort_values(ascending=False)
-    loud_cut = tot.iloc[min(LOUD_TOP, len(tot)) - 1] if len(tot) > LOUD_TOP else np.inf
-    by = er.groupby("ticker")
-    nsubs = by["sub"].nunique()
-    cand = nsubs[(nsubs >= SPREAD_MIN_SUBS) & (tot.reindex(nsubs.index) < loud_cut)].index
+    tot = er.groupby("ticker")["id"].nunique()
+    ranked = sorted(tot.index, key=lambda t: (-tot[t], t))
+    loud = set(ranked[:LOUD_TOP])                          # the 15 most-posted-about names are loud, however few names there are
+    nsubs = er.groupby("ticker")["sub"].nunique()
+    cand = sorted(t for t in nsubs[nsubs >= SPREAD_MIN_SUBS].index if t not in loud)
     if not len(cand):
         return []
     seen_base = set(zip(ex_base["ticker"], ex_base["sub"]))
@@ -438,21 +447,22 @@ def early_spread(ex_recent: pd.DataFrame, ex_base: pd.DataFrame, base_days: pd.S
         rows = er[er["ticker"] == tk].sort_values("created")
         order = list(dict.fromkeys(rows["sub"]))
         new = [s for s in order if s in has_base and (tk, s) not in seen_base]
-        real_authors = rows.loc[rows["author"] != rows["id"], "author"].nunique()
-        unknown = int((rows["author"] == rows["id"]).sum())
-        authors = int(real_authors + unknown)
+        authors = int(rows["author"].nunique())           # known people only; posts without an author id don't count
+        unknown = int(rows.loc[rows["author"].isna(), "id"].nunique())
         first = rows["created"].iloc[0]
         nt = _news_timing(tk, first, news)
         m = moves.loc[tk] if tk in moves.index else None
         ex_ids = list(dict.fromkeys(rows["id"]))[:2]
         examples = [{"sub": str(titles.loc[i, "sub"]), "title": str(titles.loc[i, "title"])[:160]} for i in ex_ids if i in titles.index]
-        who = "one account" if authors <= 1 else "a few people" if authors <= 3 else "several people"
+        who = ("authors unknown" if authors == 0 else "one account" if authors == 1 and not unknown
+               else "a few people" if authors <= 3 else "several people")
         out.append({"ticker": tk, "subs": order, "new_subs": new, "n_subs": len(order), "posts": int(rows["id"].nunique()),
-                    "authors": authors, "who": who, "first_seen": first.isoformat()[:19] + "Z", "first_sub": order[0],
+                    "authors": authors, "authors_unknown_posts": unknown, "who": who, "first_seen": first.isoformat()[:19] + "Z", "first_sub": order[0],
                     **nt, "vs_spy_1d": _num(m.get("vs_spy_1d"), 2) if m is not None else None,
                     "vs_spy_5d": _num(m.get("vs_spy_5d"), 2) if m is not None else None, "examples": examples,
                     "already_moved": bool(m is not None and _num(m.get("vs_spy_5d")) is not None and abs(float(m.get("vs_spy_5d"))) >= MOVED),
                     "_rank": (authors > 1, nt["timing"] != "after news", len(new), len(order), authors)})
+    out.sort(key=lambda r: r["ticker"])                      # ties break by ticker, so the order never wobbles
     out.sort(key=lambda r: r["_rank"], reverse=True)
     for r in out:
         r.pop("_rank")
@@ -468,7 +478,7 @@ def _platform_counts(d: pd.DataFrame, time_col: str) -> pd.DataFrame:
     d = d.assign(created=t).dropna(subset=["created"])
     d["day"] = _ny_day(d["created"])
     d["author"] = d["author_id"].fillna("").astype(str)
-    d["author"] = d["author"].where(d["author"] != "", d["id"])
+    d["author"] = d["author"].where(d["author"] != "", d["id"])   # Stocktwits/Bluesky always carry an author id
     d["ticker"] = d["tickers"].fillna("").astype(str).str.upper().str.split("|")
     return d
 
@@ -480,7 +490,8 @@ def _attention(d: pd.DataFrame, last: pd.Timestamp, extra: Optional[callable] = 
     if rec.empty:
         return []
     bd = base["day"].nunique()
-    a = rec.groupby("ticker")["author"].nunique().sort_values(ascending=False)
+    a = rec.groupby("ticker")["author"].nunique()
+    a = a.loc[sorted(a.index, key=lambda t: (-a[t], t))]
     b = None
     if bd >= MIN_BASE_DAYS:
         # normal = unique authors per 3-day block, averaged over the base blocks (the same unit as "now"): a deduplicated
@@ -489,7 +500,7 @@ def _attention(d: pd.DataFrame, last: pd.Timestamp, extra: Optional[callable] = 
         per = base.assign(blk=blk).groupby(["blk", "ticker"])["author"].nunique()
         b = per.groupby("ticker").sum() / blk.nunique()
     rows = []
-    for tk, n in a.head(40).items():
+    for tk, n in a.items():
         ratio = _num((n + 1) / (float(b.get(tk, 0)) + 1), 2) if b is not None else None
         row = {"ticker": tk, "authors_3d": int(n), "vs_normal": ratio}
         if extra:
@@ -512,10 +523,13 @@ def stocktwits_section() -> dict:
         n = int(s.isin(["bullish", "bearish"]).sum())
         return {"bull_%": _pct(int((s == "bullish").sum()), n) if n >= 5 else None, "labelled": n}
 
-    rows = _attention(d, last, bull)
+    rows = _attention(d, last)                           # every name, so a quiet riser isn't cut before the rising test
     loud = rows[:10]
     rising = sorted([r for r in rows if (r["vs_normal"] or 0) >= RISING_RATIO and r["authors_3d"] >= 5],
-                    key=lambda r: -r["vs_normal"])[:8]
+                    key=lambda r: (-r["vs_normal"], r["ticker"]))[:8]
+    ex = rec.explode("ticker")
+    for r in loud + rising:
+        r.update(bull(ex[ex["ticker"] == r["ticker"]]))
     n_lab = int(lab.isin(["bullish", "bearish"]).sum())
     return {"as_of": last.date().isoformat(), "messages_3d": int(len(rec)), "authors_3d": int(rec["author"].nunique()),
             "names_3d": int(rec.explode("ticker")["ticker"].nunique()), "history_days": int(d["day"].nunique()),
@@ -525,7 +539,7 @@ def stocktwits_section() -> dict:
 
 def bluesky_section() -> dict:
     d = _read_archive("bluesky", RECENT_DAYS + BASE_DAYS + 2,
-                      ["id", "author_id", "created_utc", "indexed_utc", "collected_utc", "tickers", "query", "text", "likes", "backfill"])
+                      ["id", "author_id", "created_utc", "indexed_utc", "collected_utc", "tickers", "query", "likes", "backfill"])
     if d.empty:
         return {"as_of": None}
     d = d[d["backfill"].astype(str).str.lower() != "true"] if "backfill" in d.columns else d
@@ -544,15 +558,15 @@ def bluesky_section() -> dict:
     if len(theme):
         g = theme.groupby("ticker").agg(authors=("author", "nunique"), posts=("id", "nunique")).sort_values(
             ["authors", "posts"], ascending=False).head(10)
-        for tk, r in g.iterrows():
-            ex = theme[theme["ticker"] == tk]["text"].dropna().astype(str).head(1).tolist()
+        for tk, r in g.iterrows():   # counts only: Bluesky post text stays in the archive (not a public title)
+            qs = theme[theme["ticker"] == tk]["query"].dropna().astype(str).value_counts()
             found.append({"ticker": tk, "authors_3d": int(r["authors"]), "posts_3d": int(r["posts"]),
-                          "example": ex[0][:160] if ex else None})
+                          "phrase": str(qs.index[0]) if len(qs) else None})
     return {"as_of": last.date().isoformat(), "posts_3d": int(len(rec)), "authors_3d": int(rec["author"].nunique()),
             "asked_about": len(asked), "theme_posts_3d": int((~q.str.startswith("$")).sum()),
             "history_days": int(d["day"].nunique()), "loud": rows[:10],
             "rising": sorted([r for r in rows if (r["vs_normal"] or 0) >= RISING_RATIO and r["authors_3d"] >= 3],
-                             key=lambda r: -r["vs_normal"])[:8], "theme_found": found}
+                             key=lambda r: (-r["vs_normal"], r["ticker"]))[:8], "theme_found": found}
 
 
 # ---- News ------------------------------------------------------------------------------------------------------
@@ -574,17 +588,19 @@ def news_section(news: pd.DataFrame, posts: pd.DataFrame) -> dict:
     # must not count as "first" when the news actually broke earlier
     hist = news[(news["created_at"] > last - pd.Timedelta(days=RECENT_DAYS + NEWS_LOOKBACK_DAYS))
                 & news["syms"].map(len).between(1, 3) & ~news["headline"].str.contains(_MINOR, na=False)].explode("syms")
-    earliest = hist.groupby("syms")["created_at"].min()
+    earliest = hist.sort_values("created_at").groupby("syms").first()[["created_at", "headline"]]
     for tk, g in real.groupby("syms"):
         if tk in FUNDS:
             continue
         g = g.sort_values("created_at")
-        first = min(g["created_at"].iloc[0], earliest.get(tk, g["created_at"].iloc[0]))
+        first, head = g["created_at"].iloc[0], str(g["headline"].iloc[0])
+        if tk in earliest.index and earliest.loc[tk, "created_at"] < first:
+            first, head = earliest.loc[tk, "created_at"], str(earliest.loc[tk, "headline"])
         before = ex[(ex["ticker"] == tk) & (ex["created"] < first) & (ex["created"] >= first - pd.Timedelta(days=CROWD_FIRST_DAYS))]
         nposts, nsubs = int(before["id"].nunique()), int(before["sub"].nunique())
         crowd_first = nposts >= CROWD_FIRST_POSTS and nsubs >= CROWD_FIRST_SUBS
         lead.append({"ticker": tk, "headlines_3d": int(g["id"].nunique()), "first_headline": first.isoformat()[:19] + "Z",
-                     "headline": str(g["headline"].iloc[0])[:200], "posts_before": nposts, "subs_before": nsubs,
+                     "headline": head[:200], "posts_before": nposts, "subs_before": nsubs,
                      "crowd_first": crowd_first,
                      "lead_h": _num((first - before["created"].min()).total_seconds() / 3600.0, 1) if nposts else None})
     lead.sort(key=lambda r: (-int(r["crowd_first"]), -r["posts_before"], -r["headlines_3d"]))
