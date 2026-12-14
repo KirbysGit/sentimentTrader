@@ -74,8 +74,23 @@ def _num(v, d: int = 3):
     return None if f != f or f in (float("inf"), float("-inf")) else round(f, d)
 
 
+_HANDLE_RX = [
+    (re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"), "[email]"),                              # emails first
+    (re.compile(r"(?<![\w/])/?u/[A-Za-z0-9_-]{2,30}", re.I), "u/[user]"),              # Reddit u/name, /u/name
+    (re.compile(r"(?<![\w.@])@[A-Za-z0-9_][A-Za-z0-9_.-]{0,60}[A-Za-z0-9_]?"), "@[user]"),  # @name, @name.bsky.social
+]
+
+
+def redact(s: str) -> str:
+    """Replace user handles and emails written inside text (u/name, @name, a@b.com) so none leaves the snapshot."""
+    for rx, rep in _HANDLE_RX:
+        s = rx.sub(rep, s)
+    return s
+
+
 def _clip(s, n: int = EXCERPT) -> str:
-    s = re.sub(r"\s+", " ", str(s or "")).strip()
+    """Every piece of shown text goes through here: whitespace squashed, handles redacted, cut to n characters."""
+    s = redact(re.sub(r"\s+", " ", str(s or "")).strip())
     return s if len(s) <= n else s[: n - 1].rstrip() + "…"
 
 
@@ -99,8 +114,9 @@ def _until_cutoff(posts: pd.DataFrame) -> pd.DataFrame:
     from src.n_dashboard.sources import _cutoff
     if posts is None or posts.empty or "created" not in posts:
         return pd.DataFrame() if posts is None else posts
-    created = pd.to_datetime(posts["created"], utc=True, errors="coerce")
-    return posts[created.notna() & (created <= _cutoff())]
+    # one clock for filtering, sorting and the 3-day window: UTC timestamps, whatever form they arrived in
+    posts = posts.assign(created=pd.to_datetime(posts["created"], utc=True, errors="coerce", format="mixed"))
+    return posts[posts["created"].notna() & (posts["created"] <= _cutoff())]
 
 
 def recent_posts(posts: pd.DataFrame) -> Dict[str, List[dict]]:
@@ -240,7 +256,8 @@ def read_slang(text: str) -> dict:
                 if w and w not in fired.get(cat, []):
                     fired.setdefault(cat, []).append(w)
     sc = S.score(text)
-    return {"normalized": _clip(norm, 240), "fired": {k: v[:8] for k, v in fired.items()},
+    shown = S.normalize(redact(text))   # handles out before normalizing ("u/name" would become "you name")
+    return {"normalized": _clip(shown, 240), "fired": {k: v[:8] for k, v in fired.items()},
             "intensity": _num(sc["meme_intensity"]), "direction": _num(sc["meme_direction"]),
             "sarcasm": bool(sc["sarcasm"]), "dd": bool(sc["dd"])}
 

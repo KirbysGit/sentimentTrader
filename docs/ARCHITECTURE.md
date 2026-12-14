@@ -204,6 +204,9 @@ Weaknesses and bottlenecks:
 - **Reddit noise.** Ticker symbols that are also words (GOLD, IMO, DCF) were ~15% of top mentions before
   the resolver fix (now ~0.6%). Some days have no posts (collector gaps), and engagement counts are
   refreshed for a week after posting (slight lookahead, being phased out with point-in-time snapshots).
+  `RedditProcessor` (`src/b_analysis/reddit_processor.py`) takes an optional `sentiment_scorer`; the nightly passes
+  none and gets the usual per-subreddit models. Only the dashboard's walk through a post passes a no-op scorer (it
+  reads the stored sentiment instead of loading the models), so the live extraction is unchanged (2026-12-14).
 - **Survivorship leftover.** ~4% of S&P 500 member-days have no Yahoo prices (acquired/delisted companies).
 - **Alt-data first fill is slow.** Each night downloads a capped slice (1,500 House PDFs, 150 Wikipedia
   articles) so a first fill takes several nights; SEC blocks IPs that look automated ("rate threshold") even
@@ -1095,7 +1098,7 @@ when the site changes (or by hand).
   author names, handles or ids. **Weak spots:** it is a nightly snapshot, not live (the page says "as of"); the walk
   re-runs the rules on today's code, so a post read before a rule change can show a different answer than the night
   it was scored; a post the models haven't scored yet shows "not read yet"; without the ticker lists on disk (a bare
-  checkout) the walk falls back to the Sources page's light reader and says so. The walk reads title + body only; the nightly also reads the top comments collected with the post, so the walk shows the nightly's own kept tickers beside its own (from `post_tickers_all.csv`). The "used for a trade" verdict counts only passing inputs built from Reddit (news-only numbers under the NLP judges, such as `news_tone_5d`, don't count). Posts after the report's 6 PM cutoff are left out of both the newest posts and the walk. Stored scores and post tickers are looked up in chunks (those files only grow). A walk that ran without the live extractor, or posts that failed to trace, are listed in the section's errors so a degraded night isn't read as a quiet one.
+  checkout) the walk falls back to the Sources page's light reader and says so. The walk reads title + body only; the nightly also reads the top comments collected with the post, so the walk shows the nightly's own kept tickers beside its own (from `post_tickers_all.csv`). The "used for a trade" verdict counts only passing inputs built from Reddit (news-only numbers under the NLP judges, such as `news_tone_5d`, don't count). Handles and emails written inside any shown text (u/name, @name, a@b.com) are replaced with u/[user], @[user] and [email], in the walk's normalized text too. Timestamps are made UTC before the cutoff. Posts after the report's 6 PM cutoff are left out of both the newest posts and the walk. Stored scores and post tickers are looked up in chunks (those files only grow). A walk that ran without the live extractor, or posts that failed to trace, are listed in the section's errors so a degraded night isn't read as a quiet one.
 - **Company logos (2026-12-13).** `src/n_dashboard/logos.py` picks the tickers the site lists (your holdings and
   look-through names first, then paper orders, picks, leads, discovery, Reddit and news; at most 160, not the
   graph's hundreds), fetches each logo from `nvstly/icons` on GitHub (free, no key, transparent PNGs for most NYSE

@@ -375,8 +375,8 @@ def demo_inside(rnd: random.Random, today: date, subs: list) -> dict:
                            for t in ("Example comment (synthetic demo data).", "Another made-up reply for the layout.")] for s in subs}
     made_up = [
         dict(id="t3_demo1", sub="wallstreetbets", created=pd.Timestamp(at(9)), flair="YOLO", score=2400, comments=610, permalink="",
-             title="Example: all in on NVDA calls before earnings 🚀🚀 (synthetic)",
-             text="Example: all in on NVDA calls before earnings 🚀🚀 (synthetic)\nIMO this can't go tits up. Diamond hands, "
+             title="Example: all in on NVDA calls before earnings, to the moon (synthetic)",
+             text="Example: all in on NVDA calls before earnings, to the moon (synthetic)\nIMO this can't go tits up. Diamond hands, "
                   "see you on the moon. Wife's boyfriend approved. Not financial advice, I just like the stock."),
         dict(id="t3_demo2", sub="stocks", created=pd.Timestamp(at(20)), flair="Company Discussion", score=310, comments=140, permalink="",
              title="Example: Microsoft's cloud growth vs the capex bill (synthetic)",

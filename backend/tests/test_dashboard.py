@@ -562,6 +562,15 @@ def test_inside_trace_reads_a_post_without_models_or_handles(monkeypatch):
     assert "someone" not in repr(rec) and rec["wallstreetbets"][0]["tickers"] == ["NVDA"]
     late = dict(row, id="t3_late", created=pd.Timestamp("2026-12-11 14:00", tz="UTC"), title="Morning $AMD post")
     both = pd.DataFrame([row, late]).assign(tickers=[["NVDA"], ["AMD"]])
+    iso = both.assign(created=["2026-12-10T15:00:00+00:00", "2026-12-11T09:00:00-05:00"])   # strings, mixed zones
+    assert [p["title"] for p in I.recent_posts(iso)["wallstreetbets"]] == [row["title"]]
+    assert [t["id"] for t in I.trace_examples(iso, use_processor=False, scores={}, sentiment={})] == ["t3_abc"]
+    # handles and emails written inside the text never leave the snapshot
+    leak = dict(row, title="$NVDA thanks u/DeepValue_99", text="via @alice.bsky.social, ask /u/someone_else or me@mail.com")
+    lt = I.trace_post(leak, proc=None, scores={}, sentiment={})
+    shown = repr(lt) + repr(I.recent_posts(pd.DataFrame([leak])))
+    assert not any(h in shown for h in ("DeepValue_99", "alice", "someone_else", "me@mail.com")), shown
+    assert "u/[user]" in lt["title"] and "@[user]" in lt["body"]
     assert [p["title"] for p in I.recent_posts(both)["wallstreetbets"]] == [row["title"]]   # after the 6 PM cutoff: out
     assert all(t["id"] != "t3_late" for t in I.trace_examples(both, use_processor=False, scores={}, sentiment={}))
     empty = I.build(pd.DataFrame(), pd.DataFrame())
