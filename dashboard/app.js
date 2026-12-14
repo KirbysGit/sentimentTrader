@@ -176,9 +176,9 @@ function initTheme() {
 }
 
 // ---------------------------------------------------------------- router
-const PAGES = { overview: pageOverview, market: pageMarket, flow: pageFlow, runs: pageRuns, performance: pagePerformance, signals: pageSignals, hype: pageHype, sources: pageSources, graph: pageGraph, holdings: pageHoldings };
+const PAGES = { overview: pageOverview, market: pageMarket, flow: pageFlow, inside: pageInside, runs: pageRuns, performance: pagePerformance, signals: pageSignals, hype: pageHype, sources: pageSources, graph: pageGraph, holdings: pageHoldings };
 // five top-level sections; Research and System hold several pages behind a small sub-nav (the hash routes are unchanged)
-const GROUP = { overview: "overview", market: "market", holdings: "holdings", performance: "performance", signals: "research", hype: "research", sources: "research", graph: "research", flow: "system", runs: "system" };
+const GROUP = { overview: "overview", market: "market", holdings: "holdings", performance: "performance", signals: "research", hype: "research", sources: "research", graph: "research", flow: "system", inside: "system", runs: "system" };
 const SUBNAV = { research: [["signals", "Signals"], ["hype", "Crowd and news"], ["sources", "Sources"], ["graph", "Graph"]], system: [["flow", "Pipeline"], ["runs", "Nightly runs"]] };
 let teardown = null;
 function route() {
@@ -193,7 +193,8 @@ function route() {
   if (teardown) { teardown(); teardown = null; }
   hideTip();
   const banner = MODE === "demo" ? `<div class="banner" style="border-left-color:var(--accent)">Demo data: synthetic numbers to show the layout. Nothing here is real.</div>` : "";
-  const sub = SUBNAV[group] ? `<nav class="subnav" aria-label="${group}">${SUBNAV[group].map(([k, l]) => `<a href="#${k}" class="${k === page ? "on" : ""}"${k === page ? ' aria-current="page"' : ""}>${l}</a>`).join("")}</nav>` : "";
+  const subOn = page === "inside" ? "flow" : page;   // a source's inside view sits under Pipeline
+  const sub = SUBNAV[group] ? `<nav class="subnav" aria-label="${group}">${SUBNAV[group].map(([k, l]) => `<a href="#${k}" class="${k === subOn ? "on" : ""}"${k === subOn ? ' aria-current="page"' : ""}>${l}</a>`).join("")}</nav>` : "";
   // the Overview carries its own "Needs attention" list, so the page-wide banners only show on the detail pages
   let extra = "";
   if (page !== "overview") {
@@ -387,6 +388,16 @@ function pageFlow(root) {
   root.innerHTML = `<div id="pipe"></div>`;
   const stop = window.ScripExplorer.mount($("#pipe"), { def: window.SCRIP_PIPELINE, flow: DATA?.flow });
   return () => { stop(); app.classList.remove("wide"); };
+}
+
+// "Look inside" a source (#inside/reddit): its own sub-map from pipeline.js `insides`, filled by inside.js with the
+// newest examples and the walk through a real post from the nightly summary (sources.inside). Display only.
+function pageInside(root) {
+  if (!window.ScripExplorer || !window.ScripInside || !window.SCRIP_PIPELINE) { root.innerHTML = `<div class="loading">The pipeline map didn't load. Reload the page.</div>`; return null; }
+  app.classList.add("wide");
+  root.innerHTML = `<div id="pipe"></div>`;
+  const stop = window.ScripInside.page($("#pipe"), DATA, window.ScripExplorer.mount);
+  return () => { stop?.(); app.classList.remove("wide"); };
 }
 
 // ---------------------------------------------------------------- Overview

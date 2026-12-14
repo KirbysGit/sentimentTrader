@@ -704,6 +704,10 @@ def _build(wide: pd.DataFrame) -> dict:
     part("stocktwits", stocktwits_section, {"as_of": None})
     part("bluesky", bluesky_section, {"as_of": None})
     part("news", lambda: news_section(news, posts), {"as_of": None})
+    # System > Pipeline, "Look inside" a source: newest posts/comments/headlines and real posts traced through the
+    # reading steps (src/n_dashboard/inside.py); cached with this section because it needs the same archive
+    from src.n_dashboard import inside
+    part("inside", lambda: inside.build(posts, news), {})
     return out
 
 

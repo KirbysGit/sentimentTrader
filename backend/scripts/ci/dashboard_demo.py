@@ -358,7 +358,57 @@ def demo_sources(rnd: random.Random, today: date) -> dict:
     news = {"as_of": at(2), "headlines_3d": 640, "names_3d": 290, "minor_%": 38.0,
             "publishers": [{"source": "benzinga", "share": 88.0}, {"source": "unknown", "share": 12.0}],
             "crowd_first": cf, "crowd_first_n": 2, "names_with_story": 210, "most_covered": sorted(mc, key=lambda r: -r["headlines_3d"])}
-    return {"display_only": True, "standard": STANDARD, "prices_through": today.isoformat(), "reddit": reddit, "stocktwits": st, "bluesky": bs, "news": news}
+    return {"display_only": True, "standard": STANDARD, "prices_through": today.isoformat(), "reddit": reddit, "stocktwits": st, "bluesky": bs, "news": news,
+            "inside": demo_inside(rnd, today, subs)}
+
+
+def demo_inside(rnd: random.Random, today: date, subs: list) -> dict:
+    """Synthetic "Look inside" data (src/n_dashboard/inside.py shape). The posts are made up, but each one is traced by
+    the real code (ticker finder, collision check, hype rules, slang reader, tags), so the walk shows real behaviour."""
+    import pandas as pd
+    from src.n_dashboard import inside as I
+    at = lambda h: (datetime.combine(today, datetime.min.time()) - timedelta(hours=h)).isoformat()[:19] + "Z"
+    posts = {s["key"]: [{"title": p["title"], "excerpt": "Made-up body text for the demo layout. Nothing here was posted.", "at": p["at"],
+                         "score": p["score"], "comments": p["comments"], "flair": p["flair"], "tickers": p["tickers"], "url": None}
+                        for p in s["top_posts"]] for s in subs}
+    comments = {s["key"]: [{"text": t, "at": at(rnd.randint(2, 30)), "score": rnd.randint(1, 400)}
+                           for t in ("Example comment (synthetic demo data).", "Another made-up reply for the layout.")] for s in subs}
+    made_up = [
+        dict(id="t3_demo1", sub="wallstreetbets", created=pd.Timestamp(at(9)), flair="YOLO", score=2400, comments=610, permalink="",
+             title="Example: all in on NVDA calls before earnings 🚀🚀 (synthetic)",
+             text="Example: all in on NVDA calls before earnings 🚀🚀 (synthetic)\nIMO this can't go tits up. Diamond hands, "
+                  "see you on the moon. Wife's boyfriend approved. Not financial advice, I just like the stock."),
+        dict(id="t3_demo2", sub="stocks", created=pd.Timestamp(at(20)), flair="Company Discussion", score=310, comments=140, permalink="",
+             title="Example: Microsoft's cloud growth vs the capex bill (synthetic)",
+             text="Example: Microsoft's cloud growth vs the capex bill (synthetic)\nRevenue up 16% year over year, Azure up 39%. "
+                  "Capex guidance raised again to $30 billion a quarter. Margins held, but free cash flow fell. Is MSFT priced for it?"),
+        dict(id="t3_demo3", sub="investing", created=pd.Timestamp(at(30)), flair="", score=95, comments=70, permalink="",
+             title="Example: is GOLD a hedge or is CAT the better buy here? (synthetic)",
+             text="Example: is GOLD a hedge or is CAT the better buy here? (synthetic)\nI keep hearing gold is the hedge, "
+                  "and someone said CAT. Thoughts on AMZN instead?"),
+    ]
+    proc = I._processor()
+    scores = {"vader": {}, "finbert": {}, "wsb": {}}
+    for r in made_up:
+        tid = "reddit:" + r["id"][3:]
+        scores["vader"][tid] = {"tone": round(rnd.uniform(-0.6, 0.9), 3), "hype": None}
+        scores["finbert"][tid] = {"tone": round(rnd.uniform(-0.5, 0.8), 3), "hype": None}
+        scores["wsb"][tid] = {"tone": round(rnd.uniform(-0.4, 0.9), 3), "hype": None}
+    traces = []
+    labels = [("A meme post", "The most-engaged post of the last 3 days written mostly in crowd slang (synthetic demo post)."),
+              ("A research post", "The most-engaged post of the last 3 days that reads as research (synthetic demo post)."),
+              ("A word that looked like a ticker", "A post where the collision check threw out a word that only looked like a stock symbol (synthetic demo post).")]
+    for r, (label, why) in zip(made_up, labels):
+        t = I.trace_post(r, proc, scores, {r["id"][3:]: {"NVDA": 0.62, "MSFT": 0.18, "AMZN": 0.05}})
+        traces.append(dict(t, label=label, why=why))
+    return {"display_only": True, "reddit_posts": posts, "reddit_comments": comments,
+            "headlines": [{"headline": h, "at": at(rnd.randint(1, 20)), "source": "benzinga", "tickers": [t]}
+                          for h, t in (("Example headline about a chipmaker (synthetic)", "NVDA"), ("Example earnings headline (synthetic)", "JPM"),
+                                       ("Example analyst note (synthetic)", "AAPL"))],
+            "stocktwits": [{"text": "Example message (synthetic demo data).", "at": at(3), "tickers": ["TSLA"], "label": "Bullish"},
+                           {"text": "Another made-up message.", "at": at(4), "tickers": ["PLTR"], "label": None}],
+            "bluesky": [{"text": "Example Bluesky post (synthetic demo data).", "at": at(5), "tickers": ["NVDA"], "label": None}],
+            "trace": traces}
 
 
 def demo_voice(rnd: random.Random, today: date) -> dict:

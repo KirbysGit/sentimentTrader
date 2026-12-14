@@ -117,3 +117,14 @@ Motion in Scrip either **reveals data that just arrived** or **confirms a state 
 - Particles move only in **Replay** (a labeled reconstruction of a real nightly run). The architecture view is static.
 - The graph is drawn from one definition file (`dashboard/pipeline.js`). Changing the system means changing that
   file, not redrawing the page.
+- **Source marks.** A Collect box may carry its service's mark in an 18 px tile left of the name: the real mark only
+  where a free (CC0) one exists, bundled as an inline path in `dashboard/source-logos.js`, brand color kept (null =
+  drawn in ink, for black marks); otherwise a 2-3 letter monogram in the mono font, `--ink-2`. Same privacy rule as
+  company logos: never fetched by the browser.
+- **Inside views.** A box with a sub-map shows a second card offset behind it (the stack glyph in the legend) and a
+  "Look inside" button in its inspector; double-click also opens it. A sub-map uses the same stages, shapes and
+  inspector as the main map, a breadcrumb (Pipeline / Reddit) and no History tab. Feeds inside a frame (one box per
+  subreddit) are compact boxes in a labeled group frame; benched parts are dimmed, not hidden.
+- **Walk through a post** is the one guided mode: Back/Next/Exit in a bar at the bottom, the inspector shows the
+  step, the step's boxes are lit and the rest dimmed. The camera moves only when the step changes (no auto-play,
+  none under reduced motion), and Esc or clicking an unrelated box leaves the walk.

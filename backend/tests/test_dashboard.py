@@ -487,3 +487,81 @@ def test_logos_never_become_public_files(tmp_path, monkeypatch):
     wf = backend.parent / ".github" / "workflows"
     assert 'RTSA_LOGOS: "1"' in (wf / "nightly.yml").read_text() and "RTSA_LOGOS" not in (wf / "dashboard.yml").read_text()
     assert "RTSA_LOGOS" not in (wf / "tests.yml").read_text()
+
+
+def test_inside_views_are_wired_and_plain():
+    """System > Pipeline > Look inside: each sub-map in pipeline.js `insides` must be a sound little map (known node
+    types, edges between real nodes or framed groups, walk steps pointing at real nodes) with the same plain-language
+    notes as the main map, and every main-map `inside` / `logo` must point at something that exists."""
+    import re
+    d = _pipeline_def()
+    ins = d["insides"]
+    main = {n["id"]: n for n in d["nodes"]}
+    assert {n["inside"] for n in main.values() if n.get("inside")} <= set(ins)
+    logos_js = (backend.parent / "dashboard" / "source-logos.js").read_text(encoding="utf-8")
+    for n in main.values():
+        if n.get("logo"):
+            assert re.search(rf"\b{n['logo']}\s*:", logos_js), n["logo"]
+        assert not (n.get("logo") and n.get("mono")), n["id"]
+        assert len(n.get("mono") or "") <= 3
+    jargon = re.compile(r"\bt[ -]?(stat|value)|\bOOS\b|out[- ]of[- ]sample|walk[- ]forward|\bbeta\b|z[- ]?score|\bPIT\b"
+                        r"|survivorship|[pq][- ]value|sharpe|regression", re.I)
+    for key, sub in ins.items():
+        nodes = {n["id"]: n for n in sub["nodes"]}
+        assert len(nodes) == len(sub["nodes"]), key
+        stages = {s["id"] for s in sub["stages"]}
+        groups = {g["id"] for g in sub.get("groups", [])}
+        assert sub["parent"] in main and main[sub["parent"]].get("inside") == key
+        for n in nodes.values():
+            assert n["stage"] in stages and n["type"] in ("source", "feed", "processor", "storage", "gate", "output"), (key, n["id"])
+            assert n.get("group") in (None, *groups), (key, n["id"])
+            a = n.get("about") or {}
+            assert isinstance(a.get("what"), str) and 10 <= len(a["what"]) <= 260, (key, n["id"])
+            assert not jargon.search(" ".join(str(v) for v in a.values())), (key, n["id"])
+        ends = set(nodes) | {f"group:{g}" for g in groups}
+        assert all(e[0] in ends and e[1] in ends for e in sub["edges"]), key
+        linked = {e[0] for e in sub["edges"]} | {e[1] for e in sub["edges"]}
+        grouped = {n["id"] for n in nodes.values() if n.get("group") and f"group:{n['group']}" in linked}
+        benched = {n["id"] for n in nodes.values() if (n.get("about") or {}).get("status", [""])[0] == "benched"}
+        assert set(nodes) <= linked | grouped | benched, (key, set(nodes) - linked - grouped - benched)
+        for step in sub.get("walk", []):
+            ids = step.get("nodes") or [step["node"]]
+            assert all(i == "$sub" or i in nodes for i in ids), (key, step["key"])
+        for row in sub.get("then", []):
+            assert len(row) == 3 and all(isinstance(x, str) and x for x in row)
+
+
+def test_inside_trace_reads_a_post_without_models_or_handles():
+    """The 'walk through a post' trace runs the real reading code on a post; with no ticker lists or models on disk it
+    falls back to the light reader and says so, and the section never carries an author."""
+    import pandas as pd
+    from src.n_dashboard import inside as I
+    row = {"id": "t3_abc", "sub": "wallstreetbets", "created": pd.Timestamp("2026-12-10 15:00", tz="UTC"),
+           "title": "YOLO $NVDA calls to the moon", "text": "Diamond hands, not financial advice. IMO it rips.",
+           "flair": "YOLO", "score": 900, "comments": 300, "permalink": "/r/wallstreetbets/comments/abc/x/",
+           "author": "someone"}
+    t = I.trace_post(row, proc=None, scores={}, sentiment={})
+    assert t["tickers"]["method"] == "light" and "NVDA" in t["tickers"]["kept"]
+    assert t["slang"]["intensity"] and t["slang"]["intensity"] > 0
+    assert {r["judge"] for r in t["readers"]} >= {"hype_rules", "meme"}
+    assert all(r["state"] in ("stored", "recomputed", "not read yet") for r in t["readers"])
+    assert "someone" not in repr(t) and "author" not in t
+    posts = pd.DataFrame([row])
+    out = I.trace_examples(posts, use_processor=False, scores={}, sentiment={})
+    assert out and out[0]["label"] and "someone" not in repr(out)
+    rec = I.recent_posts(posts.assign(tickers=[["NVDA"]]))
+    assert "someone" not in repr(rec) and rec["wallstreetbets"][0]["tickers"] == ["NVDA"]
+    empty = I.build(pd.DataFrame(), pd.DataFrame())
+    assert empty["display_only"] and empty["trace"] == [] and empty["reddit_posts"] == {}
+
+
+def test_inside_scripts_are_loaded_and_cache_busted():
+    html = (backend.parent / "dashboard" / "index.html").read_text(encoding="utf-8")
+    assert "source-logos.js?v=dev" in html and "inside.js?v=dev" in html
+    assert html.index("pipeline.js?v=dev") < html.index("source-logos.js?v=dev")
+    assert html.index("explorer.js?v=dev") < html.index("inside.js?v=dev") < html.index("app.js?v=dev")
+    build = (backend / "scripts" / "ci" / "build_dashboard.py").read_text(encoding="utf-8")
+    assert '"source-logos.js"' in build and '"inside.js"' in build
+    logos = (backend.parent / "dashboard" / "source-logos.js").read_text(encoding="utf-8")
+    code = "\n".join(l for l in logos.splitlines() if not l.lstrip().startswith("//"))
+    assert "http" not in code and "url(" not in code    # marks are inline paths, never fetched

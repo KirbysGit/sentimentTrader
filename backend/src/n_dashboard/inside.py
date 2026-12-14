@@ -1,0 +1,408 @@
+"""Inside a source: what a pipeline source holds, its newest examples, and a step-by-step trace of how real posts are
+read (System > Pipeline, "Look inside" on Reddit, Alpaca news or the social archive).
+
+Colin (Dec 14 2026): "say I see Reddit, it says 7 finance subreddits. What are the 7 finance subreddits? ... I would
+love to see the way you analyze a post, because I don't understand that right now." So this module ships three things
+inside the encrypted summary (section `sources.inside`, built and cached together with the Sources page):
+
+    recent      the newest posts and comments per subreddit, the newest headlines, Stocktwits messages and Bluesky
+                posts: what is actually coming in, not only the numbers taken from it
+    trace       up to three real posts from the last few days (a meme post, a research post, one where a word only
+                looked like a ticker), each run through the *same code* the nightly uses: the live ticker extractor
+                (RedditProcessor: find, stop list, boost, keep the strong ones, collision check), the old per-subreddit
+                sentiment score as stored for that post, the hype rules and slang reader recomputed (they are plain
+                rules, so recomputing gives the stored answer), the model readers looked up in their score files,
+                and the archive's theme tags
+    (counts)    how many rows each part holds, for the sub-map's labels
+
+**Display only.** Nothing here feeds the feature store, the model, the ledger or the paper book. A trace re-runs the
+reading steps on a post that was already read; it changes no stored score. No author names or ids are shipped.
+"""
+from __future__ import annotations
+
+import re
+from typing import Dict, List, Optional
+
+import numpy as np
+import pandas as pd
+
+# ---- fixed display rules (hand-set, never fitted) ----------------------------------------------------------
+RECENT_POSTS = 3          # newest posts per subreddit
+RECENT_COMMENTS = 3       # newest comments per subreddit
+RECENT_OTHER = 6          # newest headlines / Stocktwits messages / Bluesky posts
+EXCERPT = 280             # characters of a post or comment shown in a list
+TRACE_BODY = 900          # characters of the traced post's body shown
+TRACE_DAYS = 3            # traced posts come from the last 3 days ...
+TRACE_POOL = 150          # ... the most-engaged this many core-subreddit posts are run through the extractor
+TRACE_MAX = 3
+MEME_MIN = 0.4            # "a meme post": meme intensity at least this
+STRAWS = 12               # at most this many items in any list inside a trace step
+
+REASON = {   # TickerResolver.reason codes in plain words
+    "cashtag": "written as a $cashtag",
+    "symbol": "written in capitals, and not an everyday word",
+    "name": "the company's name is in the post",
+    "symbol+context": "an everyday word, but written in capitals next to stock words (shares, calls, earnings ...)",
+    "reject:acronym": "a common acronym (IMO, DD, CEO ...), not a stock",
+    "reject:common_word": "an everyday word, with no stock words around it",
+    "reject:no_evidence": "only matched through a vague company name",
+}
+READERS = [   # (judge, plain name, axis shown) in the order the walkthrough shows them
+    ("vader", "VADER word list", "tone"),
+    ("hype_rules", "Hype rules", "hype"),
+    ("meme", "Slang reader", "tone+hype"),
+    ("finbert", "FinBERT", "tone"),
+    ("wsb", "WSB model", "tone"),
+]
+
+
+def _iso(t) -> Optional[str]:
+    try:
+        return pd.Timestamp(t).tz_convert("UTC").isoformat()[:19] + "Z"
+    except Exception:
+        try:
+            return pd.Timestamp(t).isoformat()[:19] + "Z"
+        except Exception:
+            return None
+
+
+def _num(v, d: int = 3):
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return None if f != f or f in (float("inf"), float("-inf")) else round(f, d)
+
+
+def _clip(s, n: int = EXCERPT) -> str:
+    s = re.sub(r"\s+", " ", str(s or "")).strip()
+    return s if len(s) <= n else s[: n - 1].rstrip() + "…"
+
+
+def _body(row) -> str:
+    """The post's body without its title (archive rows store title + newline + body)."""
+    text, title = str(row.get("text") or ""), str(row.get("title") or "")
+    if title and text.startswith(title):
+        text = text[len(title):]
+    return text.strip()
+
+
+def _url(permalink) -> Optional[str]:
+    p = str(permalink or "")
+    return f"https://www.reddit.com{p}" if p.startswith("/r/") else None
+
+
+# ---- newest examples ---------------------------------------------------------------------------------------------
+
+def recent_posts(posts: pd.DataFrame) -> Dict[str, List[dict]]:
+    """sub key -> its newest posts (title, excerpt, time, engagement, flair, tickers, link)."""
+    if posts is None or posts.empty:
+        return {}
+    out = {}
+    for sub, g in posts.sort_values("created", ascending=False).groupby("sub", sort=False):
+        rows = []
+        for _, r in g.head(RECENT_POSTS).iterrows():
+            rows.append({"title": _clip(r.get("title"), 200), "excerpt": _clip(_body(r)), "at": _iso(r["created"]),
+                         "score": int(r.get("score") or 0), "comments": int(r.get("comments") or 0),
+                         "flair": _clip(r.get("flair"), 40), "tickers": list(r.get("tickers") or [])[:4],
+                         "url": _url(r.get("permalink"))})
+        out[str(sub)] = rows
+    return out
+
+
+def recent_comments(days: int = 3) -> Dict[str, List[dict]]:
+    """sub key -> its newest stored comments (the archive fetches comments one night after the post)."""
+    from src.n_dashboard.sources import _read_archive, _cutoff
+    c = _read_archive("reddit_comments", days, ["id", "created_utc", "community", "text", "score", "post_id"])
+    if c.empty:
+        return {}
+    c = c.copy()
+    c["created"] = pd.to_datetime(c["created_utc"], utc=True, errors="coerce", format="mixed")
+    c = c.dropna(subset=["created"])
+    c = c[c["created"] <= _cutoff()]
+    c = c[~c["text"].fillna("").str.strip().str.lower().isin(["", "[deleted]", "[removed]"])]
+    out = {}
+    for sub, g in c.sort_values("created", ascending=False).groupby(c["community"].fillna("").str.lower(), sort=False):
+        out[str(sub)] = [{"text": _clip(r["text"]), "at": _iso(r["created"]), "score": int(_num(r["score"], 0) or 0)}
+                         for _, r in g.head(RECENT_COMMENTS).iterrows()]
+    return out
+
+
+def recent_headlines(news: pd.DataFrame) -> List[dict]:
+    if news is None or news.empty:
+        return []
+    n = news.sort_values("created_at", ascending=False).head(RECENT_OTHER)
+    return [{"headline": _clip(r.get("headline"), 200), "at": _iso(r["created_at"]),
+             "source": str(r.get("source") or "") or None, "tickers": list(r.get("syms") or [])[:4]}
+            for _, r in n.iterrows()]
+
+
+def recent_platform(kind: str) -> List[dict]:
+    """Newest Stocktwits messages or Bluesky posts: text and tickers only (no handles, no author ids)."""
+    from src.n_dashboard.sources import _read_archive, _cutoff
+    cols = ["id", "created_utc", "indexed_utc", "text", "tickers", "sentiment", "backfill"]
+    d = _read_archive(kind, 2, cols)
+    if d.empty:
+        return []
+    d = d[d["backfill"].astype(str).str.lower() != "true"]
+    when = d["indexed_utc"].where(d["indexed_utc"].notna(), d["created_utc"]) if kind == "bluesky" else d["created_utc"]
+    d = d.assign(created=pd.to_datetime(when, utc=True, errors="coerce", format="mixed")).dropna(subset=["created"])
+    d = d[(d["created"] <= _cutoff()) & d["text"].fillna("").str.strip().ne("")]
+    rows = []
+    for _, r in d.sort_values("created", ascending=False).head(RECENT_OTHER).iterrows():
+        lab = str(r.get("sentiment") or "")
+        rows.append({"text": _clip(r["text"]), "at": _iso(r["created"]),
+                     "tickers": [t for t in str(r.get("tickers") or "").split("|") if t][:4],
+                     "label": lab if lab in ("Bullish", "Bearish") else None})
+    return rows
+
+
+# ---- tracing one post through the reading steps ------------------------------------------------------------------
+
+def _processor():
+    """The live extractor (RedditProcessor), with the sentiment model swapped out: the trace reads the post's stored
+    sentiment instead of loading a 500 MB model. None when the ticker lists aren't on disk (tests, a bare checkout)."""
+    try:
+        import src.b_analysis.reddit_processor as rpm
+
+        class _NoSentiment:
+            def score(self, text, subreddit=None):
+                return {"score": 0.0, "category": "neutral", "model_used": "none"}
+
+        orig = rpm.SentimentScorer
+        rpm.SentimentScorer = _NoSentiment
+        try:
+            return rpm.RedditProcessor()
+        finally:
+            rpm.SentimentScorer = orig
+    except Exception:
+        return None
+
+
+def find_tickers(title: str, body: str, proc=None) -> dict:
+    """Run one post through the live extractor's steps and keep what each step found or dropped.
+
+    Same order as RedditProcessor.process_row: candidates (capitals, $cashtags, company names) -> stop list -> boost
+    (how strongly the post is about each one) -> keep the strong ones -> collision check. With no processor (no ticker
+    lists on disk) the light reader of the Sources page is used and the result says so."""
+    text = f"{title}\n{body}".strip()
+    if proc is None:
+        from src.n_dashboard.sources import read_tickers, _resolver
+        from src.a_social.archive import cashtags
+        kept = read_tickers(text)
+        res = _resolver()
+        upper = set(re.findall(r"(?<![A-Za-z0-9$/'])([A-Z]{2,5})(?![A-Za-z0-9])", text))
+        gate = [{"sym": s, "kept": s in kept, "why": REASON.get(res.reason(s, text), res.reason(s, text))}
+                for s in sorted(upper | set(cashtags(text)))][:STRAWS]
+        return {"method": "light", "found": [{"sym": g["sym"], "how": "capitals or $cashtag"} for g in gate],
+                "stopped": [], "boost": {}, "weak": [], "gate": gate, "kept": kept}
+    sym_hits = proc.extract_tickers(text)
+    name_hits = proc.company_names(text)
+    found = [{"sym": s.lstrip("$"), "how": "$cashtag" if s.startswith("$") else "written in capitals"} for s in sorted(sym_hits)]
+    found += [{"sym": s.lstrip("$"), "how": "company name"} for s in sorted(name_hits - sym_hits)]
+    cands = sym_hits | name_hits
+    no_stops = proc.stop_words(cands)
+    stopped = sorted({s.lstrip("$") for s in cands - set(no_stops)})
+    boosted, _ = proc.boost_tickers(no_stops, title, body)
+    strong = proc.clean_boosted(boosted, abs_floor=2, rel_pct=0.7)
+    weak = sorted({s.lstrip("$") for s in boosted if s not in strong})
+    gate = []
+    for s in sorted(strong):
+        r = proc.ticker_resolver.reason(s, text)
+        gate.append({"sym": s.lstrip("$"), "kept": not r.startswith("reject"), "why": REASON.get(r, r)})
+    return {"method": "live", "found": found[:STRAWS], "stopped": stopped[:STRAWS],
+            "boost": {k.lstrip("$"): _num(v, 1) for k, v in sorted(boosted.items(), key=lambda kv: -kv[1])[:STRAWS]},
+            "weak": weak[:STRAWS], "gate": gate[:STRAWS], "kept": [g["sym"] for g in gate if g["kept"]]}
+
+
+def read_slang(text: str) -> dict:
+    """The slang reader's working: the normalized text it actually reads, which lexicon phrases fired, and its scores."""
+    from src.l_nlp import slang as S
+    norm = S.normalize(text)
+    fired: Dict[str, List[str]] = {}
+    for cat, rxs in S._CAT_RX.items():
+        for _, rx in rxs:
+            for m in rx.finditer(norm):
+                w = m.group(0).strip()[:30]
+                if w and w not in fired.get(cat, []):
+                    fired.setdefault(cat, []).append(w)
+    sc = S.score(text)
+    return {"normalized": _clip(norm, 240), "fired": {k: v[:8] for k, v in fired.items()},
+            "intensity": _num(sc["meme_intensity"]), "direction": _num(sc["meme_direction"]),
+            "sarcasm": bool(sc["sarcasm"]), "dd": bool(sc["dd"])}
+
+
+def read_hype(text: str) -> dict:
+    """Hype rules with the words that counted on each side."""
+    from src.l_nlp import judges as J
+    hype = sorted({m.group(0).strip().lower()[:24] for rx in J._HYPE for m in rx.finditer(text or "")})
+    sub = sorted({m.group(0).strip().lower()[:24] for rx in J._SUB for m in rx.finditer(text or "")})
+    return {"hype": _num(J.hype_rule_score(text)), "hype_words": hype[:STRAWS], "substance_words": sub[:STRAWS]}
+
+
+def _vader(text: str) -> Optional[float]:
+    try:
+        from vaderSentiment.vaderSentiment import SentimentIntensityAnalyzer
+        return _num(SentimentIntensityAnalyzer().polarity_scores(text)["compound"])
+    except Exception:
+        return None
+
+
+def stored_scores(text_ids: List[str]) -> Dict[str, Dict[str, dict]]:
+    """judge -> text_id -> {tone, hype} from the nightly score files (data/nlp/scores_<judge>.csv.gz)."""
+    out: Dict[str, Dict[str, dict]] = {}
+    want = set(text_ids)
+    for judge, _, _ in READERS:
+        try:
+            from src.l_nlp.store import scores_path
+            p = scores_path(judge)
+            if not p.exists():
+                continue
+            d = pd.read_csv(p, usecols=["text_id", "tone", "hype"], dtype={"text_id": str})
+            d = d[d["text_id"].isin(want)].drop_duplicates("text_id", keep="last")
+            out[judge] = {r.text_id: {"tone": _num(r.tone), "hype": _num(r.hype)} for r in d.itertuples(index=False)}
+        except Exception:
+            continue
+    return out
+
+
+def stored_sentiment(post_ids: List[str]) -> Dict[str, Dict[str, float]]:
+    """post id -> ticker -> the old per-subreddit model's score, as the nightly stored it (post_tickers_all.csv)."""
+    try:
+        from src.utils.path_config import processed_reddit_by_day_dir
+        p = processed_reddit_by_day_dir / "post_tickers_all.csv"
+        if not p.exists():
+            return {}
+        d = pd.read_csv(p, usecols=["post_id", "ticker", "post_sentiment"], dtype={"post_id": str})
+        d = d[d["post_id"].isin(set(post_ids))]
+        out: Dict[str, Dict[str, float]] = {}
+        for r in d.itertuples(index=False):
+            v = _num(r.post_sentiment)
+            if v is not None:
+                out.setdefault(str(r.post_id), {})[str(r.ticker)] = v
+        return out
+    except Exception:
+        return {}
+
+
+def _old_model(sub: str) -> str:
+    try:
+        from src.utils.config import subreddit_to_model_map, default_model
+        m = subreddit_to_model_map.get(sub, default_model)
+    except Exception:
+        return ""
+    return {"cardiffnlp/twitter-roberta-base-sentiment-latest": "Twitter RoBERTa (trained on tweets)",
+            "ProsusAI/finbert": "FinBERT (trained on financial news)"}.get(m, m)
+
+
+def trace_post(row: dict, proc=None, scores=None, sentiment=None) -> dict:
+    """One post, step by step. `row` has id (t3_...), sub, created, title, text, flair, score, comments, permalink."""
+    from src.a_social.reddit_archive import CORE
+    from src.a_social.tags import tag_text
+    from src.l_nlp.texts import REDDIT_CHARS
+    title = str(row.get("title") or "")
+    body = _body(row)
+    sub = str(row.get("sub") or "").lower()
+    pid = str(row.get("id") or "").replace("t3_", "")
+    judged = f"{title}\n{body}".strip()[:REDDIT_CHARS]     # what every reader sees: title + body, first 1,500 chars
+    tk = find_tickers(title, body, proc)
+    scores = scores or {}
+    readers = []
+    for judge, label, axis in READERS:
+        live = None
+        if judge == "hype_rules":
+            live = {"hype": read_hype(judged)["hype"]}
+        elif judge == "meme":
+            s = read_slang(judged)
+            live = {"tone": s["direction"], "hype": s["intensity"]}
+        elif judge == "vader":
+            v = _vader(judged)
+            live = {"tone": v} if v is not None else None
+        got = (scores.get(judge) or {}).get("reddit:" + pid)
+        val = got or live
+        readers.append({"judge": judge, "name": label, "axis": axis,
+                        "tone": (val or {}).get("tone"), "hype": (val or {}).get("hype"),
+                        "state": "stored" if got else "recomputed" if live else "not read yet"})
+    old = (sentiment or {}).get(pid) or {}
+    core = {s.lower() for s in CORE}
+    return {
+        "id": "t3_" + pid, "sub": sub, "tier": "core" if sub in core else "archive",
+        "at": _iso(row.get("created")), "title": _clip(title, 300), "body": _clip(body, TRACE_BODY),
+        "body_chars": len(body), "read_chars": len(judged), "flair": _clip(row.get("flair"), 40),
+        "score": int(row.get("score") or 0), "comments": int(row.get("comments") or 0), "url": _url(row.get("permalink")),
+        "tickers": tk,
+        "old_sentiment": {"model": _old_model(sub), "per_ticker": {t: old.get(t) for t in tk["kept"] if old.get(t) is not None}},
+        "readers": readers,
+        "hype_rules": read_hype(judged),
+        "slang": read_slang(judged),
+        "tags": [t for t in tag_text(judged).split("|") if t],
+    }
+
+
+def trace_examples(posts: pd.DataFrame, proc=None, scores=None, sentiment=None, use_processor: bool = True) -> List[dict]:
+    """Up to three recent core-subreddit posts with a label: a meme post, a research post, and one where the collision
+    check dropped a word that only looked like a ticker. The most-engaged posts of the last 3 days are tried first."""
+    if posts is None or posts.empty:
+        return []
+    from src.a_social.reddit_archive import CORE
+    core = {s.lower() for s in CORE}
+    p = posts[posts["sub"].isin(core) & posts["title"].fillna("").str.strip().ne("")].copy()
+    if p.empty:
+        return []
+    p = p[p["created"] > p["created"].max() - pd.Timedelta(days=TRACE_DAYS)]
+    p = p.assign(_eng=p["score"].fillna(0) + 2 * p["comments"].fillna(0)).sort_values("_eng", ascending=False).head(TRACE_POOL)
+    if proc is None and use_processor:
+        proc = _processor()
+    ids = [str(i).replace("t3_", "") for i in p["id"]]
+    if scores is None:
+        scores = stored_scores(["reddit:" + i for i in ids])
+    if sentiment is None:
+        sentiment = stored_sentiment(ids)
+    traced = []
+    for _, r in p.iterrows():
+        try:
+            traced.append(trace_post(r.to_dict(), proc, scores, sentiment))
+        except Exception:
+            continue
+    with_tk = [t for t in traced if t["tickers"]["kept"]]
+    out, used = [], set()
+
+    def take(label: str, why: str, pool: List[dict], key=None):
+        pool = [t for t in pool if t["id"] not in used]
+        if key:
+            pool = sorted(pool, key=key)
+        if pool:
+            t = dict(pool[0], label=label, why=why)
+            used.add(t["id"])
+            out.append(t)
+
+    take("A meme post", "The most-engaged post of the last 3 days written mostly in crowd slang.",
+         [t for t in with_tk if (t["slang"]["intensity"] or 0) >= MEME_MIN])
+    take("A research post", "The most-engaged post of the last 3 days that reads as research (numbers, filings, earnings).",
+         [t for t in with_tk if t["slang"]["dd"] or (t["hype_rules"]["hype"] is not None and t["hype_rules"]["hype"] <= 0.3)])
+    take("A word that looked like a ticker", "A post where the collision check threw out a word that only looked like a stock symbol.",
+         [t for t in traced if any(not g["kept"] for g in t["tickers"]["gate"])])
+    if not out and with_tk:
+        take("A recent post", "The most-engaged post of the last 3 days that names a stock.", with_tk)
+    return out[:TRACE_MAX]
+
+
+# ---- the section ---------------------------------------------------------------------------------------------------
+
+def build(posts: pd.DataFrame, news: pd.DataFrame) -> dict:
+    out: Dict[str, object] = {"display_only": True}
+
+    def part(name, fn, empty):
+        try:
+            out[name] = fn()
+        except Exception as ex:
+            out[name] = empty
+            out.setdefault("errors", {})[name] = f"{type(ex).__name__}: {str(ex)[:120]}"
+
+    part("reddit_posts", lambda: recent_posts(posts), {})
+    part("reddit_comments", recent_comments, {})
+    part("headlines", lambda: recent_headlines(news), [])
+    part("stocktwits", lambda: recent_platform("stocktwits"), [])
+    part("bluesky", lambda: recent_platform("bluesky"), [])
+    part("trace", lambda: trace_examples(posts), [])
+    return out
