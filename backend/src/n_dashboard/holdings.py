@@ -341,7 +341,7 @@ def build_section(graph: dict, reddit: Optional[pd.DataFrame] = None, lookup: bo
     from .export import _rows
     sec = {"total_value": round(total, 2), "n_positions": int(len(h)),
             "positions": _rows(h, ["ticker", "description", "sector", "sub_industry", "value", "weight_%", "gain_%",
-                                   "ret_5d_vs_spy_%", "is_fund", "alerts", "taxable_%"]),
+                                   "ret_5d_vs_spy_%", "is_fund", "alerts", "taxable_%", "quantity"]),
             "by_sector": _rows(by_sec), "by_sub_industry": _rows(ex["by_theme"].head(12)),
             "by_name": _rows(by_name.head(25)), "funds_looked_through": sorted(lt), "funds_not_looked_through": sorted(set(funds) - set(lt)),
             "concentration_limit_%": CONCENTRATION_PCT, "alerts": _rows(alerts)}

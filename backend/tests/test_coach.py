@@ -66,6 +66,36 @@ def test_build_turns_flags_into_options_with_a_default(monkeypatch):
     assert "FUND" not in plan   # funds get no price plan
 
 
+def test_concentration_points_new_money_at_a_fund_light_in_that_sector(monkeypatch):
+    monkeypatch.setattr(C, "price_history", lambda t, lookup=True: {})
+    sec = _section({"XOM": 50.0, "FENERGY": 25.0, "FBROAD": 25.0}, {"XOM": "Energy", "FENERGY": "Funds", "FBROAD": "Funds"})
+    lt = {"FENERGY": {"sectors": {"Energy": 1.0}}, "FBROAD": {"sectors": {"Energy": 0.1, "Health Care": 0.9}}}
+    out = C.build(sec, lookup=False, lookthrough=lt)
+    conc = next(i for i in out["items"] if i["kind"] == "concentration")
+    move = next(o for o in conc["options"] if o["label"] == "Point new money elsewhere")
+    assert "FBROAD" in move["what"] and "FENERGY" not in move["what"]
+    # 50% Energy of $10,000; into a fund with 10% Energy: (5000 + .1N) / (10000 + N) = .4 -> N = 1000 / .3
+    assert "$3,333" in move["what"]
+
+
+def test_no_price_history_keeps_the_coach(monkeypatch):
+    monkeypatch.setattr(C, "price_history", lambda t, lookup=True: {})
+    sec = _section({"AAA": 30.0, "FUND": 70.0}, {"AAA": "Energy", "FUND": "Funds"},
+                   alerts=[{"ticker": "AAA", "kind": "big_move", "level": "WARN", "detail": "-12.0% vs SPY over 5 days"}])
+    out = C.build(sec, lookup=False)
+    assert out["no_prices"] == ["AAA"] and out["plan"][0]["status"] == "no price history"
+    assert "not necessarily a loss" in next(i for i in out["items"] if i["kind"] == "big_move")["means"]
+
+
+def test_positions_marked_to_tonights_close(monkeypatch):
+    monkeypatch.setattr(C, "price_history", lambda t, lookup=True: {"AAA": _series(start=200.0, vol=0.0001)})
+    sec = _section({"AAA": 10.0, "FUND": 90.0}, {"AAA": "Energy", "FUND": "Funds"})
+    sec["positions"][0]["quantity"] = 10.0   # export said $1,000 at $100; tonight it's ~$200 a share
+    p = C.build(sec, lookup=False)["plan"][0]
+    assert abs(p["value"] - 10 * p["price"]) < 0.01 and abs(p["weight_%"] - 100 * p["value"] / (p["value"] + 9000)) < 0.01
+    assert abs(C.trim_price(p["price"], p["value"], p["value"] + 9000, 20.0) - p["trim_above"]) < 0.01
+
+
 def test_calm_day_says_do_nothing(monkeypatch):
     monkeypatch.setattr(C, "price_history", lambda t, lookup=True: {k: _series(seed=i, vol=0.002) for i, k in enumerate(t)})
     sec = _section({"AAA": 10.0, "BBB": 10.0, "FUND": 80.0}, {"AAA": "Energy", "BBB": "Health Care", "FUND": "Funds"})

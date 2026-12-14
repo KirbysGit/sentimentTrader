@@ -165,11 +165,15 @@ def _concentration_item(sec: dict, total: float, funds: List[dict], plan: pd.Dat
     w, name = float(sec["weight_%"]), sec["sector"]
     val = total * w / 100
     over = val - total * SECTOR_CAP_PCT / 100
-    new_money = val / (SECTOR_CAP_PCT / 100) - total   # new money elsewhere that brings it back to the limit
+    c = SECTOR_CAP_PCT / 100
+    # the held fund with the least of THIS sector; new money N into a fund holding a share f of it reaches the
+    # limit when (val + f*N) / (total + N) = c, i.e. N = (val - c*total) / (c - f); only funds with f < c can get there
+    fund = min((f for f in funds if f["sectors"].get(name, 0.0) < c), key=lambda f: f["sectors"].get(name, 0.0), default=None)
+    f_share = fund["sectors"].get(name, 0.0) if fund else 0.0
+    new_money = (val - c * total) / (c - f_share)
     big = plan[plan.get("sector", pd.Series(dtype=str)) == name] if "sector" in plan else plan.iloc[0:0]
     biggest = big.sort_values("value", ascending=False).iloc[0] if not big.empty else None
-    fund = min(funds, key=lambda f: f.get("it_%", 100)) if funds else None
-    where = (f"a fund you already hold with less of it ({fund['ticker']})" if fund else "a broad fund outside this sector")
+    where = (f"a fund you already hold that has only {100 * f_share:.0f}% in it ({fund['ticker']})" if fund else f"a broad fund with little {name}")
     tax_note = ""
     if biggest is not None and biggest.get("taxable_%", np.nan) == biggest.get("taxable_%", np.nan):
         tf = 100 - float(biggest["taxable_%"])
@@ -229,7 +233,7 @@ def _move_item(p: dict, move: float, viral: bool, n_news: int) -> dict:
         ]
         if not below:
             opts[0]["default"] = True
-        means = (f"{t} trailed SPY by {abs(move):.1f} points in 5 days. It's {_pct(w, 1)} of your account, so the hit to you is about {_usd(p['value'] * abs(move) / 100)}. "
+        means = (f"{t} trailed SPY by {abs(move):.1f} points in 5 days. It's {_pct(w, 1)} of your account, so it did about {_usd(p['value'] * abs(move) / 100)} worse than the same money in SPY (that's against SPY, not necessarily a loss). "
                  + (f"It's below its review line ({_usd(review)}): a bigger drop than its normal swings explain." if below else f"It's still above its review line ({_usd(review)}), so this is inside its normal swings."))
         nothing = "Doing nothing is right while it's above the review line and the reason you bought it still holds."
     dflt = next(o for o in opts if o["default"])
@@ -333,7 +337,8 @@ def answers(plan: pd.DataFrame, total: float, conc: List[dict], items: List[dict
     out = []
     for p in plan.sort_values("value", ascending=False).head(6).to_dict("records"):
         t, w = p["ticker"], p.get("weight_%", np.nan)
-        if p.get("price") != p.get("price"):
+        px = p.get("price")
+        if not isinstance(px, (int, float)) or px != px:   # no usable price history for this name: no levels to talk about
             continue
         over = w >= NAME_CAP_PCT
         trim_amt = p["value"] - p["value"] * NAME_TARGET_PCT / w if w > NAME_TARGET_PCT else 0
@@ -377,6 +382,16 @@ def build(hsec: dict, reddit: Optional[pd.DataFrame] = None, lookup: bool = True
     pos = pos.rename(columns={"weight_%": "weight_pct", "gain_%": "gain_pct", "taxable_%": "taxable_pct"})
     stocks = list(pos.loc[~pos["is_fund"].astype(bool), "ticker"])
     hist = price_history(stocks, lookup=lookup)
+    # the Fidelity export is a snapshot from whenever it was pasted: revalue each stock at tonight's close
+    # (quantity x last close) so weights, trim levels and the account total all describe the same moment
+    if "quantity" in pos:
+        for i, r in pos.iterrows():
+            s_ = hist.get(r["ticker"])
+            q = pd.to_numeric(r.get("quantity"), errors="coerce")
+            if not r["is_fund"] and s_ is not None and len(s_) and q == q and q > 0:
+                pos.at[i, "value"] = float(q) * float(s_.iloc[-1])
+        total = float(pos["value"].sum()) or total
+        pos["weight_pct"] = 100 * pos["value"] / total
     plan = plan_rows(pos, total, hist)
     if not plan.empty:
         plan["sector"] = plan["ticker"].map(dict(zip(pos["ticker"], pos.get("sector", pd.Series(dtype=str)))))
@@ -388,13 +403,17 @@ def build(hsec: dict, reddit: Optional[pd.DataFrame] = None, lookup: bool = True
     for t in pos.loc[pos["is_fund"].astype(bool), "ticker"]:
         sw = ((lookthrough or {}).get(t) or {}).get("sectors") or {}
         if sw:
-            funds.append({"ticker": t, "it_%": 100 * sw.get("Information Technology", 0) / (sum(sw.values()) or 1)})
+            tot_w = sum(sw.values()) or 1.0
+            eq = ((lookthrough or {}).get(t) or {}).get("equity")
+            eq = 1.0 if eq is None else min(max(float(eq), 0.0), 1.0)
+            funds.append({"ticker": t, "sectors": {k: eq * v / tot_w for k, v in sw.items()}})
 
     items: List[dict] = []
     conc = []
     for s in hsec.get("by_sector") or []:
         if s.get("weight_%", 0) >= SECTOR_CAP_PCT and s.get("sector") not in ("Funds", "Other funds (gold, bitcoin, ...)", "Bonds and cash (inside funds)"):
-            conc.append(_concentration_item(s, total, funds, plan))
+            # sector shares come from the export's values (funds looked through), so the dollars use the export's total
+            conc.append(_concentration_item(s, float(hsec.get("total_value") or total), funds, plan))
     items += conc
     done = set()
     for a in alerts:
@@ -439,5 +458,6 @@ def build(hsec: dict, reddit: Optional[pd.DataFrame] = None, lookup: bool = True
             "ma200", "high_52w", "off_high_%", "month_move_%", "status"]
     return {"note": note, "items": items, "plan": _rows(plan.sort_values("value", ascending=False), cols) if not plan.empty else [],
             "answers": answers(plan, total, conc, items) if not plan.empty else [],
+            "no_prices": sorted(t for t, r in by_t.items() if not isinstance(r.get("price"), (int, float)) or r.get("price") != r.get("price")),
             "rules": {"name_target_%": NAME_TARGET_PCT, "name_cap_%": NAME_CAP_PCT, "sector_cap_%": SECTOR_CAP_PCT,
                       "review_months": REVIEW_MONTHS}}
