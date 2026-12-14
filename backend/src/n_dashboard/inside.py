@@ -76,7 +76,7 @@ def _num(v, d: int = 3):
 
 _HANDLE_RX = [
     (re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"), "[email]"),                              # emails first
-    (re.compile(r"(?<![\w/])/?u/[A-Za-z0-9_-]{2,30}", re.I), "u/[user]"),              # Reddit u/name, /u/name
+    (re.compile(r"(?<![A-Za-z0-9])(?:u|user)/[A-Za-z0-9_-]{2,30}", re.I), "u/[user]"),  # u/name, /u/name, reddit.com/user/name
     (re.compile(r"(?<![\w.@])@[A-Za-z0-9_][A-Za-z0-9_.-]{0,60}[A-Za-z0-9_]?"), "@[user]"),  # @name, @name.bsky.social
 ]
 
@@ -102,9 +102,20 @@ def _body(row) -> str:
     return text.strip()
 
 
+_POST_LINK = re.compile(r"^/r/[A-Za-z0-9_]{2,40}/comments/[a-z0-9]{3,12}(?:/[A-Za-z0-9_%-]{0,120})?/?$")
+
+
 def _url(permalink) -> Optional[str]:
-    p = str(permalink or "")
-    return f"https://www.reddit.com{p}" if p.startswith("/r/") else None
+    """Only a canonical post link (/r/<sub>/comments/<id>/<slug>/) leaves the snapshot; anything else (profile
+    links, odd suffixes, query strings) is dropped."""
+    p = str(permalink or "").strip()
+    return f"https://www.reddit.com{p}" if _POST_LINK.match(p) else None
+
+
+def _int(v) -> int:
+    """Engagement counts as whole numbers; anything malformed (text, None, NaN) counts as 0."""
+    n = pd.to_numeric(pd.Series([v]), errors="coerce").iloc[0]
+    return int(n) if pd.notna(n) else 0
 
 
 # ---- newest examples ---------------------------------------------------------------------------------------------
@@ -129,7 +140,7 @@ def recent_posts(posts: pd.DataFrame) -> Dict[str, List[dict]]:
         rows = []
         for _, r in g.head(RECENT_POSTS).iterrows():
             rows.append({"title": _clip(r.get("title"), 200), "excerpt": _clip(_body(r)), "at": _iso(r["created"]),
-                         "score": int(r.get("score") or 0), "comments": int(r.get("comments") or 0),
+                         "score": _int(r.get("score")), "comments": _int(r.get("comments")),
                          "flair": _clip(r.get("flair"), 40), "tickers": list(r.get("tickers") or [])[:4],
                          "url": _url(r.get("permalink"))})
         out[str(sub)] = rows
@@ -379,7 +390,7 @@ def trace_post(row: dict, proc=None, scores=None, sentiment=None) -> dict:
         "id": "t3_" + pid, "sub": sub, "tier": "core" if sub in core else "archive",
         "at": _iso(row.get("created")), "title": _clip(title, 300), "body": _clip(body, TRACE_BODY),
         "body_chars": len(body), "read_chars": len(judged), "flair": _clip(row.get("flair"), 40),
-        "score": int(row.get("score") or 0), "comments": int(row.get("comments") or 0), "url": _url(row.get("permalink")),
+        "score": _int(row.get("score")), "comments": _int(row.get("comments")), "url": _url(row.get("permalink")),
         "tickers": tk,
         "old_sentiment": {"model": _old_model(sub), "per_ticker": {t: v for t, v in old.items() if v is not None}},
         "readers": readers,
@@ -401,7 +412,8 @@ def trace_examples(posts: pd.DataFrame, proc=None, scores=None, sentiment=None, 
     if p.empty:
         return []
     p = p[p["created"] > p["created"].max() - pd.Timedelta(days=TRACE_DAYS)]
-    p = p.assign(_eng=p["score"].fillna(0) + 2 * p["comments"].fillna(0)).sort_values("_eng", ascending=False).head(TRACE_POOL)
+    num = lambda c: pd.to_numeric(p[c], errors="coerce").fillna(0) if c in p else 0
+    p = p.assign(_eng=num("score") + 2 * num("comments")).sort_values("_eng", ascending=False).head(TRACE_POOL)
     if proc is None and use_processor:
         proc = _processor()
     ids = [str(i).replace("t3_", "") for i in p["id"]]

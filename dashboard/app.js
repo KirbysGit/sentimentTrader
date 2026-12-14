@@ -383,7 +383,7 @@ const tkCell = (v) => `<span class="tkl">${logo(v)}<span class="tk">${esc(v)}</s
 // match docs/ARCHITECTURE.md, so "#flow/2b" opens the NLP judges. A new step goes in pipeline.js, export.FLOW_STEPS
 // and the doc, with the same number (a test checks the first two agree).
 function pageFlow(root) {
-  if (!window.ScripExplorer || !window.SCRIP_PIPELINE) { root.innerHTML = `<div class="loading">The pipeline map didn't load. Reload the page.</div>`; return null; }
+  if (!window.ScripExplorer || !window.SCRIP_PIPELINE) { root.innerHTML = `<div class="empty">Part of the pipeline map did not load (one of its script files is missing or was blocked), so the map cannot be drawn. Reload the page to fetch it again. If it still fails, the site may be mid-update: wait a few minutes and reload.</div>`; return null; }
   app.classList.add("wide");
   root.innerHTML = `<div id="pipe"></div>`;
   const stop = window.ScripExplorer.mount($("#pipe"), { def: window.SCRIP_PIPELINE, flow: DATA?.flow });
@@ -393,7 +393,7 @@ function pageFlow(root) {
 // "Look inside" a source (#inside/reddit): its own sub-map from pipeline.js `insides`, filled by inside.js with the
 // newest examples and the walk through a real post from the nightly summary (sources.inside). Display only.
 function pageInside(root) {
-  if (!window.ScripExplorer || !window.ScripInside || !window.SCRIP_PIPELINE) { root.innerHTML = `<div class="loading">The pipeline map didn't load. Reload the page.</div>`; return null; }
+  if (!window.ScripExplorer || !window.ScripInside || !window.SCRIP_PIPELINE) { root.innerHTML = `<div class="empty">Part of the pipeline map did not load (one of its script files is missing or was blocked), so the map cannot be drawn. Reload the page to fetch it again. If it still fails, the site may be mid-update: wait a few minutes and reload, or open <a href="#flow">the main map</a>.</div>`; return null; }
   app.classList.add("wide");
   root.innerHTML = `<div id="pipe"></div>`;
   const stop = window.ScripInside.page($("#pipe"), DATA, window.ScripExplorer.mount);

@@ -571,6 +571,15 @@ def test_inside_trace_reads_a_post_without_models_or_handles(monkeypatch):
     shown = repr(lt) + repr(I.recent_posts(pd.DataFrame([leak])))
     assert not any(h in shown for h in ("DeepValue_99", "alice", "someone_else", "me@mail.com")), shown
     assert "u/[user]" in lt["title"] and "@[user]" in lt["body"]
+    for t in ("see reddit.com/user/Hidden_One", "https://www.reddit.com/u/Hidden_One/", "/user/Hidden_One"):
+        assert "Hidden_One" not in I.redact(t), t
+    assert I.redact("menu/today and $NVDA") == "menu/today and $NVDA"
+    assert I._url("/r/stocks/comments/abc123/some_title/") == "https://www.reddit.com/r/stocks/comments/abc123/some_title/"
+    for bad in ("/user/Hidden_One/comments/abc/", "/r/stocks/comments/abc123/x/?u=me", "/r/stocks/about", "https://evil.example/r/x"):
+        assert I._url(bad) is None, bad
+    odd = pd.DataFrame([dict(row, score="n/a", comments=None), dict(row, id="t3_b2", score="12", comments="3")])
+    assert [p["score"] for p in I.recent_posts(odd.assign(tickers=[[], []]))["wallstreetbets"]] in ([0, 12], [12, 0])
+    assert I.trace_examples(odd, use_processor=False, scores={}, sentiment={})
     assert [p["title"] for p in I.recent_posts(both)["wallstreetbets"]] == [row["title"]]   # after the 6 PM cutoff: out
     assert all(t["id"] != "t3_late" for t in I.trace_examples(both, use_processor=False, scores={}, sentiment={}))
     empty = I.build(pd.DataFrame(), pd.DataFrame())
