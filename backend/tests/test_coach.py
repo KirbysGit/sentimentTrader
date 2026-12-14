@@ -1,9 +1,15 @@
 """Holdings coach (src/n_dashboard/coach.py): synthetic numbers only, no network."""
 import numpy as np
+import pytest
 import pandas as pd
 
 from src.i_pipeline import paths
 from src.n_dashboard import coach as C
+
+
+@pytest.fixture(autouse=True)
+def _no_local_snapshots(monkeypatch):
+    monkeypatch.setattr(C, "_iv", lambda tickers: {})   # never read real option snapshots in a test
 
 
 def _series(start=100.0, drift=0.0, n=300, vol=0.01, seed=0, tail=None):
@@ -92,9 +98,34 @@ def test_one_valuation_basis_trim_anchored_to_the_export_price(monkeypatch):
     sec = _section({"AAA": 10.0, "FUND": 90.0}, {"AAA": "Energy", "FUND": "Funds"})
     sec["positions"][0]["export_price"] = 100.0   # export: $1,000 at $100 in a $10,000 account; tonight ~$220
     p = C.build(sec)["plan"][0]
-    assert p["value"] == 1000 and p["weight_%"] == 10.0           # weights stay on the export, like the look-through
+    assert p["weight_export_%"] == 10.0                            # the export's weight, like the look-through
+    assert abs(p["value"] - 10 * p["price"]) < 0.01               # this stock moved to tonight's close, the rest as exported
     assert abs(p["trim_above"] - 225.0) < 0.01                    # 20% at $225, solved from the export's price
-    assert p["status"] == "near trim line"                        # tonight's ~$220 (within 3%) is compared with that level
+    assert p["status"] == "near trim line" and p["weight_%"] < 20  # tonight's ~$220 is within 3% of it
+
+
+def test_price_past_trim_line_agrees_everywhere(monkeypatch):
+    monkeypatch.setattr(C, "price_history", lambda t, lookup=False: {"AAA": _series(start=240.0, vol=0.0001)})
+    sec = _section({"AAA": 10.0, "FUND": 90.0}, {"AAA": "Energy", "FUND": "Funds"})
+    sec["positions"][0]["export_price"] = 100.0
+    out = C.build(sec)
+    p = out["plan"][0]
+    assert p["status"] == "at trim line" and p["weight_%"] > 20 and p["trim_above"] is None
+    ans = next(a["a"] for a in out["answers"] if a["q"] == "Should I trim AAA?")
+    assert ans.startswith("By your plan, yes")
+    assert next(i for i in out["items"] if i["ticker"] == "AAA")["default"] == "Trim to target"
+
+
+def test_spike_and_big_move_both_show_and_blank_news_is_safe(monkeypatch):
+    monkeypatch.setattr(C, "price_history", lambda t, lookup=False: {"AAA": _series()})
+    sec = _section({"AAA": 10.0, "FUND": 90.0}, {"AAA": "Energy", "FUND": "Funds"},
+                   alerts=[{"ticker": "AAA", "kind": "big_move", "level": "WARN", "detail": "+12.0% vs SPY over 5 days"},
+                           {"ticker": "AAA", "kind": "reddit_spike", "level": "WARN", "detail": "300 Reddit mentions today"},
+                           {"ticker": "AAA", "kind": "news_burst", "level": "INFO", "detail": "   "}])
+    days = pd.date_range("2026-11-01", "2026-12-08")
+    rd = pd.DataFrame({"date": days, "ticker": "AAA", "mention_count": [1] * (len(days) - 7) + [9] * 7})
+    kinds = {i["kind"] for i in C.build(sec, rd)["items"]}
+    assert {"big_move", "reddit_spike"} <= kinds and "crowd_building" not in kinds   # loud tonight is not "building"
 
 
 def test_missing_prices_never_claim_levels(monkeypatch):

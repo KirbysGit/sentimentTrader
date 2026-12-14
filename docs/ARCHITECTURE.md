@@ -1165,15 +1165,17 @@ when the site changes (or by hand).
   of time**, meant to be entered once as free Fidelity price alerts: *add below* = 200-day average (only while the
   stock is under 15% of the account), *trim above* = the price at which it would be 20% of the account, *review
   below* = 3-month high minus 2.5 typical one-month moves (not a stop: re-check why you own it). One valuation
-  basis: values and weights are the Fidelity export's (same as the look-through), the trim price is solved from
-  the export's own price, and only price levels are compared with the latest close; prices come from the nightly
+  basis: values are the Fidelity export's (same as the look-through); each stock is moved to its latest close from
+  the export's own price with everything else held as exported, so "past the trim price" and "over 20%" always
+  agree across cards, the plan table and the answers; prices come from the nightly
   price file only (no live lookup, which would tell a third party what you hold), rescaled to real unadjusted
   closes so they can be typed into a broker alert. Names without local price history get no levels and say so. Each card
   (concentration, big move, earnings ahead, a name at its trim or review line, Reddit talk **building** over a week
   before any spike, spike, viral peak, news burst) gives what it means in dollars, 2-4 options with what each is
   good for and costs, one suggested default, when doing nothing is right, and what to set ahead. Concentration
   options: do nothing, point new money elsewhere (to the fund you hold with the least of that sector), trim a
-  quarter of the excess each quarter, or rebalance on one date a year. The Fidelity export's account names are read
+  quarter of the excess each quarter (moved out of that sector), or rebalance on one date a year; the new-money
+  option is dropped when it would take more than the account's current size. The Fidelity export's account names are read
   only to compute each position's share held outside IRAs/401(k)s (`taxable_%`, whole-word match; unknown when
   the export has no account name), then dropped; tax notes are hedged ("may be taxed", "check"). Question chips
   ("Should I trim NVDA?", "What if MU drops 20%?") are answered from the same numbers. Overview's "Needs attention"
