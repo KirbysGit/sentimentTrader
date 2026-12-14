@@ -620,13 +620,14 @@ def test_streaks_need_three_nights_and_skip_research_jobs(store, tmp_path, monke
         A.log_run("stocktwits", 0, "blocked", 1.0, "HTTP 403", when=t)
         A.log_run("bluesky_backfill", 0, "blocked", 1.0, "rate limited", when=t)   # research job: never a streak
         A.log_run("bluesky", 5, "paused" if d == 11 else "blocked", 1.0, when=t)  # a pause breaks the streak
+        A.log_run("reddit_archive", 0, "failed", 1.0, "401", when=t)              # nightly wide Reddit: counts
     got = {(s["source"], s["subject"]) for s in AL.streaks()}
-    assert got == {("evening", "social"), ("social", "stocktwits")}
+    assert got == {("evening", "social"), ("social", "stocktwits"), ("social", "reddit_archive")}
     today = pd.Timestamp("2026-12-13")
-    assert len(AL.new_streaks(today)) == 2
+    assert len(AL.new_streaks(today)) == 3
     AL.mark_sent(AL.new_streaks(today), today)
     assert AL.new_streaks(today + pd.Timedelta(days=3)) == []                  # once a week per issue
-    assert len(AL.new_streaks(today + pd.Timedelta(days=7))) == 2
+    assert len(AL.new_streaks(today + pd.Timedelta(days=7))) == 3
 
 
 def test_health_emails_streaks_but_not_warnings(store, tmp_path, monkeypatch):

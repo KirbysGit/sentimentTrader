@@ -279,7 +279,7 @@ Weaknesses and bottlenecks:
   the time budget (a backlog older than 4 days is dropped). Counts from the archive are "who is talking", not totals.
 - **Health.** A collector that errors makes the nightly health WARN (dashboard and run summary, no email); a source
   that refuses us ("blocked") stays OK and goes to the agent log. A nightly collector failed or blocked 3 runs in a
-  row emails once a week. Research jobs (`bluesky_backfill`, `reddit_archive`) never count as broken.
+  row emails once a week. The Bluesky history backfill (`bluesky_backfill`, run by hand) never counts as broken; the nightly wide Reddit archive (`reddit_archive`) does.
 - **Bluesky rate limits.** Search answers 429 when a window is used up; the client waits for the reset it announces
   (`ratelimit-reset` or `Retry-After`, up to 15 min, never past the run's deadline), waits before the last 3
   requests of a window, and stops as "paused" (rows and progress kept, resume next run) when the limit outlasts the

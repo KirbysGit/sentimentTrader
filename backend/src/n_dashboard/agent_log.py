@@ -36,7 +36,7 @@ from src.i_pipeline import paths
 STREAK_NIGHTS = 3
 STREAK_RESEND_DAYS = 7
 INBOX_KEEP_DAYS = 120
-RESEARCH_JOBS = {"bluesky_backfill", "reddit_archive"}     # not part of the nightly: never a "broken" streak
+RESEARCH_JOBS = {"bluesky_backfill"}     # run by hand (nlp-bakeoff), not nightly: never a "broken" streak
 BAD = {"failed", "blocked"}                                # "paused" (rate limit) and "partial" are fine
 
 
