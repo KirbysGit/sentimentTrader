@@ -297,6 +297,23 @@ def demo_sources(rnd: random.Random, today: date) -> dict:
             "wallstreetbetselite": 70, "smallstreetbets": 48, "shortsqueeze": 45, "dividends": 60, "thetagang": 30, "valueinvesting": 40, "etfs": 35,
             "robinhoodpennystocks": 22, "wallstreetbetsnew": 18, "biotechplays": 16, "weedstocks": 9, "spacs": 7, "securityanalysis": 6, "financialnews": 0}
     phrase = {"bullish": "leans bullish", "bearish": "leans bearish", "mixed": "no clear lean", None: "too little meme talk to call a lean"}
+    from src.a_social.post_kinds import KIND_ORDER, KIND_VERSION
+    from src.a_social.themes import THEMES, THEMES_VERSION
+
+    def demo_mood(n, gl, q, hist):
+        if n < 15:
+            return {"posts_3d": n, "kinds": None, "kinds_normal": None, "euphoria": None, "euphoria_normal": None,
+                    "image_%": None, "image_normal_%": None, "newcomers_%": None, "big_wins_3d": 0, "history_days": hist}
+        w = {"gain": gl * 0.6 + rnd.uniform(1, 4), "loss": gl * 0.4 + rnd.uniform(0, 3), "yolo": rnd.uniform(1, 6), "dd": rnd.uniform(3, 15),
+             "question": q * 0.8, "meme": rnd.uniform(5, 25), "chart": rnd.uniform(1, 6), "news": rnd.uniform(2, 10), "other": rnd.uniform(15, 35)}
+        tot = sum(w.values())
+        k = {x: round(w[x] / tot * 100, 1) for x in KIND_ORDER}
+        base = {x: round(max(0, v + rnd.gauss(0, 2)), 1) for x, v in k.items()} if hist >= 7 else None
+        eu = lambda d: round(d["gain"] + d["yolo"] - d["loss"] - d["question"], 1)
+        return {"posts_3d": n, "kinds": k, "kinds_normal": base, "euphoria": eu(k), "euphoria_normal": eu(base) if base else None,
+                "image_%": round(rnd.uniform(10, 45), 1), "image_normal_%": round(rnd.uniform(10, 40), 1) if hist >= 7 else None,
+                "newcomers_%": round(rnd.uniform(20, 55), 1) if hist >= 7 else None, "big_wins_3d": rnd.choice([0, 0, 1, 3]), "history_days": hist}
+
     subs = []
     for name in CORE + EXTRA:
         k = name.lower()
@@ -317,6 +334,7 @@ def demo_sources(rnd: random.Random, today: date) -> dict:
                   "tickers": talk[k][:1], "url": None, "at": at(rnd.randint(6, 140))}
                  for tt in ("Example post title (synthetic demo data)", "Another example thread, made up for the layout", "Third example post")] if n else []
         subs.append({"name": name, "key": k, "tier": "core" if name in CORE else "archive", "posts_3d": n, "authors_3d": int(n * 0.7),
+                     "mood": demo_mood(n, gl, q, hist),
                      "normal_3d": round(n / rnd.uniform(0.7, 1.6), 1) if hist >= 7 else None,
                      "vs_normal": round(rnd.uniform(0.7, 1.6), 2) if hist >= 7 and n else None, "history_days": hist,
                      "voice": {"posts": min(400, n * 2), "sentence": sent if n >= 8 else "Too few posts this week to describe.", "lean": lean,
@@ -340,7 +358,17 @@ def demo_sources(rnd: random.Random, today: date) -> dict:
     for r in spread:
         r["first_sub"] = r["subs"][0]
     reddit = {"as_of": today.isoformat(), "window_days": 3, "base_days": 28, "voice_days": 7, "posts_3d": sum(size.values()),
-              "authors_3d": int(sum(size.values()) * 0.62), "archive_from": "2026-12-11", "subs": subs, "spread": spread}
+              "authors_3d": int(sum(size.values()) * 0.62), "archive_from": "2026-12-11", "subs": subs, "spread": spread,
+              "kinds_version": KIND_VERSION, "themes_version": THEMES_VERSION, "mood": demo_mood(2000, 12, 20, 28),
+              "results": [{"kind": kd, "sub": sb, "title": tt, "score": sc, "comments": cm, "multiple": mu, "image": im, "images": ni,
+                           "tickers": tk, "url": None, "at": at(h)} for kd, sb, tt, sc, cm, mu, im, ni, tk, h in [
+                  ("gain", "smallstreetbets", "Example: $300 to 13k in 3 days (synthetic)", 2140, 410, 43.33, True, 2, [], 9),
+                  ("loss", "wallstreetbets", "Example: down 92% on weeklies, lesson learned (synthetic)", 1820, 655, None, True, 1, ["SPY"], 20),
+                  ("yolo", "wallstreetbets", "Example: all in on earnings calls (synthetic)", 990, 300, None, True, 1, ["NVDA"], 30),
+                  ("gain", "pennystocks", "Example: +340% on a small cap nobody mentioned (synthetic)", 420, 96, None, False, 0, ["LUNR"], 41)]],
+              "themes": [{"key": key, "label": THEMES[key][0], "fund": THEMES[key][1], "posts_3d": p, "authors_3d": int(p * 0.7), "subs_3d": sb,
+                          "normal_3d": round(p / v, 1), "vs_normal": v, "example": {"title": f"Example {THEMES[key][0].lower()} thread (synthetic)", "sub": "stocks"}}
+                         for key, p, sb, v in [("ai", 212, 14, 1.1), ("nuclear", 64, 9, 2.6), ("rates", 51, 8, 0.9), ("quantum", 33, 6, 3.4), ("squeeze", 29, 7, 1.4)]]}
     att = lambda t, n, r, **x: {"ticker": t, "authors_3d": n, "vs_normal": r, **x}
     st = {"as_of": today.isoformat(), "messages_3d": 2140, "authors_3d": 1210, "names_3d": 180, "history_days": 4, "labelled_%": 41.0, "bull_%": 71.0,
           "loud": [att(t, rnd.randint(30, 240), None, **{"bull_%": round(rnd.uniform(45, 85)), "labelled": rnd.randint(10, 90)}) for t in ("NVDA", "TSLA", "PLTR", "AMD", "SOUN", "RKLB")],

@@ -261,3 +261,28 @@ def test_image_and_no_ticker_posts_count(tmp_path, monkeypatch):
     assert after["posts_3d"] == before["posts_3d"] + 1
     assert after["authors_3d"] >= 1 and after["authors_unknown_3d"] == before["authors_unknown_3d"]
     assert any(p["title"].startswith("$300 to 13k") for p in after["top_posts"]) or after["posts_3d"] > 3
+
+
+def test_crowd_mood_results_and_themes(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch)
+    day = LAST.date().isoformat()
+    f = tmp_path / "social_archive" / day[:7] / "reddit_posts" / f"{day}.csv.gz"
+    old = pd.read_csv(f, dtype=str) if f.exists() else pd.DataFrame()
+    win = _post(901, "smallstreetbets", day, "$300 to 13k in 3 days", "t2_win", score=900, comments=300)
+    win.update({"is_self": False, "domain": "i.redd.it", "image_urls": "https://i.redd.it/x.png"})
+    nuke = _post(902, "stocks", day, "Uranium is the next AI trade, SMR names everywhere", "t2_nuke")
+    f.parent.mkdir(parents=True, exist_ok=True)
+    pd.concat([old, pd.DataFrame([win, nuke]).astype(str)]).to_csv(f, index=False, compression="gzip")
+    R = S.section()["reddit"]
+    res = R["results"]
+    assert res and res[0]["title"].startswith("$300 to 13k") and res[0]["multiple"] == 43.33
+    assert res[0]["kind"] == "gain" and res[0]["image"] and res[0]["images"] == 1
+    th = {t["key"]: t for t in R["themes"]}
+    assert "nuclear" in th and th["nuclear"]["fund"] == "URA" and th["nuclear"]["posts_3d"] >= 1
+    m = R["mood"]
+    assert set(m) >= {"kinds", "kinds_normal", "euphoria", "image_%", "newcomers_%", "big_wins_3d"}
+    assert m["big_wins_3d"] >= 1
+    if m["kinds"]:
+        assert abs(sum(v or 0 for v in m["kinds"].values()) - 100) < 1.5
+    for s in R["subs"]:
+        assert "mood" in s and s["mood"]["posts_3d"] <= s["posts_3d"]

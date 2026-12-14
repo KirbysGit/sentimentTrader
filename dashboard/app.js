@@ -902,6 +902,8 @@ function srcSubDetail(s, R) {
     <p class="src-say">${esc(s.voice?.sentence || "")}</p>
     <dl class="src-kv"><dt>Last 3 days</dt><dd>${srcPeople(s, R)} · ${esc(vsN)}</dd>
       <dt>Top flairs</dt><dd>${(s.flairs || []).length ? s.flairs.map((f) => `<span class="tag">${esc(f.flair)} ${fx(f.share, 0)}%</span>`).join("") : `<span class="muted">none</span>`}</dd></dl>
+    <h4>Mood <span class="muted small">last 3 days, kind of post against its normal (tick)</span></h4>
+    ${srcMoodLine(s.mood)}${srcMoodBars(s.mood)}
     <h4>Voice <span class="muted small">last ${int(R.voice_days || 7)} days, ${int(s.voice?.posts || 0)} posts</span></h4>
     ${srcVoiceBars(s.voice)}
     <h4>Talking about <span class="muted small">last 3 days</span></h4>
@@ -910,6 +912,45 @@ function srcSubDetail(s, R) {
     ${posts.length ? `<ol class="src-posts">${posts.map((p) => `<li>${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.title)}</a>` : `<span>${esc(p.title)}</span>`}
       <span class="st-meta">${int(p.score)} points · ${int(p.comments)} comments${p.flair ? " · " + esc(p.flair) : ""}${(p.tickers || []).length ? " · " + p.tickers.map((t) => `<span class="tk">${esc(t)}</span>`).join(" ") : ""} · ${esc(when(p.at))}</span></li>`).join("")}</ol>` : `<p class="muted small">No posts this week.</p>`}
     <p class="ref">Points and comments are as we stored them, usually within a day of posting, so a post that took off later ranks low.</p>`;
+}
+// Crowd mood: the KIND of posts (gains, losses, YOLOs, research, questions, memes...) against the normal mix.
+const KIND_KEYS = [["gain", "Gains"], ["loss", "Losses"], ["yolo", "YOLOs"], ["dd", "Research"], ["question", "Questions"], ["meme", "Memes"], ["chart", "Charts"], ["news", "News"], ["other", "Other"]];
+const signedPts = (v) => (isNum(v) ? (v > 0 ? "+" : v < 0 ? "−" : "") + fx(Math.abs(v), 0) : "–");
+function srcMoodBars(m) {
+  const k = m?.kinds, n = m?.kinds_normal || {};
+  if (!k) return `<p class="muted small">Too few archived posts in the last 3 days to show a mix.</p>`;
+  return `<ul class="src-bars src-mood">${KIND_KEYS.map(([key, l]) => { const x = k[key], b = n[key]; return `<li><span>${l}</span><span class="bar" aria-hidden="true"><i style="width:${Math.min(100, x || 0).toFixed(0)}%"></i>${isNum(b) ? `<b class="src-tick" style="left:${Math.min(100, b).toFixed(0)}%"></b>` : ""}</span><span class="num">${isNum(x) ? fx(x, 0) + "%" : "–"}</span><span class="num muted">${isNum(b) ? `<span class="src-u">usually </span>` + fx(b, 0) + "%" : ""}</span></li>`; }).join("")}</ul>`;
+}
+function srcMoodLine(m) {
+  if (!m) return "";
+  const bits = [];
+  if (isNum(m.euphoria)) bits.push(`Euphoria ${signedPts(m.euphoria)}${isNum(m.euphoria_normal) ? ` (usually ${signedPts(m.euphoria_normal)})` : ""}`);
+  if (isNum(m["image_%"])) bits.push(`${fx(m["image_%"], 0)}% images${isNum(m["image_normal_%"]) ? ` (usually ${fx(m["image_normal_%"], 0)}%)` : ""}`);
+  bits.push(isNum(m["newcomers_%"]) ? `${fx(m["newcomers_%"], 0)}% of posters are new faces` : `new faces: not enough author history yet`);
+  if (m.big_wins_3d) bits.push(`${int(m.big_wins_3d)} posts claiming 10× or more`);
+  return `<p class="small src-moodline" data-tip="Euphoria = share points of gains and YOLOs minus losses and questions. A new face has no post in the archive before the last 3 days.">${bits.map(esc).join(" · ")}</p>`;
+}
+function srcMoodCard(R) {
+  const m = R.mood || {}, res = R.results || [];
+  const kindTag = { gain: "gain", loss: "loss", yolo: "YOLO" };
+  return `<div class="grid g2">
+    <div class="card"><h2>Crowd mood</h2><p class="sub">What kind of posts, not which tickers: the last 3 days across all 22 subreddits, against the normal mix (tick). Archived posts only.</p>
+      ${srcMoodLine(m)}${srcMoodBars(m)}</div>
+    <div class="card"><h2>Wins, losses and YOLOs</h2><p class="sub">Most-engaged result posts, last 3 days. Other people's wins pull a crowd in; screenshots aren't read yet, so a multiple shows only when it's in the title.</p>
+      ${res.length ? `<ol class="src-posts">${res.map((p) => `<li>${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.title)}</a>` : `<span>${esc(p.title)}</span>`}
+        <span class="st-meta"><span class="tag">${esc(kindTag[p.kind] || p.kind)}</span>${isNum(p.multiple) ? ` <b>${p.multiple >= 10 ? Math.round(p.multiple) : fx(p.multiple, 1)}×</b>` : ""} · r/${esc(p.sub)} · ${int(p.score)} points · ${int(p.comments)} comments${p.image ? ` · ${p.images > 1 ? int(p.images) + " images" : "image"}` : ""}${(p.tickers || []).length ? " · " + p.tickers.map((t) => `<span class="tk">${esc(t)}</span>`).join(" ") : ""} · ${esc(when(p.at))}</span></li>`).join("")}</ol>` : `<p class="muted small">No gain, loss or YOLO posts in the last 3 days.</p>`}</div>
+  </div>
+  <div class="card flush"><div class="card-head"><div><h2>Themes</h2><p class="sub">Talk about a theme, with or without a ticker, and the fund it lines up with. The theme list is fixed (${esc(R.themes_version || "")}) so it can't be tuned on hindsight.</p></div></div>
+    ${table([
+      { k: "label", label: "Theme" },
+      { k: "fund", label: "Fund", fmt: (v) => tkCell(v) },
+      { k: "authors_3d", label: "People", n: true, fmt: int },
+      { k: "posts_3d", label: "Posts", n: true, fmt: int },
+      { k: "subs_3d", label: "Subreddits", n: true, fmt: int },
+      { k: "vs_normal", label: "vs normal", n: true, fmt: (v) => (isNum(v) ? fx(v, 1) + "×" : `<span class="muted" title="Not enough history for a normal yet">–</span>`) },
+      { k: "example", label: "Most engaged", sort: false, fmt: (v) => (v ? `<div class="clip small" data-tip="${esc(esc(v.title))}">${esc(v.title)}</div><div class="muted small">r/${esc(v.sub)}</div>` : "") },
+    ], R.themes || [], { empty: "No theme talk in the last 3 days." })}
+  </div>`;
 }
 function srcReddit(R, pick) {
   const subs = R.subs || [];
@@ -922,6 +963,7 @@ function srcReddit(R, pick) {
     <div class="card src-strip"><p><b>${int(subs.length)} subreddits.</b> ${int(core)} feed the Reddit input; ${int(subs.length - core)} more are stored for research and shown here. ${srcPeople({ ...R, tier: "all" }, R)} in the last 3 days${R.as_of ? `, through ${esc(shortDate(R.as_of))}` : ""}.</p>
       ${R.archive_missing ? `<p class="src-note"><b>Partial view.</b> This copy of the site was rebuilt during the day, without the social archive (it is only loaded by the nightly run). Only the 7 core subreddits' older posts are shown, without authors; the 15 research subreddits, people counts, image and meme posts and the early spread fill in with the next nightly run.</p>` : ""}
       <p class="muted small">Every subreddit with authors and flairs since ${esc(shortDate(R.archive_from))}; the 7 core ones go back further, so their normal is steadier (but carry no author, and a post with no author on file never counts as a person). "Normal" = the ${int(R.base_days || 28)} days before the last 3.</p></div>
+    ${R.archive_missing ? "" : srcMoodCard(R)}
     <div class="card flush"><div class="card-head"><div><h2>Early spread</h2><p class="sub">Names that aren't loud anywhere yet but turned up in ${int(3)} or more subreddits in the last 3 days, ranked by how many different people and how many subreddits are new to them. Low confidence by design: these are things to look into, not signals.</p></div></div>
       ${table([
         { k: "ticker", label: "Ticker", fmt: (v, r) => tkCell(v) + (r.already_moved ? ` <span class="tag" title="Already moved 10% or more against SPY in 5 days">already moved</span>` : "") },

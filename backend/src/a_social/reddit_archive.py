@@ -56,6 +56,33 @@ def _author(obj):
     return str(fid or ""), str(name or "[deleted]")
 
 
+MAX_IMAGES = 10   # gallery images kept per post (links only: the pictures themselves are never stored)
+
+
+def image_urls(p) -> List[str]:
+    """Full-size image links of an image or gallery post (i.redd.it / preview links), in gallery order; [] otherwise.
+    Only links are stored: an image reader can fetch, read and drop them later (no screenshots in our storage)."""
+    import html
+    out: List[str] = []
+    try:
+        if getattr(p, "is_gallery", False):
+            meta = getattr(p, "media_metadata", None) or {}
+            items = (getattr(p, "gallery_data", None) or {}).get("items", []) or []
+            for it in items:
+                m = meta.get(it.get("media_id"), {}) or {}
+                u = (m.get("s") or {}).get("u") or (m.get("s") or {}).get("gif")
+                if m.get("status", "valid") == "valid" and u:
+                    out.append(html.unescape(u))
+        else:
+            url = getattr(p, "url", "") or ""
+            dom = urlparse(url).netloc.lower() if url else ""
+            if str(getattr(p, "post_hint", "")).lower() == "image" or dom in ("i.redd.it", "i.imgur.com"):
+                out.append(url)
+    except Exception:
+        return out
+    return out[:MAX_IMAGES]
+
+
 def post_row(p, sub: str) -> Dict:
     aid, aname = _author(p)
     title = getattr(p, "title", "") or ""
@@ -71,6 +98,9 @@ def post_row(p, sub: str) -> Dict:
         "domain": urlparse(url).netloc if url and not getattr(p, "is_self", False) else "",
         "over_18": bool(getattr(p, "over_18", False)), "stickied": bool(getattr(p, "stickied", False)),
         "permalink": getattr(p, "permalink", "") or "",
+        # added 2026-12-14 (older rows don't have them): what the post is and its image links, for reading images later
+        "post_hint": str(getattr(p, "post_hint", "") or ""), "is_gallery": bool(getattr(p, "is_gallery", False)),
+        "is_video": bool(getattr(p, "is_video", False)), "image_urls": "|".join(image_urls(p)),
     }
 
 
