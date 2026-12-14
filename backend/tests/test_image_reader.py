@@ -59,3 +59,17 @@ def test_collect_reads_new_images_once(tmp_path, monkeypatch):
 def test_collect_off_switch(monkeypatch):
     monkeypatch.setenv("RTSA_IMAGES", "0")
     assert IR.collect()["status"] == "skipped"
+
+
+def test_ocr_failure_is_failed_not_blocked(tmp_path, monkeypatch):
+    _archive(tmp_path, monkeypatch)
+
+    def broken(blob):
+        raise RuntimeError("onnxruntime could not load the model")
+
+    out = IR.collect(budget_s=60, ocr=broken, fetch=lambda u: b"x" if "redd.it" in u else IR._fetch(u))
+    assert out["rows"] == 0 and out["status"] == "failed" and "RuntimeError" in out["detail"]
+    # a host that refuses every fetch is "blocked", not a failure
+    def refuse(u):
+        raise ConnectionError("403")
+    assert IR.collect(budget_s=60, ocr=lambda b: (["x"], 1.0), fetch=refuse)["status"] == "blocked"

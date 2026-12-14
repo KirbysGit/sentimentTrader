@@ -185,15 +185,22 @@ def collect(budget_s: float = 150, ocr=None, fetch=None) -> Dict:
             return out
     ocr, fetch = ocr or _ocr, fetch or _fetch
     todo = candidates()[:MAX_PER_NIGHT]
-    rows, failed, kinds = [], 0, {}
+    rows, failed, ocr_failed, ocr_err, kinds = [], 0, 0, "", {}
     for c in todo:
         if time.time() - t0 > budget_s:
             break
         try:
             blob = fetch(c["url"])
-            lines, conf = ocr(blob)
-        except Exception:
+        except Exception:            # host refused, timed out, too large: the image host's side
             failed += 1
+            continue
+        try:
+            lines, conf = ocr(blob)
+        except Exception as ex:      # our side: a broken OCR engine must show as a failure, not as "blocked"
+            ocr_failed += 1
+            ocr_err = ocr_err or f"{type(ex).__name__}: {str(ex)[:120]}"
+            if ocr_failed >= 5 and not rows:
+                break                # the engine is broken; don't spend the budget fetching more
             continue
         f = parse(lines)
         kinds[f["image_kind"]] = kinds.get(f["image_kind"], 0) + 1
@@ -205,10 +212,17 @@ def collect(budget_s: float = 150, ocr=None, fetch=None) -> Dict:
                      "sha1": hashlib.sha1(blob).hexdigest()[:16], "host": urlparse(c["url"]).netloc,
                      "reader_version": READER_VERSION})
     n = A.write_rows("reddit_images", rows, tag=False) if rows else 0
-    left = max(0, len(todo) - len(rows) - failed)
-    # an image host refusing the runner is "blocked" (shown in the weekly digest), not a failure of the night
-    status = "ok" if rows or not failed else "blocked"
-    detail = (f"{n} images read of {len(todo)} waiting" + (f", {failed} could not be fetched or read" if failed else "")
+    left = max(0, len(todo) - len(rows) - failed - ocr_failed)
+    # an image host refusing the runner is "blocked" (shown in the weekly digest); an OCR engine that fails on every
+    # image it got is "failed" (a health-check warning), so a broken reader can't hide behind "blocked"
+    if ocr_failed and not rows:
+        status = "failed"
+    elif ocr_failed:
+        status = "partial"
+    else:
+        status = "ok" if rows or not failed else "blocked"
+    detail = (f"{n} images read of {len(todo)} waiting" + (f", {failed} could not be fetched" if failed else "")
+              + (f", {ocr_failed} could not be read ({ocr_err})" if ocr_failed else "")
               + (f", {left} left for next run" if left else "")
               + ("; " + ", ".join(f"{k} {v}" for k, v in sorted(kinds.items())) if kinds else ""))
     A.log_run("reddit_images", n, status, time.time() - t0, detail)
