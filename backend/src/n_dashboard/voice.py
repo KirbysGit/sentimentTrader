@@ -254,9 +254,24 @@ def _news(start: pd.Timestamp) -> pd.DataFrame:
     return n
 
 
+def _early_close(day: pd.Timestamp) -> bool:
+    """NYSE's regular 1 PM closes: the day after Thanksgiving, Christmas Eve and July 3 (when they are trading days;
+    July 3 only when July 4 falls on a weekday). Fixed exchange rules, so no calendar package is needed."""
+    d = pd.Timestamp(day).normalize()
+    if d.month == 11 and d.weekday() == 4:
+        first_thu = pd.Timestamp(d.year, 11, 1) + pd.Timedelta(days=(3 - pd.Timestamp(d.year, 11, 1).weekday()) % 7)
+        return d == first_thu + pd.Timedelta(days=22)
+    if d.month == 12 and d.day == 24:
+        return True
+    if d.month == 7 and d.day == 3:
+        return pd.Timestamp(d.year, 7, 4).weekday() < 5
+    return False
+
+
 def _session_close(day: pd.Timestamp) -> pd.Timestamp:
-    """4 PM New York on `day`, in UTC."""
-    return pd.Timestamp(day.date()).tz_localize("America/New_York") + pd.Timedelta(hours=16)
+    """The session's closing time in New York (4 PM, or 1 PM on an early-close day), in UTC."""
+    hours = 13 if _early_close(day) else 16
+    return pd.Timestamp(day.date()).tz_localize("America/New_York") + pd.Timedelta(hours=hours)
 
 
 def stories(news: pd.DataFrame, sessions: pd.DatetimeIndex, moves: pd.DataFrame, att: pd.DataFrame,
@@ -383,7 +398,8 @@ def build_section() -> dict:
     # the market and its sub-markets
     spy = moves.loc["SPY"] if "SPY" in moves.index else None
     out["spy"] = {k: _num(spy.get(k)) for k in ("ret_1d", "ret_5d", "ret_20d")} if spy is not None else None
-    news3 = _news(_now() - pd.Timedelta(days=12))
+    news_all = _news(_now() - pd.Timedelta(days=12))   # stories() cuts at the previous close itself (a weekend spans >3 days)
+    news3 = news_all
     if not news3.empty:
         news3 = news3[news3["created_at"] > news3["created_at"].max() - pd.Timedelta(days=RECENT_DAYS)]
     hl = {}
@@ -470,7 +486,7 @@ def build_section() -> dict:
 
     # top stories, each paired with its stocks' moves
     known = set(sec) | small | set(FUNDS)
-    out["stories"] = stories(news3, sessions, moves, att, known) if len(sessions) >= 2 and not news3.empty else []
+    out["stories"] = stories(news_all, sessions, moves, att, known) if len(sessions) >= 2 and not news_all.empty else []
 
     # biggest moves of the session, and what came with them
     mv = []

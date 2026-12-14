@@ -125,3 +125,16 @@ def test_voice_without_social_or_news_still_shows_the_market(tmp_path, monkeypat
     v = V.build_section()
     assert v["attention"] == [] and v["stories"] == []
     assert v["spy"]["ret_1d"] is not None and any(x["key"] == "smallcap" for x in v["groups"])
+
+
+def test_session_close_knows_early_closes_and_weekend_news_counts():
+    assert V._session_close(pd.Timestamp("2026-11-27")).tz_convert("America/New_York").hour == 13   # day after Thanksgiving
+    assert V._session_close(pd.Timestamp("2026-12-24")).tz_convert("America/New_York").hour == 13
+    assert V._session_close(pd.Timestamp("2026-12-11")).tz_convert("America/New_York").hour == 16
+    # a Friday after-close headline belongs to Monday's session, even when it is more than 3 days old by Monday night
+    days = pd.DatetimeIndex(["2026-12-11", "2026-12-14"])
+    n = pd.DataFrame([{"id": "1", "created_at": pd.Timestamp("2026-12-11 22:00", tz="UTC"), "headline": "AAA signs a big deal",
+                       "summary": "", "source": "x", "syms": ["AAA"]}])
+    moves = pd.DataFrame({"ret_1d": [4.0, 0.0], "vs_spy_1d": [4.0, 0.0], "vs_spy_5d": [1.0, 0.0]}, index=["AAA", "SPY"])
+    st = V.stories(n, days, moves, pd.DataFrame(), {"AAA"})
+    assert st and st[0]["tickers"][0]["vs_spy_1d"] == 4.0 and not st[0]["pending"]
