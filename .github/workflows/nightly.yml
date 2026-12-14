@@ -190,6 +190,18 @@ jobs:
         if: always() && steps.pull.outcome == 'success'
         run: python scripts/ci/data_store.py push ${{ inputs.force_push && '--force' || '' }}
 
+      # The agent log's public half (src/n_dashboard/agent_log.py: counts and step names only, no holdings), so an
+      # agent without the data passphrase can read what happened: actions/artifacts?name=agent-digest
+      - name: Upload agent digest
+        if: always() && steps.pull.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-digest
+          path: backend/data/reports/agent_digest_public.json
+          retention-days: 30
+          if-no-files-found: ignore
+
       - name: Upload dashboard
         if: always() && steps.dash.outcome == 'success'
         continue-on-error: true
@@ -213,7 +225,7 @@ jobs:
           ALERT_SMTP_HOST: ${{ secrets.ALERT_SMTP_HOST }}
           ALERT_SMTP_PORT: ${{ secrets.ALERT_SMTP_PORT }}
         run: |
-          python3 -c "import sys; sys.path.insert(0, 'scripts/ci'); import watchdog as w; print(w.send_email('SentimentTrader: nightly run failed before collecting', 'The nightly run stopped before it could collect or check anything (install, secrets or data pull failed). Nothing ran tonight.\n\nRun: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}'))"
+          python3 -c "import sys; sys.path.insert(0, 'scripts/ci'); import watchdog as w; print(w.send_email('Scrip: nightly run failed before collecting', ['The run stopped before it could collect or check anything (install, secrets or data pull failed). Nothing ran tonight.', 'Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}'], '${{ github.repository }}'))"
 
   dashboard:
     # Publishes the site built above. Needs Settings > Pages > Source = "GitHub Actions" (once); until then this
