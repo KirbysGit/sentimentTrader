@@ -131,7 +131,7 @@ def test_watchdog_flags_missing_hung_and_early_death():
     assert W.assess(fake_api([ok_run], {"Pull data": "success", "Step results": "success"}), NOW) == []
     # red run whose own checks ran: they already emailed, the watchdog stays quiet
     assert W.assess(fake_api([{**ok_run, "conclusion": "failure"}], {"Step results": "failure"}), NOW) == []
-    old = {**ok_run, "created_at": "2026-12-08T04:10:00Z"}
+    old = {**ok_run, "created_at": "2026-12-07T04:10:00Z"}
     assert "no nightly run has started" in W.assess(fake_api([old]), NOW)[0]
     hung = {**ok_run, "status": "in_progress", "created_at": "2026-12-09T05:00:00Z"}
     assert "still" in W.assess(fake_api([hung]), NOW)[0]
@@ -148,9 +148,26 @@ def test_watchdog_waits_for_a_late_github_start():
     early = datetime(2026, 12, 10, 7, 7, tzinfo=timezone.utc)
     prev = {"id": 1, "created_at": "2026-12-09T07:41:00Z", "status": "completed", "conclusion": "failure"}
     assert W.assess(fake_api([prev], {"Step results": "failure"}), early) == []
-    # a full day later with still nothing new: that IS a missed night
-    late = datetime(2026, 12, 10, 17, 40, tzinfo=timezone.utc)
+    # long after the next slot with still nothing new: that IS a missed night
+    late = datetime(2026, 12, 11, 3, 0, tzinfo=timezone.utc)
     assert "no nightly run has started" in W.assess(fake_api([prev]), late)[0]
+
+
+def test_watchdog_waits_for_an_18_hour_late_start():
+    """Dec 15 2026: the watchdog ran at 13:29 UTC, 14 h after the Dec 14 23:17 slot; that night's nightly only started
+    at 16:49 UTC (17.5 h late) and succeeded. The watchdog must not call that a missed night."""
+    W = _watchdog()
+    now = datetime(2026, 12, 15, 13, 29, tzinfo=timezone.utc)
+    prev = {"id": 1, "created_at": "2026-12-14T10:45:01Z", "status": "completed", "conclusion": "success"}
+    assert W.assess(fake_api([prev], {"Step results": "success"}), now) == []
+
+
+def test_watchdog_checkout_has_the_email_module():
+    """Dec 15 2026: the sparse checkout held only scripts/ci, so the heads-up email died on 'No module named src'."""
+    wf = (backend.parent / ".github" / "workflows" / "nightly-watchdog.yml").read_text()
+    assert "backend/src/n_dashboard" in wf
+    src = (backend / "scripts" / "ci" / "watchdog.py").read_text()
+    assert "from src.n_dashboard import email_html" in src
 
 
 def test_paper_orders_too_late_is_a_warning_not_an_email(env):

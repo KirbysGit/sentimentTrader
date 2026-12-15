@@ -7,7 +7,7 @@ GitHub's API:
 
   * the scheduled nightly is disabled                    -> FAIL (and it tries to re-enable it)
   * no nightly run started for a scheduled time that is more than START_GRACE_HOURS old -> FAIL
-    (GitHub often starts scheduled runs 5-13 h late, and can start this watchdog late too, so a younger slot
+    (GitHub often starts scheduled runs 5-18 h late, and can start this watchdog late too, so a younger slot
     is not judged yet; the next day's watchdog covers it)
   * the newest run is still going after MAX_RUN_HOURS    -> FAIL
   * the newest run ended before its "Step results" step  -> FAIL (the run's own checks never ran)
@@ -32,7 +32,8 @@ WORKFLOW = "nightly.yml"
 KEEPALIVE = ("nightly.yml", "nightly-watchdog.yml")
 CRON_UTC = (23, 17)          # nightly.yml's schedule
 MAX_RUN_HOURS = 6
-START_GRACE_HOURS = 14       # GitHub starts the 23:17 schedule up to ~13 h late; a slot isn't "missed" before this
+START_GRACE_HOURS = 22       # GitHub starts the 23:17 schedule up to ~18 h late (Dec 15 2026: 17.5 h); a slot isn't
+                             # "missed" before this. Kept under 24 h so a truly skipped night is still caught next day.
 CHECK_STEP = "Step results"
 
 
