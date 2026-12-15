@@ -676,6 +676,29 @@ async function loadGitHubRuns(el) {
 }
 
 // ---------------------------------------------------------------- Performance
+/* The paper step's status codes (backend/src/h_trade/paper_trader.py, timing.py) in plain words: a short headline
+   for the tile and one sentence under it. Unknown codes fall back to the code with underscores turned into spaces. */
+const PAPER_STATUS = {
+  ok: ["Ran", "The paper step finished."],
+  rebalanced: ["Rebalanced", "Orders sent to match tonight's targets."],
+  rebalance_incomplete: ["Partly rebalanced", "Some orders went in; the rest are retried next run."],
+  hold: ["Holding", "Not a rebalance day and no exits due, so nothing was sent (rebalances are weekly)."],
+  exits_only: ["Exits only", "Only closing positions tonight; no new buys."],
+  exits_deferred: ["Exits not sent", "Outside the order window, so no closes went in; the exit rules are checked again next run."],
+  already_placed: ["Already sent", "Orders for this session were already sent by an earlier run, so nothing new."],
+  deferred: ["Waiting for the window", "Too close to (or past) the open; orders retry next run."],
+  stale_signals: ["Skipped: old signals", "Tonight's signals were out of date, so nothing was traded."],
+  loss_limit_tripped: ["Paused: loss limit", "The book's loss brake is on; nothing new until it clears."],
+  account_blocked: ["Account blocked", "Alpaca isn't accepting orders on the paper account."],
+  killed: ["Stopped", "Paper trading is switched off."], killed_manually: ["Stopped by hand", "Paper trading was switched off by hand."],
+};
+function paperRunWords(pr) {
+  if (!pr) return { head: "–", foot: "" };
+  const [head, why] = PAPER_STATUS[pr.status] || [String(pr.status ?? "–").replace(/_/g, " "), ""];
+  const mode = pr.mode === "dry_run" ? "Dry run, no orders sent" : pr.mode === "paper" ? "Alpaca paper" : pr.mode === "spy_hold" ? "Holding SPY" : String(pr.mode || "").replace(/_/g, " ");
+  const n = int(pr.orders || 0);
+  return { head, foot: `${why}${why ? " " : ""}${mode}${mode ? ", " : ""}${n} order${n === "1" ? "" : "s"} this run.` };
+}
 function pagePerformance(root) {
   const e = equitySeries(), last = e.last || {};
   const sh = DATA.shadow || [];
@@ -688,7 +711,7 @@ function pagePerformance(root) {
       ${statTile("Book value", cnt(last.book_value, "money"), `<span class="${tone(last["book_return_%"])}">${sgn(last["book_return_%"])}</span> total`)}
       ${statTile("SPY, same period", cnt(last["spy_return_%"], "pct"), "the bar to beat")}
       ${statTile("Book minus SPY", cnt(last["book_vs_spy_%"], "pts"), "positive = beating the index", tone(last["book_vs_spy_%"]))}
-      ${statTile("Last paper run", pr ? esc(String(pr.status ?? "–")) : "–", pr ? `${esc(pr.mode ?? "")} · ${int(pr.orders || 0)} orders` : "")}
+      ${(() => { const w = paperRunWords(pr); return statTile("Last paper run", esc(w.head), esc(w.foot)); })()}
     </div>
     <div class="grid g2" style="margin-top:16px">
       <div class="card"><h2>Return since start</h2><p class="sub">%, book and SPY</p><div id="c1"></div></div>
