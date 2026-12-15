@@ -6,9 +6,10 @@ failed). This runs separately, once a day in the early afternoon New York time, 
 GitHub's API:
 
   * the scheduled nightly is disabled                    -> FAIL (and it tries to re-enable it)
-  * no nightly run started for a scheduled time that is more than START_GRACE_HOURS old -> FAIL
-    (GitHub often starts scheduled runs 5-13 h late, and can start this watchdog late too, so a younger slot
-    is not judged yet; the next day's watchdog covers it)
+  * no nightly run started for one of the last SLOTS_CHECKED scheduled times that are more than START_GRACE_HOURS
+    old -> FAIL. Each slot is checked on its own (a run counts for a slot if it started within the 24 h after it),
+    so a skipped night can't hide behind a later good run. GitHub often starts scheduled runs 5-18 h late, and
+    can start this watchdog late too, so a younger slot is not judged yet; the next day's watchdog covers it.
   * the newest run is still going after MAX_RUN_HOURS    -> FAIL
   * the newest run ended before its "Step results" step  -> FAIL (the run's own checks never ran)
 Anything else (including a red run whose own checks DID run and already emailed) is left alone.
@@ -32,7 +33,9 @@ WORKFLOW = "nightly.yml"
 KEEPALIVE = ("nightly.yml", "nightly-watchdog.yml")
 CRON_UTC = (23, 17)          # nightly.yml's schedule
 MAX_RUN_HOURS = 6
-START_GRACE_HOURS = 14       # GitHub starts the 23:17 schedule up to ~13 h late; a slot isn't "missed" before this
+START_GRACE_HOURS = 22       # GitHub starts the 23:17 schedule up to ~18 h late (Dec 15 2026: 17.5 h); a slot isn't
+                             # "missed" before this. Kept under 24 h so a truly skipped night is still caught next day.
+SLOTS_CHECKED = 2            # this watchdog runs once a day, sometimes late or skipped: look at 2 slots each time
 CHECK_STEP = "Step results"
 
 
@@ -58,10 +61,15 @@ def assess(api: Callable[[str], dict], now: Optional[datetime] = None) -> List[s
         return problems + ["no nightly run has ever started"]
     newest = max(runs, key=lambda r: r["created_at"])
     started = _ts(newest["created_at"])
+    starts = [_ts(r["created_at"]) for r in runs]
+    for k in range(SLOTS_CHECKED - 1, -1, -1):          # oldest first
+        slot = due - timedelta(days=k)
+        lo, hi = slot - timedelta(minutes=30), slot + timedelta(hours=24) - timedelta(minutes=30)
+        if not any(lo <= t < hi for t in starts):
+            hrs = (now - slot).total_seconds() / 3600
+            problems.append(f"no nightly run has started for the {slot:%b %d %H:%M} UTC schedule ({hrs:.0f} h ago); "
+                            f"the last one started {started:%b %d %H:%M} UTC")
     if started < due - timedelta(minutes=30):
-        hrs = (now - due).total_seconds() / 3600
-        problems.append(f"no nightly run has started since the {due:%b %d %H:%M} UTC schedule ({hrs:.0f} h ago); "
-                        f"the last one started {started:%b %d %H:%M} UTC")
         return problems
     if newest["status"] != "completed":
         if now - started > timedelta(hours=MAX_RUN_HOURS):

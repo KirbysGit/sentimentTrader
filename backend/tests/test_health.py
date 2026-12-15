@@ -125,20 +125,34 @@ def fake_api(runs, steps=None, state="active"):
 NOW = datetime(2026, 12, 9, 17, 40, tzinfo=timezone.utc)
 
 
+# earlier nights' runs (Dec 6 and Dec 7 slots, both late starts), so only the run under test decides
+HIST = [{"id": 90, "created_at": "2026-12-07T09:00:00Z", "status": "completed", "conclusion": "success"},
+        {"id": 91, "created_at": "2026-12-08T10:00:00Z", "status": "completed", "conclusion": "success"}]
+
+
 def test_watchdog_flags_missing_hung_and_early_death():
     W = _watchdog()
     ok_run = {"id": 1, "created_at": "2026-12-09T04:10:00Z", "status": "completed", "conclusion": "success"}
-    assert W.assess(fake_api([ok_run], {"Pull data": "success", "Step results": "success"}), NOW) == []
+    assert W.assess(fake_api(HIST + [ok_run], {"Pull data": "success", "Step results": "success"}), NOW) == []
     # red run whose own checks ran: they already emailed, the watchdog stays quiet
-    assert W.assess(fake_api([{**ok_run, "conclusion": "failure"}], {"Step results": "failure"}), NOW) == []
-    old = {**ok_run, "created_at": "2026-12-08T04:10:00Z"}
+    assert W.assess(fake_api(HIST + [{**ok_run, "conclusion": "failure"}], {"Step results": "failure"}), NOW) == []
+    old = {**ok_run, "created_at": "2026-12-05T04:10:00Z"}
     assert "no nightly run has started" in W.assess(fake_api([old]), NOW)[0]
     hung = {**ok_run, "status": "in_progress", "created_at": "2026-12-09T05:00:00Z"}
-    assert "still" in W.assess(fake_api([hung]), NOW)[0]
+    assert "still" in W.assess(fake_api(HIST + [hung]), NOW)[0]
     died = {**ok_run, "conclusion": "failure"}
-    p = W.assess(fake_api([died], {"Install": "success", "Pull data": "failure", "Step results": "skipped"}), NOW)
+    p = W.assess(fake_api(HIST + [died], {"Install": "success", "Pull data": "failure", "Step results": "skipped"}), NOW)
     assert "before its own checks" in p[0] and "Pull data" in p[0]
-    assert "disabled" in W.assess(fake_api([ok_run], {"Step results": "success"}, state="disabled_inactivity"), NOW)[0]
+    assert "disabled" in W.assess(fake_api(HIST + [ok_run], {"Step results": "success"},
+                                           state="disabled_inactivity"), NOW)[0]
+
+
+def test_watchdog_a_skipped_night_cannot_hide_behind_a_later_good_run():
+    """Codex review of PR 53: the Dec 7 slot never ran, the Dec 8 one did. Checking only the newest run would pass."""
+    W = _watchdog()
+    later = {"id": 2, "created_at": "2026-12-09T08:00:00Z", "status": "completed", "conclusion": "success"}
+    p = W.assess(fake_api([HIST[0], later], {"Step results": "success"}), datetime(2026, 12, 10, 1, 0, tzinfo=timezone.utc))
+    assert len(p) == 1 and "Dec 07 23:17" in p[0]
 
 
 def test_watchdog_waits_for_a_late_github_start():
@@ -147,10 +161,28 @@ def test_watchdog_waits_for_a_late_github_start():
     W = _watchdog()
     early = datetime(2026, 12, 10, 7, 7, tzinfo=timezone.utc)
     prev = {"id": 1, "created_at": "2026-12-09T07:41:00Z", "status": "completed", "conclusion": "failure"}
-    assert W.assess(fake_api([prev], {"Step results": "failure"}), early) == []
-    # a full day later with still nothing new: that IS a missed night
-    late = datetime(2026, 12, 10, 17, 40, tzinfo=timezone.utc)
+    assert W.assess(fake_api(HIST + [prev], {"Step results": "failure"}), early) == []
+    # long after the next slot with still nothing new: that IS a missed night
+    late = datetime(2026, 12, 11, 3, 0, tzinfo=timezone.utc)
     assert "no nightly run has started" in W.assess(fake_api([prev]), late)[0]
+
+
+def test_watchdog_waits_for_an_18_hour_late_start():
+    """Dec 15 2026: the watchdog ran at 13:29 UTC, 14 h after the Dec 14 23:17 slot; that night's nightly only started
+    at 16:49 UTC (17.5 h late) and succeeded. The watchdog must not call that a missed night."""
+    W = _watchdog()
+    now = datetime(2026, 12, 15, 13, 29, tzinfo=timezone.utc)
+    runs = [{"id": i, "created_at": c, "status": "completed", "conclusion": "success"}
+            for i, c in enumerate(["2026-12-13T10:00:11Z", "2026-12-14T10:45:01Z"])]
+    assert W.assess(fake_api(runs, {"Step results": "success"}), now) == []
+
+
+def test_watchdog_checkout_has_the_email_module():
+    """Dec 15 2026: the sparse checkout held only scripts/ci, so the heads-up email died on 'No module named src'."""
+    wf = (backend.parent / ".github" / "workflows" / "nightly-watchdog.yml").read_text()
+    assert "backend/src/n_dashboard" in wf
+    src = (backend / "scripts" / "ci" / "watchdog.py").read_text()
+    assert "from src.n_dashboard import email_html" in src
 
 
 def test_paper_orders_too_late_is_a_warning_not_an_email(env):
