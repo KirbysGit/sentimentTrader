@@ -45,8 +45,10 @@ left out because it has no set direction.
 **Pass bar**: 6 tests (5 families + combined), so t >= 2.13 (Bonferroni at 10% family-wise, `evaluate.pass_bar(6)`),
 in the expected direction (either direction for attention). Compare: about t 3.0 for the ~85 separate tests today.
 
-Engagement in heat members is **point-in-time**: the first stored observation of each post (`target20.first_seen_engagement`),
-never the highest number seen later. Counts and spread use every post.
+Engagement in heat members is **point-in-time**: the first stored observation of each post from a live run
+(`target20.first_seen_engagement`), never the highest number seen later. All four heat members are recomputed this
+way. A count first seen after the entry open, never stored, or only in an Arctic Shift archive copy (no capture time
+is kept) is unknown; the post still counts for mentions and spread. Archive copies appear only in a sensitivity row.
 
 Members planned for after the freeze (not in this registration): first mentions by new authors and
 "quiet spread" (new subreddits while the name is not among the loudest), and talk before the first headline (spread);
@@ -67,3 +69,7 @@ author track records, newcomer share and euphoria posts (heat); insider cluster 
 ## Change log
 
 - 2026-12-15: written. Target, universe, benchmark, families, members, signs and pass bar as above.
+- 2026-12-15 (before any result was read; the first research run was cancelled unread): code review found that two
+  heat members still used max-ever engagement, archive copies were treated as captured at posting time, an empty
+  point-in-time set fell back to stored values, and delisted names' last real day kept a 20-day label. All four fixed;
+  the rules above now say so. Target, families, members, signs and bar unchanged.

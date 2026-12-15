@@ -34,8 +34,37 @@ def test_pit_posts_drops_unknown_and_late_observations():
     first = pd.DataFrame({"post_id": ["a", "b"], "engagement": [16.0, 3.0], "via": ["live", "live"],
                           "obs_utc": pd.to_datetime(["2026-11-02T23:00Z", "2026-11-05T23:00Z"], utc=True)})
     r, info = T.pit_posts(reddit, first, cal)
-    assert list(r["post_id"]) == ["a"] and r["engagement"].iloc[0] == 16.0
+    e = r.set_index("post_id")["engagement"]
+    assert len(r) == 3                                   # every post still counts for mentions / spread
+    assert e["a"] == 16.0 and np.isnan(e["b"]) and np.isnan(e["c"])
     assert info["no_observation"] == 1 and info["observed_after_entry"] == 1
+
+
+def test_archive_copies_only_in_sensitivity_and_live_wins(tmp_path):
+    _write(tmp_path / "2026" / "11" / "02" / "reddit_posts_archive_20261102.csv",
+           [{"id": "a", "created_at": "2026-11-02T15:00:00+00:00", "score": 3, "num_comments": 0},
+            {"id": "z", "created_at": "2026-11-02T15:00:00+00:00", "score": 8, "num_comments": 0}])
+    _write(tmp_path / "2026" / "11" / "02" / "reddit_posts_20261102_230000.csv",
+           [{"id": "a", "created_at": "2026-11-02T15:00:00+00:00", "score": 40, "num_comments": 0}])
+    f = T.first_seen_engagement(tmp_path).set_index("post_id")
+    assert f.loc["a", "via"] == "live" and f.loc["a", "engagement"] == 40
+    cal = pd.bdate_range("2026-11-02", periods=6)
+    reddit = pd.DataFrame({"post_id": ["a", "z"], "ticker": ["X", "Y"], "engagement": [1e4, 1e4],
+                           "created_at": pd.to_datetime(["2026-11-02T15:00Z"] * 2, utc=True),
+                           "decision_day": [cal[0]] * 2})
+    strict, _ = T.pit_posts(reddit, f.reset_index(), cal)
+    loose, _ = T.pit_posts(reddit, f.reset_index(), cal, archive=True)
+    assert np.isnan(strict.set_index("post_id").loc["z", "engagement"])
+    assert loose.set_index("post_id").loc["z", "engagement"] == 8
+
+
+def test_no_pit_data_blanks_engagement_features_instead_of_falling_back():
+    feats = pd.DataFrame({"date": pd.to_datetime(["2026-03-02"] * 2), "ticker": ["A", "B"],
+                          "crowd.top_post_5d": [9.0, 1.0], "crowd.new_subs_3d": [1.0, 0.0],
+                          "nlp_meme.reddit_hype_5d": [0.4, 0.1]})
+    out = T._swap_crowd(feats, {})
+    assert out["crowd.top_post_5d"].isna().all() and out["nlp_meme.reddit_hype_5d"].isna().all()
+    assert list(out["crowd.new_subs_3d"]) == [1.0, 0.0]
 
 
 def test_size_excess_blanks_exits_inside_holdout():
@@ -98,7 +127,7 @@ def test_run_end_to_end_on_synthetic_small_caps(monkeypatch, tmp_path):
                          "price.mom_12_1": rng.normal(), "price.ret_20d": rng.normal()})
     feats = pd.DataFrame(rows)
     monkeypatch.setattr(SE, "run", lambda **k: {"feats": feats, "open": op, "spy": op["SPY"], "iwm": op["IWM"],
-                                                 "last_real": pd.Series(dtype="datetime64[ns]")})
+                                                 "last_real": pd.Series({"S3": pd.Timestamp("2026-06-01")})})
     posts = pd.DataFrame({"post_id": ["p1", "p2"], "ticker": ["S1", "S2"], "subreddit": ["wsb", "stocks"],
                           "created_at": pd.to_datetime(["2026-03-02T15:00Z", "2026-03-03T15:00Z"], utc=True),
                           "decision_day": pd.to_datetime(["2026-03-02", "2026-03-03"]), "engagement": [900.0, 5.0],
@@ -113,4 +142,6 @@ def test_run_end_to_end_on_synthetic_small_caps(monkeypatch, tmp_path):
     assert "20-day crowd target" in res["report"]
     assert set(res["families"]["score"]) >= {"heat", "spread", "attention", "price_context", T.COMBINED}
     assert (tmp_path / "latest.md").exists()
-    assert res["pit_info"]["kept"] == 2
+    assert res["y"].loc[res["y"].index >= "2026-06-01", "S3"].isna().all()   # can't enter on/after its last real day
+    assert res["y"].loc[res["y"].index < "2026-05-01", "S3"].notna().any()
+    assert res["pit_info"]["engagement_known"] == 1      # p2's only copy is from the archive (no capture time)
