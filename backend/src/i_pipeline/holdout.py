@@ -267,10 +267,12 @@ def final_test(force: bool = False, feats: Optional[pd.DataFrame] = None, today:
     if changes:
         lines += [f"**The procedure changed {len(changes)} time(s) during the window**, so this tests a mix of versions:", ""]
         lines += [f"* {c['at']}: {c['changed']}" for c in changes] + [""]
-    lines += ["| strategy | weeks | annual excess vs SPY % | t | hit rate % |", "|---|---|---|---|---|"]
+    lines += ["| strategy | weeks | annual excess vs SPY % | t | hit rate % | worst month | worst month excess % |",
+              "|---|---|---|---|---|---|---|"]
     for r in rows:
         lines.append(f"| {r.get('strategy')} | {r.get('weeks', '')} | {r.get('annual_excess_%', float('nan')):.2f} | "
-                     f"{r.get('t_stat', float('nan')):.2f} | {r.get('hit_rate_%', float('nan')):.0f} |")
+                     f"{r.get('t_stat', float('nan')):.2f} | {r.get('hit_rate_%', float('nan')):.0f} | "
+                     f"{r.get('worst_month', '')} | {r.get('worst_month_excess_%', float('nan')):.2f} |")
     lines += ["", f"Combined model beats {pct:.0f}% of random 10-stock portfolios on the same weeks.", ""]
     final_report_path.write_text("\n".join(lines), encoding="utf-8")
     print(f"  wrote {final_result_path} and {final_report_path}")
