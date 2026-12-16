@@ -107,7 +107,16 @@ def test_preregistered_families_are_frozen():
     # a change here is a change to the pre-registration: date it in docs/TARGET_20D_PREREG.md first.
     assert T.HORIZON == 20 and T.LABEL == "y_excess_20d"
     assert {k: v["direction"] for k, v in T.FAMILIES.items()} == {
-        "heat": -1, "spread": 1, "attention": 0, "news_reaction": 1, "price_context": 1}
+        "heat": -1, "attention": 0, "news_reaction": 1, "price_context": 1}
+    assert T.FAMILIES["heat"]["style"] == "flag"
+    assert {"crowd.new_subs_3d", "crowd.sub_breadth_3d"} <= set(T.FAMILIES["heat"]["members"])
+
+
+def test_flag_marks_top_tenth_of_positive_values():
+    w = pd.DataFrame([list(range(1, 31)) + [0.0, np.nan]], index=[pd.Timestamp("2026-01-05")])
+    f = T._flag(w).iloc[0]
+    assert f.iloc[29] == 1.0 and f.iloc[26] == 1.0 and f.iloc[25] == 0.0
+    assert f.iloc[30] == 0.0 and np.isnan(f.iloc[31])
 
 
 def test_run_end_to_end_on_synthetic_small_caps(monkeypatch, tmp_path):
@@ -140,7 +149,7 @@ def test_run_end_to_end_on_synthetic_small_caps(monkeypatch, tmp_path):
     monkeypatch.setattr(T, "out_dir", tmp_path)
     res = T.run(save=True, verbose=False, fetch=False)
     assert "20-day crowd target" in res["report"]
-    assert set(res["families"]["score"]) >= {"heat", "spread", "attention", "price_context", T.COMBINED}
+    assert set(res["families"]["score"]) >= {"heat", "attention", "price_context", T.COMBINED}
     assert (tmp_path / "latest.md").exists()
     assert res["y"].loc[res["y"].index >= "2026-06-01", "S3"].isna().all()   # can't enter on/after its last real day
     assert res["y"].loc[res["y"].index < "2026-05-01", "S3"].notna().any()

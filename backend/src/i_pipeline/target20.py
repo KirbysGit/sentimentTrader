@@ -41,12 +41,13 @@ out_dir = paths.pipeline_dir / "target20"
 
 # Pre-registered 2026-12-15 (docs/TARGET_20D_PREREG.md). member sign: +1 means "more of this = more of the family".
 # family direction: the expected sign of the family score vs the 20-day label; 0 = not set in advance (two-sided).
+# Amended 2026-12-16 (Colin): spread joins heat as a fade, and heat is a top-10% FLAG ("style": "flag"): for each member,
+# 1 when the stock is in the top 10% of that day's names with a positive value, else 0; the family is the share of its
+# members that flag. The pre-holdout run behind this change is therefore in-sample for heat; only the holdout tests it.
 FAMILIES: Dict[str, Dict] = {
-    "heat": {"direction": -1, "why": "viral peaks and loud meme talk fade over weeks",
+    "heat": {"direction": -1, "style": "flag", "why": "viral peaks, loud meme talk and fast spread mark a top that fades",
              "members": {"crowd.top_post_5d": 1, "crowd.viral_meme_5d": 1, "crowd.meme_x_accel": 1,
-                         "nlp_meme.reddit_hype_5d": 1}},
-    "spread": {"direction": 1, "why": "talk reaching new communities before the crowd piles in",
-               "members": {"crowd.new_subs_3d": 1, "crowd.sub_breadth_3d": 1}},
+                         "nlp_meme.reddit_hype_5d": 1, "crowd.new_subs_3d": 1, "crowd.sub_breadth_3d": 1}},
     "attention": {"direction": 0, "why": "plain attention level; direction not set in advance",
                   "members": {"reddit.mentions_z20": 1, "reddit.mention_share": 1, "crowd.posts_accel": 1,
                               "price.volume_z20": 1}},
@@ -55,7 +56,9 @@ FAMILIES: Dict[str, Dict] = {
     "price_context": {"direction": 1, "why": "control: 12-1 momentum up, last month's move reverses",
                       "members": {"price.mom_12_1": 1, "price.ret_20d": -1}},
 }
-COMBINED = "combined"   # sum of families with a set direction, each times its direction
+COMBINED = "combined"   # mean of the families with a set direction (each rank-z scored), each times its direction
+FLAG_PCT = 0.90         # top 10%, the same cut as the viral_top lead
+FLAG_MIN_NAMES = 20
 
 
 # ---- 1. first-seen (point-in-time) engagement -------------------------------------------------------------------
@@ -164,13 +167,23 @@ def _rank_z(w: pd.DataFrame) -> pd.DataFrame:
     return r.sub(r.mean(axis=1), axis=0).div(r.std(axis=1).replace(0, np.nan), axis=0)
 
 
+def _flag(w: pd.DataFrame) -> pd.DataFrame:
+    """1.0 in the top (1 - FLAG_PCT) of the day's names with a positive value, 0.0 otherwise; NaN where missing."""
+    x = w.where(w > 0)
+    r = x.rank(axis=1, pct=True)
+    n = x.notna().sum(axis=1)
+    f = ((r >= FLAG_PCT) & n.ge(FLAG_MIN_NAMES).to_numpy()[:, None]).astype(float)
+    return f.where(w.notna())
+
+
 def family_scores(feats: pd.DataFrame, families: Dict[str, Dict] = FAMILIES) -> Dict[str, pd.DataFrame]:
     """{family: wide frame}: equal-weighted mean of the members' daily rank z-scores (member signs applied), over the
     members that have a value for that stock that day. Plus COMBINED from the families with a set direction."""
     from .evaluate import to_wide
     out = {}
     for fam, spec in families.items():
-        zs = [s * _rank_z(to_wide(feats, f)) for f, s in spec["members"].items() if f in feats.columns and feats[f].notna().any()]
+        conv = _flag if spec.get("style") == "flag" else _rank_z
+        zs = [conv(s * to_wide(feats, f)) for f, s in spec["members"].items() if f in feats.columns and feats[f].notna().any()]
         if not zs:
             continue
         stack = np.stack([z.reindex_like(zs[0]).to_numpy() for z in zs])
@@ -180,6 +193,7 @@ def family_scores(feats: pd.DataFrame, families: Dict[str, Dict] = FAMILIES) -> 
         out[fam] = pd.DataFrame(mean, index=zs[0].index, columns=zs[0].columns)
     directed = [(out[f], families[f]["direction"]) for f in out if families[f]["direction"] != 0]
     if directed:
+        directed = [(_rank_z(w), d) for w, d in directed]   # flag shares and z-means on one scale
         base = directed[0][0]
         acc = sum(d * w.reindex_like(base).fillna(0.0) for w, d in directed)
         have = sum(w.reindex_like(base).notna().astype(int) for w, _ in directed)
@@ -370,7 +384,8 @@ def run(save: bool = True, verbose: bool = True, fetch: bool = True) -> Dict:
            _md(viral, 2) if len(viral) else "No viral-peak events.\n",
            "## 2. Family scores vs the 20-day target\n",
            f"Pass bar t >= {fam['pass_bar'].iloc[0]:.2f} ({len(fam)} tests: {len(fam) - 1} families + combined). "
-           f"{len(passing)} pass. Directions were set before this run.\n" if len(fam) else "No family scores.\n",
+           f"{len(passing)} pass. Heat (flag, incl. spread) and combined were amended on 2026-12-16 after the first "
+           "pre-holdout run, so on this sample they are in-sample; only the holdout tests them fairly.\n" if len(fam) else "No family scores.\n",
            _md(fam, 3) if len(fam) else "",
            "## Members (diagnostics only, never tested on their own)\n", _md(mem, 3) if len(mem) else ""]
     report = "\n".join(md)

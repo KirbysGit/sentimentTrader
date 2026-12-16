@@ -28,21 +28,22 @@ For every tradable stock on decision day D:
 ## Families (how features combine toward it)
 
 Members are existing features (feature freeze); each is turned into a daily rank z-score, signs applied, and averaged
-with equal weight into its family. Members are never tested on their own. Directions are the expected sign of the
+with equal weight into its family. **Heat is a flag family** (amended 2026-12-16): each member is 1 when the stock is
+in the top 10% of that day's names with a positive value (at least 20 such names), else 0, and the family is the
+share of its members that flag. Members are never tested on their own. Directions are the expected sign of the
 family against the 20-day target.
 
 | Family | Members (sign) | Expected direction | Why |
 |---|---|---|---|
-| heat | crowd.top_post_5d (+), crowd.viral_meme_5d (+), crowd.meme_x_accel (+), nlp_meme.reddit_hype_5d (+) | **-** | viral peaks and loud meme talk fade over weeks |
-| spread | crowd.new_subs_3d (+), crowd.sub_breadth_3d (+) | **+** | talk reaching new communities before the crowd piles in |
+| heat (flag) | crowd.top_post_5d, crowd.viral_meme_5d, crowd.meme_x_accel, nlp_meme.reddit_hype_5d, crowd.new_subs_3d, crowd.sub_breadth_3d | **-** | viral peaks, loud meme talk and fast spread mark a top that fades |
 | attention | reddit.mentions_z20 (+), reddit.mention_share (+), crowd.posts_accel (+), price.volume_z20 (+) | either (two-sided) | no prior direction |
 | news_reaction | reaction.news_shrug_5d (+), reaction.volume_shrug (+) | **+** | news the market shrugged at is under-priced |
 | price_context | price.mom_12_1 (+), price.ret_20d (-) | **+** | control: momentum up, last month's move reverses |
 
-**Combined score** = (- heat + spread + news_reaction + price_context) / 4, each family's daily z-score; attention is
+**Combined score** = (- heat + news_reaction + price_context) / 3, each family rank-z scored per day; attention is
 left out because it has no set direction.
 
-**Pass bar**: 6 tests (5 families + combined), so t >= 2.13 (Bonferroni at 10% family-wise, `evaluate.pass_bar(6)`),
+**Pass bar**: 5 tests (4 families + combined), so t >= 2.05 (Bonferroni at 10% family-wise, `evaluate.pass_bar(5)`),
 in the expected direction (either direction for attention). Compare: about t 3.0 for the ~85 separate tests today.
 
 Engagement in heat members is **point-in-time**: the first stored observation of each post from a live run
@@ -73,3 +74,11 @@ author track records, newcomer share and euphoria posts (heat); insider cluster 
   heat members still used max-ever engagement, archive copies were treated as captured at posting time, an empty
   point-in-time set fell back to stored values, and delisted names' last real day kept a 20-day label. All four fixed;
   the rules above now say so. Target, families, members, signs and bar unchanged.
+- 2026-12-16 (Colin's choice, made **after** reading the first pre-holdout run, Actions run 49664484129): spread
+  (new_subs_3d, sub_breadth_3d) moves into heat, because more spread went with *worse* 20-day returns (family t -2.3,
+  the wrong way for "+"), matching the earlier small-cap finding that spread did not hold up; and heat becomes a
+  top-10% flag family, because the viral-peak effect is an event (top 10%: t -4.2 at 20 days) while the heat gradient
+  was weak (t -1.6). Combined becomes (- heat + news_reaction + price_context) / 3; 5 tests, bar t 2.05. These
+  changes were chosen on the pre-holdout sample, so pre-holdout results for heat and combined are now **in-sample**;
+  the holdout (never looked at) is the real test. News reaction and price context also went the wrong way and were
+  left unchanged on purpose: one look at 14 months is not enough to flip every sign.
