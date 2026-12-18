@@ -286,4 +286,4 @@ def run(fetch: bool = False, save: bool = True, verbose: bool = True, feature_st
     if save and len(surv):
         surv.to_csv(out_dir / f"survivorship_{now}.csv", index=False)
     return {"report": report, "tests": tests, "events": ev, "priors": pri, "universe": uni, "survivorship": surv,
-            "feats": feats, "lead_events": events, "open": op, "spy": spy, "iwm": iwm}
+            "feats": feats, "lead_events": events, "open": op, "spy": spy, "iwm": iwm, "last_real": last_real}
