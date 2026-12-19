@@ -470,15 +470,18 @@ def email_model(a: pd.DataFrame, site_url: str = "", today: Optional[pd.Timestam
     today = (today or pd.Timestamp.now()).normalize()
     do = {}
     for it in (coach or {}).get("items") or []:
-        if it.get("do") and it.get("kind") in ("big_move", "concentration"):
-            do.setdefault((it["ticker"], it["kind"]), it["do"])
+        if it.get("do") and it.get("kind") == "big_move":
+            do.setdefault((it["ticker"], "big_move"), it["do"])
+        elif it.get("do") and it.get("kind") == "concentration":     # one card per sector: key by the sector's name
+            do.setdefault((str(it.get("id", ""))[len("conc:"):], "concentration"), it["do"])
     conc, moves = [], []
     for r in a.itertuples():
         if r.kind == "concentration":
             m = CONC.match(str(r.detail))
             row = ({"key": m.group(2), "value": f"{m.group(3)}%", "note": f"{m.group(1)}, above your {m.group(4)}% limit, funds looked through"}
                    if m else {"key": "Your account", "value": "", "note": r.detail})
-            d_ = next((v for (t, k), v in do.items() if k == "concentration"), None)
+            # only the card for this same sector; a theme alert (or an unmatched one) gets no instruction
+            d_ = do.get((m.group(2), "concentration")) if m and m.group(1) == "sector" else None
             if d_:
                 row["note"] += ". " + d_
             conc.append(row)

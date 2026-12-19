@@ -195,3 +195,19 @@ def test_every_card_says_what_to_do_and_the_email_carries_it(monkeypatch):
     assert "Do: " in row["note"] and "Today: ALAB" in m["lead"]
     calm = C.build(_section({"AAA": 5.0, "FUND": 95.0}, {"AAA": "Energy", "FUND": "Funds"}))
     assert calm["today"].startswith("No action needed today") or any(i["tone"] == "warn" for i in calm["items"])
+
+
+def test_email_matches_concentration_advice_to_its_own_sector():
+    from src.n_dashboard import holdings as H
+    co = {"items": [{"id": "conc:Energy", "kind": "concentration", "ticker": "ACCOUNT", "do": "Do: trim Energy."},
+                    {"id": "conc:Information Technology", "kind": "concentration", "ticker": "ACCOUNT", "do": "Do: trim IT."}],
+          "today": "x"}
+    al = pd.DataFrame([
+        {"ticker": "ACCOUNT", "kind": "concentration", "level": "WARN",
+         "detail": "sector Information Technology is 58% of the account (funds looked through), above 40%"},
+        {"ticker": "ACCOUNT", "kind": "concentration", "level": "WARN",
+         "detail": "theme Semiconductors is 30% of the account (funds looked through), above 25%"}])
+    rows = H.email_model(al, "https://x/", pd.Timestamp("2026-12-19"), coach=co)["sections"][0]["rows"]
+    it, semi = (next(r for r in rows if r["key"] == k) for k in ("Information Technology", "Semiconductors"))
+    assert "Do: trim IT." in it["note"] and "Energy" not in it["note"]
+    assert "Do:" not in semi["note"]
