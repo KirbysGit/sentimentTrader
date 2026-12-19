@@ -70,7 +70,7 @@ def main(argv=None) -> int:
     from src.n_dashboard import holdings
     if a.email:
         try:
-            print("holdings email: " + holdings.send_email(alerts, site_url()))
+            print("holdings email: " + holdings.send_email(alerts, site_url(), coach=(d.get("holdings") or {}).get("coach")))
         except Exception as ex:
             print(f"::warning::holdings email failed: {type(ex).__name__}: {str(ex)[:200]}")
     if alerts:   # every heads-up (emailed or not) -> the agent log, private (inside the encrypted snapshot only)
