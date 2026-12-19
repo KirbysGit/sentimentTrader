@@ -505,3 +505,5 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); 
 .c-grp .lbl { font-size: 11.5px; color: var(--ink-3); width: 100%; font-family: var(--mono, ui-monospace, monospace); }
 @media (prefers-reduced-motion: reduce) { .coach { transition: none; transform: none; } }
 @media (max-width: 640px) { .coach-btn { padding: 5px 8px; } }
+.coach .c-today { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 8px; font-size: 13.5px; line-height: 1.5; }
+.coach .c-today b { display: block; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--accent); margin-bottom: 2px; }

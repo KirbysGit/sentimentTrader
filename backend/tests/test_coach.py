@@ -180,3 +180,34 @@ def test_account_name_number_header():
     csv = "Account Name/Number,Symbol,Description,Quantity,Last Price,Current Value,Cost Basis Total\nROTH IRA,AAA,A CO,1,$10,$10.00,$5.00\n"
     h = H.parse_fidelity(csv)
     assert h.loc[0, "taxable_%"] == 0 and h.loc[0, "export_price"] == 10
+
+
+def test_every_card_says_what_to_do_and_the_email_carries_it(monkeypatch):
+    from src.n_dashboard import holdings as H
+    monkeypatch.setattr(C, "price_history", lambda t, lookup=False: {"ALAB": _series(seed=4, tail=[0.05] * 5)})
+    al = [{"ticker": "ALAB", "kind": "big_move", "level": "WARN", "detail": "+25.2% vs SPY over 5 days"}]
+    co = C.build(_section({"ALAB": 4.0, "FUND": 96.0}, {"ALAB": "Information Technology", "FUND": "Funds"}, alerts=al))
+    card = next(i for i in co["items"] if i["kind"] == "big_move")
+    assert "of your account. Do: " in card["do"] and "$" in card["do"]
+    assert co["today"].startswith("ALAB jumped")
+    m = H.email_model(pd.DataFrame(al), "https://x/", pd.Timestamp("2026-12-19"), coach=co)
+    row = m["sections"][0]["rows"][0]
+    assert "Do: " in row["note"] and "Today: ALAB" in m["lead"]
+    calm = C.build(_section({"AAA": 5.0, "FUND": 95.0}, {"AAA": "Energy", "FUND": "Funds"}))
+    assert calm["today"].startswith("No action needed today") or any(i["tone"] == "warn" for i in calm["items"])
+
+
+def test_email_matches_concentration_advice_to_its_own_sector():
+    from src.n_dashboard import holdings as H
+    co = {"items": [{"id": "conc:Energy", "kind": "concentration", "ticker": "ACCOUNT", "do": "Do: trim Energy."},
+                    {"id": "conc:Information Technology", "kind": "concentration", "ticker": "ACCOUNT", "do": "Do: trim IT."}],
+          "today": "x"}
+    al = pd.DataFrame([
+        {"ticker": "ACCOUNT", "kind": "concentration", "level": "WARN",
+         "detail": "sector Information Technology is 58% of the account (funds looked through), above 40%"},
+        {"ticker": "ACCOUNT", "kind": "concentration", "level": "WARN",
+         "detail": "theme Semiconductors is 30% of the account (funds looked through), above 25%"}])
+    rows = H.email_model(al, "https://x/", pd.Timestamp("2026-12-19"), coach=co)["sections"][0]["rows"]
+    it, semi = (next(r for r in rows if r["key"] == k) for k in ("Information Technology", "Semiconductors"))
+    assert "Do: trim IT." in it["note"] and "Energy" not in it["note"]
+    assert "Do:" not in semi["note"]
