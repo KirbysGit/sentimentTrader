@@ -98,7 +98,7 @@ def github_api(repo: str, token: str):
 
 
 def send_email(subject: str, problems: List[str], repo: str, smtp_cls=None) -> str:
-    """A Scrip email (src/n_dashboard/email_html.py: standard library only, so no install is needed here)."""
+    """A Cense email (src/n_dashboard/email_html.py: standard library only, so no install is needed here)."""
     sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2]))
     from src.n_dashboard import email_html as E
     model = {"status": "failed", "eyebrow": f"Watchdog, {datetime.now(timezone.utc):%b %d}",
@@ -129,7 +129,7 @@ def main() -> int:
     for p in problems:
         print(f"::error::{p}")
     try:
-        print("heads-up: " + send_email("Scrip: nightly run missed or broken", problems, repo))
+        print("heads-up: " + send_email("Cense: nightly run missed or broken", problems, repo))
     except Exception as ex:
         print(f"::warning::watchdog email failed: {type(ex).__name__}: {str(ex)[:200]}")
     return 1

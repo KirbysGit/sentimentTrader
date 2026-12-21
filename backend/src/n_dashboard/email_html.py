@@ -1,4 +1,4 @@
-"""Scrip emails: one simple, scannable layout for every alert and the weekly summary (Colin, Dec 14 2026).
+"""Cense emails: one simple, scannable layout for every alert and the weekly summary (Colin, Dec 14 2026).
 
 Every email is built from one small model and sent as HTML with a plain-text twin (multipart/alternative), so it
 reads well in Gmail, Apple Mail and Outlook, and still reads in a text-only client:
@@ -9,17 +9,17 @@ reads well in Gmail, Apple Mail and Outlook, and still reads in a text-only clie
      "lead": "...",                              optional, one or two sentences
      "sections": [{"label": "Big moves, 5 days vs SPY",
                    "rows": [{"key": "APLD", "value": "-23.3%", "tone": "neg", "note": "Applied Digital", "mono": True}]}],
-     "links": [("Open Scrip", url), ("This run", url)],
+     "links": [("Open Cense", url), ("This run", url)],
      "footer": "Watch only, nothing was traded."}
 
-Design (docs/DESIGN_STANDARDS.md, brand tokens from dashboard/brand/glacier.css): light page #F5F7FC with a white
+Design (docs/DESIGN_STANDARDS.md, brand tokens from dashboard/brand/carbon.css): light parchment page #F6F1E7 with a white
 560 px card, Inter / system sans, 4 px spacing scale, 1 px hairlines, 8 px radius, tabular numbers, mono for tickers.
-Green and red only for returns (tone pos / neg); status is calm blue (ok), amber (warning) or red (failed), each with
+Green and red only for returns (tone pos / neg); status is calm brass (ok), amber (warning) or red (failed), each with
 a word and a shape. No gradients, glows, emoji or hero banners. Clients that honor prefers-color-scheme (Apple Mail,
-Outlook on Mac) get the Scrip dark palette; Gmail keeps the light one (it ignores the media query, and its app
+Outlook on Mac) get the Cense dark palette; Gmail keeps the light one (it ignores the media query, and its app
 recolors on its own). Table layout and inline styles only, because Gmail drops most <style> rules.
 
-The Scrip mark is the public app icon on the GitHub Pages site (a brand image, nothing private); if images are
+The Cense mark is the public app icon on the GitHub Pages site (a brand image, nothing private); if images are
 blocked the wordmark text still reads. Nothing private beyond what the plain-text email already said is added.
 """
 from __future__ import annotations
@@ -30,12 +30,12 @@ import smtplib
 from email.message import EmailMessage
 from typing import Dict, List, Optional, Sequence, Tuple
 
-LIGHT = {"page": "#F5F7FC", "card": "#FFFFFF", "raised": "#EEF2F8", "ink": "#0B1220", "ink2": "#52627A",
-         "ink3": "#8090A6", "border": "#DCE3EC", "accent": "#2F6FE0", "pos": "#15803D", "neg": "#C62828",
-         "warn": "#B7791F", "bad": "#C62828"}
-DARK = {"page": "#0B1220", "card": "#101827", "raised": "#1A2436", "ink": "#F5F7FC", "ink2": "#94A3B8",
-        "ink3": "#64748B", "border": "#2B3A50", "accent": "#4E8BF7", "pos": "#4ADE80", "neg": "#F87171",
-        "warn": "#E0A93B", "bad": "#F87171"}
+LIGHT = {"page": "#F6F1E7", "card": "#FFFFFF", "raised": "#EFE9DD", "ink": "#20252C", "ink2": "#565B60",
+         "ink3": "#666B70", "border": "#DDD5C6", "accent": "#7D6428", "pos": "#2F7A55", "neg": "#B04646",
+         "warn": "#8A5F12", "bad": "#B04646"}
+DARK = {"page": "#151719", "card": "#1C1F21", "raised": "#232628", "ink": "#F0EDE6", "ink2": "#B1B3AF",
+        "ink3": "#939995", "border": "#34383A", "accent": "#BBA060", "pos": "#79BF9B", "neg": "#D78282",
+        "warn": "#E3B56F", "bad": "#D78282"}
 FONT = "Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
 MONO = "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
 STATUS = {"ok": ("●", "All fine", "accent"), "warning": ("▲", "Needs a look", "warn"), "failed": ("■", "Failed", "bad")}
@@ -124,7 +124,7 @@ def render(model: Dict) -> str:
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">
-<title>{_e(model.get('title', 'Scrip'))}</title>
+<title>{_e(model.get('title', 'Cense'))}</title>
 <style>
 {dark_css}
 @media (max-width: 600px) {{ .cd {{ border-radius:0 !important; border-left:0 !important; border-right:0 !important; }} }}
@@ -137,7 +137,7 @@ def render(model: Dict) -> str:
 <tr><td style="padding:0 4px 12px 4px">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
     <td style="vertical-align:middle"><img src="{MARK_URL}" width="20" height="20" alt="" style="display:inline-block;vertical-align:middle;border:0;border-radius:4px">
-      <span class="t1" style="font-size:15px;line-height:20px;font-weight:700;color:{L['ink']};vertical-align:middle;padding-left:6px;letter-spacing:-0.01em">Scrip</span></td>
+      <span class="t1" style="font-size:15px;line-height:20px;font-weight:700;color:{L['ink']};vertical-align:middle;padding-left:6px;letter-spacing:-0.01em">Cense</span></td>
     <td align="right" class="t2" style="vertical-align:middle;font-size:12px;line-height:16px;color:{L['ink2']}">{eyebrow}</td>
   </tr></table>
 </td></tr>

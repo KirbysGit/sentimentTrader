@@ -1,4 +1,4 @@
-// Scrip Pipeline Explorer (System > Pipeline): a pannable, zoomable map of the whole system, drawn from
+// Cense Pipeline Explorer (System > Pipeline): a pannable, zoomable map of the whole system, drawn from
 // dashboard/pipeline.js. Plain SVG + DOM, no library and no build step (see docs/ARCHITECTURE.md, stage 11, for why).
 //
 // Three layers, kept apart:
@@ -230,7 +230,7 @@
             <button type="button" class="px-toggle" id="px-toggle" aria-controls="px-insp"></button>
           </div>
           <div class="px-stage-area" id="px-area" tabindex="0" aria-label="Pipeline canvas. Drag or scroll to move, Ctrl plus scroll to zoom, Tab to step through components.">
-            <svg class="px-svg" id="px-svg" role="group" aria-label="Scrip pipeline"></svg>
+            <svg class="px-svg" id="px-svg" role="group" aria-label="Cense pipeline"></svg>
             <div class="px-replay" id="px-replay" hidden></div>
             <div class="px-replay px-walkbar" id="px-walk" role="region" aria-label="Walk through a post" hidden></div>
             <div class="px-mini" id="px-mini" tabindex="0" role="group" aria-label="Minimap. Arrow keys move the view a screen at a time; click or drag to jump."><svg id="px-mini-svg"></svg></div>
@@ -586,7 +586,7 @@
         ${n.parts?.length ? `<h4>Parts</h4><ul class="px-list">${n.parts.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}
         ${opts.base ? "" : `<h4>Last night</h4>${liveBlock(n, false)}`}`;
       if (tab === "data") body = `
-        <h4>Receives</h4>${inE.length ? `<ul class="px-flows">${inE.map((e) => `<li>${nodeRef(e[0])}${conn(e, e[2])}</li>`).join("")}</ul>` : `<p class="px-muted">Nothing inside Scrip: this is where outside data enters.</p>`}
+        <h4>Receives</h4>${inE.length ? `<ul class="px-flows">${inE.map((e) => `<li>${nodeRef(e[0])}${conn(e, e[2])}</li>`).join("")}</ul>` : `<p class="px-muted">Nothing inside Cense: this is where outside data enters.</p>`}
         <h4>Sends</h4>${outE.length ? `<ul class="px-flows">${outE.map((e) => `<li>${nodeRef(e[1])}${conn(e, e[2] + (e[3] === "feedback" ? " (feedback)" : ""))}</li>`).join("")}</ul>` : `<p class="px-muted">Nothing further: an end point.</p>`}
         <h4>Produces</h4><ul class="px-list">${(n.outputs || []).map((p) => `<li>${esc(p)}</li>`).join("")}</ul>`;
       if (tab === "history") body = `<h4>Last ${live[n.step]?.history?.length || 14} nights</h4>${liveBlock(n, true)}`;
@@ -641,7 +641,7 @@
           output: `<rect x="1" y="4" width="22" height="12" rx="2"/><rect class="g-rule" x="3" y="4" width="18" height="1.6"/>` }[t];
         return `<svg viewBox="0 0 24 20" width="24" height="20" aria-hidden="true">${p}</svg>`;
       };
-      return `<div class="px-ihead"><div class="px-crumb"><i></i>Scrip pipeline</div></div>
+      return `<div class="px-ihead"><div class="px-crumb"><i></i>Cense pipeline</div></div>
         <h2 class="px-ititle">How the system fits together</h2>
         <p class="px-does">Data enters at the top and moves down through four stages. Select any component, connection or stage heading to see what it does, what it receives and sends, and how it did on recent nights.</p>
         ${callout}
