@@ -402,8 +402,10 @@ def _news_timing(tk: str, first_talk: pd.Timestamp, news: pd.DataFrame) -> dict:
             "headline": str(first["headline"])[:200], "lead_h": _num(lead, 1)}
 
 
-def reddit_section(posts: pd.DataFrame, news: pd.DataFrame, moves: pd.DataFrame) -> dict:
+def reddit_section(posts: pd.DataFrame, news: pd.DataFrame, moves: pd.DataFrame,
+                   images: Optional[pd.DataFrame] = None) -> dict:
     from src.a_social.reddit_archive import CORE, EXTRA
+    images = images if images is not None else pd.DataFrame()
     if posts.empty:
         return {"subs": [], "spread": [], "as_of": None}
     last = posts["day"].max()
@@ -479,7 +481,8 @@ def reddit_section(posts: pd.DataFrame, news: pd.DataFrame, moves: pd.DataFrame)
             "posts_3d": int(len(recent)), "authors_3d": int(recent["author"].nunique()),
             "authors_unknown_3d": int(recent["author"].isna().sum()),
             "archive_from": _archive_start(posts), "subs": subs,
-            "mood": mood(recent, base, posts, last), "results": results_posts(recent),
+            "mood": mood(recent, base, posts, last), "results": results_posts(recent, images),
+            "screenshots": screenshots(images),
             "themes": themes_section(recent, base, int(base["day"].nunique())),
             "kinds_version": PK.KIND_VERSION, "themes_version": TH.THEMES_VERSION,
             "spread": early_spread(ex_recent, ex_base, base_days, posts, news, moves)}
@@ -528,17 +531,23 @@ def mood(recent: pd.DataFrame, base: pd.DataFrame, all_posts: pd.DataFrame, last
     return out
 
 
-def results_posts(recent: pd.DataFrame) -> List[dict]:
+def results_posts(recent: pd.DataFrame, images: Optional[pd.DataFrame] = None) -> List[dict]:
     """The most-engaged result posts of the last 3 days (gains, losses, YOLOs): other people's wins and blow-ups are
-    what pulls a crowd in. The multiple ('$300 to 13k' = 43x) is read from the title only; screenshots aren't read
-    yet, so a post whose numbers are only in the picture shows no multiple."""
+    what pulls a crowd in. The multiple ('$300 to 13k' = 43x) is read from the title; what the first screenshot says
+    (P&L, option contracts) comes from the image reader when it has read the post's picture."""
     r = recent[recent["kind"].isin(["gain", "loss", "yolo"])]
     if r.empty:
         return []
     r = r.assign(eng=r["score"] + 2 * r["comments"]).sort_values(["eng", "id"], ascending=[False, True]).head(RESULTS_TOP)
+    shot = {}
+    if images is not None and len(images):
+        for pid, g in images.sort_values("id").groupby("post_id"):
+            x = g.iloc[0]
+            shot[pid] = {"image_kind": x["image_kind"], "pnl_pct": _num(x["pnl_pct"], 1), "pnl_usd": _num(x["pnl_usd"], 0),
+                         "options": [o for o in str(x["options"] or "").split("|") if o and o != "nan"][:2]}
     out = []
     for p in r.itertuples(index=False):
-        out.append({"kind": p.kind, "sub": p.sub, "title": str(p.title)[:200], "score": int(p.score),
+        out.append({"screenshot": shot.get(p.id), "kind": p.kind, "sub": p.sub, "title": str(p.title)[:200], "score": int(p.score),
                     "comments": int(p.comments), "multiple": PK.from_to(str(p.title)), "image": bool(p.image),
                     "images": int(p.n_images or 0), "tickers": list(p.tickers)[:3],
                     "url": f"https://www.reddit.com{p.permalink}" if str(p.permalink).startswith("/r/") else None,
@@ -563,6 +572,45 @@ def themes_section(recent: pd.DataFrame, base: pd.DataFrame, base_days: int) -> 
                     "vs_normal": _num((g["id"].nunique() + 1) / (normal + 1), 2) if normal is not None else None,
                     "example": {"title": str(top["title"])[:160], "sub": top["sub"]}})
     return sorted(out, key=lambda x: (-x["posts_3d"], x["key"]))
+
+
+def read_images(days: int) -> pd.DataFrame:
+    """What the image reader (src/a_social/image_reader.py) read off post images in the last `days` days, up to the
+    report cutoff: one row per image (post_id, sub, author, image_kind, pnl_pct, pnl_usd, options, tickers)."""
+    cols = ["id", "post_id", "author_id", "created_utc", "collected_utc", "community", "image_kind", "pnl_pct",
+            "pnl_usd", "options", "tickers", "ocr_conf"]
+    d = _read_archive("reddit_images", days + 2, cols)
+    if d.empty or "image_kind" not in d.columns:
+        return pd.DataFrame(columns=cols + ["created"])
+    d = d.copy()
+    d["created"] = pd.to_datetime(d["created_utc"], utc=True, errors="coerce", format="mixed")
+    d = d.dropna(subset=["created"])
+    d = d[(d["created"] <= _cutoff()) & (d["created"] > _cutoff() - pd.Timedelta(days=days))]
+    for c in ("pnl_pct", "pnl_usd", "ocr_conf"):
+        d[c] = pd.to_numeric(d[c], errors="coerce")
+    d["author"] = d["author_id"].fillna("").astype(str).replace("", np.nan)
+    d["tk"] = d["tickers"].fillna("").astype(str).map(lambda x: [t for t in x.split("|") if t])
+    return d
+
+
+def screenshots(images: pd.DataFrame) -> dict:
+    """What the crowd's pictures say over the last 3 days: how many were read, of what kind, and what people show
+    they are holding ("riding"): tickers on position, gain and loss screenshots, by how many different people."""
+    if images.empty:
+        return {"read_3d": 0, "kinds": {}, "riding": []}
+    kinds = images["image_kind"].fillna("").value_counts().to_dict()
+    held = images[images["image_kind"].isin(["gain_screenshot", "loss_screenshot", "position"])].explode("tk")
+    held = held.dropna(subset=["tk"])
+    riding = []
+    if len(held):
+        g = held.groupby("tk").agg(people=("author", "nunique"), images=("id", "nunique"),
+                                   gains=("image_kind", lambda x: int((x == "gain_screenshot").sum())),
+                                   losses=("image_kind", lambda x: int((x == "loss_screenshot").sum())),
+                                   median_pnl=("pnl_pct", "median"))
+        g = g.reset_index().sort_values(["people", "images", "tk"], ascending=[False, False, True]).head(10)
+        riding = [{"ticker": r.tk, "people": int(r.people), "images": int(r.images), "gains": int(r.gains),
+                   "losses": int(r.losses), "median_pnl_%": _num(r.median_pnl, 0)} for r in g.itertuples(index=False)]
+    return {"read_3d": int(len(images)), "kinds": {str(k): int(v) for k, v in kinds.items() if k}, "riding": riding}
 
 
 def _archive_start(posts: pd.DataFrame) -> Optional[str]:
@@ -800,7 +848,7 @@ def _build(wide: pd.DataFrame) -> dict:
         except Exception as ex:
             out[name] = dict(empty, error=f"{type(ex).__name__}: {str(ex)[:120]}")
 
-    part("reddit", lambda: reddit_section(posts, news, moves), {"subs": [], "spread": []})
+    part("reddit", lambda: reddit_section(posts, news, moves, read_images(RECENT_DAYS)), {"subs": [], "spread": []})
     part("stocktwits", stocktwits_section, {"as_of": None})
     part("bluesky", bluesky_section, {"as_of": None})
     part("news", lambda: news_section(news, posts), {"as_of": None})

@@ -990,16 +990,40 @@ function srcMoodLine(m) {
   if (m.big_wins_3d) bits.push(`${int(m.big_wins_3d)} posts claiming 10× or more`);
   return `<p class="small src-moodline" data-tip="Euphoria = share points of gains and YOLOs minus losses and questions. A new face has no post in the archive before the last 3 days.">${bits.map(esc).join(" · ")}</p>`;
 }
+const SHOT_KIND = { gain_screenshot: "gain screenshots", loss_screenshot: "loss screenshots", position: "position screens", chart: "charts", picture: "pictures, little text", text_image: "captioned images" };
+const signedUsd = (v) => (isNum(v) ? (v < 0 ? "−$" : "+$") + Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 }) : "");
+function srcShot(sh) {
+  if (!sh) return "";
+  const bits = [];
+  if (isNum(sh.pnl_pct)) bits.push((sh.pnl_pct > 0 ? "+" : "−") + Math.abs(sh.pnl_pct).toLocaleString("en-US", { maximumFractionDigits: 0 }) + "%");
+  if (isNum(sh.pnl_usd)) bits.push(signedUsd(sh.pnl_usd));
+  (sh.options || []).forEach((o) => bits.push(o));
+  return bits.length ? ` · <span data-tip="Read off the screenshot by OCR: what the picture says, which can be edited or misread">screenshot says ${esc(bits.join(", "))}</span>` : "";
+}
+function srcRiding(R) {
+  const S = R.screenshots || {};
+  if (!S.read_3d) return `<div class="card"><h2>What people are riding</h2><p class="sub">Tickers on the gain, loss and position screenshots people post.</p><p class="muted small">No screenshots read yet. The image reader runs in the nightly social step; it fills in from the next run.</p></div>`;
+  const kinds = Object.entries(S.kinds || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${int(v)} ${SHOT_KIND[k] || k}`).join(" · ");
+  return `<div class="card flush"><div class="card-head"><div><h2>What people are riding</h2><p class="sub">Tickers on the gain, loss and position screenshots posted in the last 3 days, by how many different people. Read by OCR from ${int(S.read_3d)} images: ${esc(kinds)}.</p></div></div>
+    ${table([
+      { k: "ticker", label: "Ticker", fmt: tkCell },
+      { k: "people", label: "People", n: true, fmt: int },
+      { k: "gains", label: "Gain shots", n: true, fmt: int },
+      { k: "losses", label: "Loss shots", n: true, fmt: int },
+      { k: "median_pnl_%", label: "Typical result", n: true, fmt: (v) => (isNum(v) ? (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 }) + "%" : `<span class="muted">–</span>`) },
+    ], S.riding || [], { empty: "No tickers on tonight's screenshots." })}</div>`;
+}
 function srcMoodCard(R) {
   const m = R.mood || {}, res = R.results || [];
   const kindTag = { gain: "gain", loss: "loss", yolo: "YOLO" };
   return `<div class="grid g2">
     <div class="card"><h2>Crowd mood</h2><p class="sub">What kind of posts, not which tickers: the last 3 days across all 22 subreddits, against the normal mix (tick). Archived posts only.</p>
       ${srcMoodLine(m)}${srcMoodBars(m)}</div>
-    <div class="card"><h2>Wins, losses and YOLOs</h2><p class="sub">Most-engaged result posts, last 3 days. Other people's wins pull a crowd in; screenshots aren't read yet, so a multiple shows only when it's in the title.</p>
+    <div class="card"><h2>Wins, losses and YOLOs</h2><p class="sub">Most-engaged result posts, last 3 days. Other people's wins pull a crowd in; the multiple comes from the title, and "screenshot says" from reading the picture.</p>
       ${res.length ? `<ol class="src-posts">${res.map((p) => `<li>${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.title)}</a>` : `<span>${esc(p.title)}</span>`}
-        <span class="st-meta"><span class="tag">${esc(kindTag[p.kind] || p.kind)}</span>${isNum(p.multiple) ? ` <b>${p.multiple >= 10 ? Math.round(p.multiple) : fx(p.multiple, 1)}×</b>` : ""} · r/${esc(p.sub)} · ${int(p.score)} points · ${int(p.comments)} comments${p.image ? ` · ${p.images > 1 ? int(p.images) + " images" : "image"}` : ""}${(p.tickers || []).length ? " · " + p.tickers.map((t) => `<span class="tk">${esc(t)}</span>`).join(" ") : ""} · ${esc(when(p.at))}</span></li>`).join("")}</ol>` : `<p class="muted small">No gain, loss or YOLO posts in the last 3 days.</p>`}</div>
+        <span class="st-meta"><span class="tag">${esc(kindTag[p.kind] || p.kind)}</span>${isNum(p.multiple) ? ` <b>${p.multiple >= 10 ? Math.round(p.multiple) : fx(p.multiple, 1)}×</b>` : ""}${srcShot(p.screenshot)} · r/${esc(p.sub)} · ${int(p.score)} points · ${int(p.comments)} comments${p.image ? ` · ${p.images > 1 ? int(p.images) + " images" : "image"}` : ""}${(p.tickers || []).length ? " · " + p.tickers.map((t) => `<span class="tk">${esc(t)}</span>`).join(" ") : ""} · ${esc(when(p.at))}</span></li>`).join("")}</ol>` : `<p class="muted small">No gain, loss or YOLO posts in the last 3 days.</p>`}</div>
   </div>
+  ${srcRiding(R)}
   <div class="card flush"><div class="card-head"><div><h2>Themes</h2><p class="sub">Talk about a theme, with or without a ticker, and the fund it lines up with. The theme list is fixed (${esc(R.themes_version || "")}) so it can't be tuned on hindsight.</p></div></div>
     ${table([
       { k: "label", label: "Theme" },

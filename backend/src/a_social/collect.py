@@ -17,9 +17,10 @@ import os
 import time
 from typing import Dict
 
-SOURCES = ("reddit_archive", "stocktwits", "bluesky")
+SOURCES = ("reddit_archive", "stocktwits", "bluesky", "reddit_images")
 # share of the total budget each collector may use (reddit: 1/5 posts + 3/5 comments of its share)
-SHARES = {"reddit_archive": 0.6, "stocktwits": 0.15, "bluesky": 0.25}
+# reddit_images (reading screenshots, image_reader.py) runs last on a small share; RTSA_IMAGES=0 turns it off
+SHARES = {"reddit_archive": 0.52, "stocktwits": 0.15, "bluesky": 0.23, "reddit_images": 0.10}
 
 
 def enabled() -> bool:
@@ -56,6 +57,9 @@ def run(budget_min: float = None) -> Dict[str, Dict]:
                 out[name] = collect(budget_s=b)
             elif name == "bluesky":
                 from .bluesky import collect
+                out[name] = collect(budget_s=b)
+            elif name == "reddit_images":
+                from .image_reader import collect
                 out[name] = collect(budget_s=b)
         except Exception as ex:   # collectors already catch their own errors; this is the last net
             out[name] = {"rows": 0, "status": "failed", "detail": f"{type(ex).__name__}: {str(ex)[:150]}"}

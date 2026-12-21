@@ -286,3 +286,28 @@ def test_crowd_mood_results_and_themes(tmp_path, monkeypatch):
         assert abs(sum(v or 0 for v in m["kinds"].values()) - 100) < 1.5
     for s in R["subs"]:
         assert "mood" in s and s["mood"]["posts_3d"] <= s["posts_3d"]
+
+
+def test_screenshots_join_results_and_riding(tmp_path, monkeypatch):
+    _setup(tmp_path, monkeypatch)
+    day = LAST.date().isoformat()
+    f = tmp_path / "social_archive" / day[:7] / "reddit_posts" / f"{day}.csv.gz"
+    old = pd.read_csv(f, dtype=str) if f.exists() else pd.DataFrame()
+    win = _post(903, "smallstreetbets", day, "Look at this one", "t2_w", flair="Gain", score=800, comments=200)
+    win.update({"is_self": False, "domain": "i.redd.it", "image_urls": "https://i.redd.it/x.png"})
+    pd.concat([old, pd.DataFrame([win]).astype(str)]).to_csv(f, index=False, compression="gzip")
+    t = (pd.Timestamp(day) + pd.Timedelta(hours=15)).tz_localize("America/New_York").tz_convert("UTC").isoformat()
+    imgs = [{"platform": "reddit", "id": "t3_smallstreetbets903#img0", "post_id": "t3_smallstreetbets903", "author_id": "t2_w",
+             "created_utc": t, "collected_utc": t, "community": "smallstreetbets", "image_kind": "gain_screenshot",
+             "pnl_pct": 4234.78, "pnl_usd": 12704.33, "options": "LUNR 12.5C 1/16", "tickers": "LUNR", "ocr_conf": 0.99},
+            {"platform": "reddit", "id": "t3_x#img0", "post_id": "t3_x", "author_id": "t2_z", "created_utc": t,
+             "collected_utc": t, "community": "wallstreetbets", "image_kind": "loss_screenshot", "pnl_pct": -90,
+             "pnl_usd": -8000, "options": "LUNR 15C 1/16", "tickers": "LUNR", "ocr_conf": 0.9}]
+    _write(tmp_path, "reddit_images", imgs)
+    R = S.section()["reddit"]
+    sc = R["screenshots"]
+    assert sc["read_3d"] == 2 and sc["kinds"] == {"gain_screenshot": 1, "loss_screenshot": 1}
+    lunr = sc["riding"][0]
+    assert lunr["ticker"] == "LUNR" and lunr["people"] == 2 and lunr["gains"] == 1 and lunr["losses"] == 1
+    top = next(p for p in R["results"] if p["title"] == "Look at this one")
+    assert top["kind"] == "gain" and top["screenshot"]["pnl_pct"] == 4234.8 and top["screenshot"]["options"] == ["LUNR 12.5C 1/16"]
