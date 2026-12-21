@@ -299,7 +299,7 @@ def project_context(sections: List[str] = ("Biggest bottlenecks",)) -> str:
 
 # ---------------- entry points ----------------
 
-UI_BRIEF = """This change touches the Scrip dashboard (dashboard/). Also review it as a senior product designer
+UI_BRIEF = """This change touches the Cense dashboard (dashboard/). Also review it as a senior product designer
 against the design standards below: name every anti-pattern from the table you find in the diff (glows, gradients
 everywhere, giant icons, emoji, generic card grids, decorative or fake-live animation, color-only status, and the
 rest) under "Must fix" with the file and line, and check that motion is user-started and respects reduced motion."""
