@@ -1,12 +1,13 @@
 """Build the dashboard's data: one small JSON summary of what the system did, from files the evening steps
 already wrote. The static site in /dashboard (repo root) reads it.
 
-    build()        -> dict with: meta, runs, checks, paper, shadow, ledger, inputs, confidence, picks, hype,
-                      discovery, leads, graph, holdings, flow
+    build()        -> dict with: meta, runs, checks, paper, shadow, ledger, inputs, confidence, picks, hype, voice, sources,
+                      discovery, leads, graph, holdings, logos, flow
     encrypt(d, pw) -> the same dict, encrypted for the public site (AES-256-GCM, key = PBKDF2-SHA256(pw)),
                       decrypted in the browser with the Web Crypto API after you type the passphrase once.
 
-Only summaries leave the snapshot: no keys, no account numbers, no raw posts, no logs. The repo and its
+Only summaries leave the snapshot: no keys, no account numbers, no post bodies or author ids (the Sources page
+carries public post titles only), no logs. The repo and its
 Pages site are public, so the site only ever gets the encrypted form (scripts/ci/build_dashboard.py).
 Every section is built on its own: a missing or broken file leaves that section empty, never the whole page.
 """
@@ -642,6 +643,21 @@ def flow_section(out: dict, extras: Optional[dict] = None) -> dict:
             "bottleneck": {"stage": neck["key"], "num": neck["num"], "name": neck["name"], "why": why, "note": note} if neck else None}
 
 
+def _voice() -> dict:
+    from src.n_dashboard import voice
+    return voice.section()
+
+
+def _sources() -> dict:
+    from src.n_dashboard import sources
+    return sources.section()
+
+
+def _logos(out: dict) -> dict:
+    from src.n_dashboard import logos
+    return logos.logos_section(out)
+
+
 # ---- assemble -------------------------------------------------------------------------------------
 
 def build() -> dict:
@@ -665,10 +681,13 @@ def build() -> dict:
     sec("confidence", confidence_section, {})
     sec("picks", picks_section, {})
     sec("hype", hype_section, {"reddit": [], "news": []})
+    sec("voice", _voice, {})   # Market page: display only, feeds nothing (src/n_dashboard/voice.py)
+    sec("sources", _sources, {})   # Research > Sources: display only, feeds nothing (src/n_dashboard/sources.py)
     sec("discovery", discovery_section, {"picks": [], "candidates": [], "sleeve": {}})
     sec("leads", leads_section, {"watchlist": [], "viral_peaks": [], "weights": [], "adjustments": []})
     sec("graph", lambda: graph_section(out.get("hype"), out.get("picks"), out.get("leads")), {"nodes": [], "edges": [], "layers": []})
     sec("holdings", lambda: holdings_section(out), {})
+    sec("logos", lambda: _logos(out), {})   # after every section that lists tickers
     try:
         if paths.prices_path.exists():
             out["meta"]["prices_through"] = pd.read_csv(paths.prices_path, usecols=["date"])["date"].astype(str).str[:10].max()

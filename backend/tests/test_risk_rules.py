@@ -176,7 +176,7 @@ def test_live_book_stops_out_a_discovery_name_midweek(tmp_trading):
     c = Client({"DDD": (28.0, 10.0, 7.0), "AAA": (100.0, 50.0, 50.0), "SPY": (800.0, 600.0, 600.0)})
     s = PT.run_paper_trading(_sig("2026-12-03", [("AAA", "core"), ("DDD", "discovery")]),
                              today=pd.Timestamp("2026-12-03"), client=c)   # Thursday: not a rebalance day
-    assert c.closed == ["DDD"] and s["status"] == "exits_only"
+    assert [o[:2] for o in c.orders] == [("DDD", "sell")] and s["status"] == "exits_only"
     st = PT.load_state()
     assert st["cooldown"]["DDD"] == "2026-12-10" and "DDD" not in st["entries"]
     d = pd.read_csv(PT.decisions_log)

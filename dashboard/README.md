@@ -1,16 +1,23 @@
-# Scrip dashboard
+# Cense dashboard
 
-Scrip (formerly SentimentTrader) is a static site (plain HTML, CSS and JavaScript, no build step) that shows what
+Cense (formerly Scrip, originally SentimentTrader) is a static site (plain HTML, CSS and JavaScript, no build step) that shows what
 the system did each night. Free: GitHub Pages + GitHub Actions. The repository, storage keys, data files and the
 `DASHBOARD_PASSPHRASE` secret keep their old names; only what you see was renamed.
 
 ## Layout: simple first, detail one click away
 
-Five sections in the top bar: **Overview**, **Portfolio** (your holdings), **Paper book**, **Research** (Signals,
-Crowd and news, Graph) and **System** (Pipeline, Nightly runs). Research and System pages sit behind a small
+Six sections in the top bar: **Overview**, **Market** (the market's voice: sub-markets vs SPY, top 10 stories paired
+with their moves, what's worth attention across Reddit, Stocktwits and Bluesky, the biggest moves; display only,
+`backend/src/n_dashboard/voice.py`), **Portfolio** (your holdings), **Paper book**, **Research** (Signals,
+Crowd and news, Sources: one deep view per source, `backend/src/n_dashboard/sources.py`, Graph) and **System** (Pipeline, Nightly runs). Research and System pages sit behind a small
 sub-nav; the old `#signals`, `#hype`, `#graph`, `#flow` and `#runs` links still work.
 
-The **Overview** answers four questions and nothing else:
+The **Overview** (Cense layout, 2026-12-21) opens with an open strip of four numbers, each linking to its page:
+your account total (watch only), the paper book's value, the book vs SPY, and what the book holds or targets (a
+target is never called a fill). Below it, a briefing column with "Needs attention" as the page heading and "What
+changed tonight", and a narrower side column with the book-vs-SPY chart and your largest holdings; the last nightly
+run is a footer line. The header shows the snapshot time and the price date separately. It answers four questions
+and nothing else:
 1. **How is the money doing?** Paper book value, its lead or gap against SPY in one sentence, what it holds,
    and a book-vs-SPY chart (1M / 3M / All).
 2. **Does anything need me?** Failed or stale nightly runs, sections that couldn't be built, heads-ups on your
@@ -21,14 +28,31 @@ The **Overview** answers four questions and nothing else:
 
 A new section belongs on a detail page; at most one line on the Overview.
 
-## Brand (Scrip Glacier)
+## Brand (Cense, Carbon theme)
 
-`dashboard/brand/` holds the supplied brand-kit files, unchanged: horizontal logo (dark and light), symbol (narrow
-screens), stacked logo (unlock screen), favicon and app icons, and `glacier.css` / `glacier.json` tokens.
-`style.css` maps those tokens onto the site's own names (`--page`, `--surface`, `--accent` ...). Dark is the
-default theme. Brand blues are for navigation, selection and chart series; **green and red mean returns only**
-(a calm blue check means "ok"), and every status also has an icon shape or a word. Don't redraw the logo in CSS
-or text; replace the SVGs from a newer kit instead.
+`dashboard/brand/` holds the supplied Cense kit files, unchanged: horizontal, stacked, symbol and wordmark SVGs (dark,
+light, mono ink, mono ivory, all-brass), app icons and favicon, `carbon.css` / `carbon.json` tokens, their contrast
+table (`carbon-contrast.md`) and the Manrope font licence (the wordmark is outlined Manrope). `style.css` maps the
+tokens onto the site's own names (`--page`, `--surface`, `--accent` ...). Dark is the default; the light theme is
+provisional until a light application is approved. Brass is for brand, navigation selection and the primary series;
+**green and red mean returns only** (a calm brass check means "ok"), and every status also has a shape or a word.
+Don't redraw the logo in CSS or text; replace the SVGs from a newer kit instead. Rules: `docs/DESIGN_STANDARDS.md`
+("Cense brand"). The handoff's reference images stay out of the repo (they hold private holdings).
+
+**Next passes from the Cense handoff** (not built yet): one ticker profile reachable from Market, Portfolio, Research
+and the Overview; a Research three-pane workspace (list, evidence, inspector) that separates interesting, validated,
+targeted, order sent and fill confirmed; a Paper book that traces each order back to its as-of evidence (target vs
+order vs fill); and Pipeline Explorer additions (minimap, semantic zoom, real run replay). Markets only with verified
+data. Each pass is reviewed side by side with Colin before the next.
+
+## Logos and motion
+
+Tickers carry their company logo (holdings, orders, leads, research tables). The logos are fetched at build time by
+`backend/src/n_dashboard/logos.py` from the free `nvstly/icons` set on GitHub and travel **inside** the encrypted
+summary, so the browser never asks anyone for a logo by ticker (that would reveal what you hold). Funds and anything
+missing show a two-letter monogram. Motion is limited to a one-time reveal per page (key numbers fading up, lines
+drawing in, bars growing), a sliding tab marker and hover states; `prefers-reduced-motion` turns it off. Rules:
+`docs/DESIGN_STANDARDS.md` ("Motion", "Company logos").
 
 ## How it gets data
 
@@ -100,3 +124,10 @@ python -m http.server -d ../_site 8000                          # open http://lo
 
 Without data: open `dashboard/index.html?demo` through any local server for synthetic numbers
 (`python scripts/ci/dashboard_demo.py` regenerates `demo.json`).
+
+## Notes on the pipeline map
+
+Every component on System > Pipeline has a small (i): hover for why it is in the system, click for the full note
+(what it is, why it's here, what it can and can't tell us, and its honest status). The text lives in one place,
+the `about` field of each node in `pipeline.js`; a test (`test_every_pipeline_component_says_why_it_is_there`)
+fails if a component has none, uses a status word outside `statusWords`, or slips into jargon.

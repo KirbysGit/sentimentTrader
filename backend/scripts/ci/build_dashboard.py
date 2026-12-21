@@ -52,7 +52,7 @@ def main(argv=None) -> int:
     # cache-busting: index.html asks for app.js?v=dev, style.css?v=dev etc.; stamp one hash of those files so a browser
     # never runs yesterday's app.js against tonight's data (it happened once: an empty Flow tab).
     import hashlib
-    stamped = ["app.js", "style.css", "brand/glacier.css", "pipeline.js", "explorer.js", "explorer.css"]
+    stamped = ["app.js", "style.css", "brand/carbon.css", "pipeline.js", "source-logos.js", "explorer.js", "inside.js", "explorer.css", "coach.js"]
     ver = hashlib.sha256(b"".join((out / f).read_bytes() for f in stamped)).hexdigest()[:10]
     idx = out / "index.html"
     idx.write_text(idx.read_text(encoding="utf-8").replace("?v=dev", f"?v={ver}"), encoding="utf-8")
@@ -66,12 +66,20 @@ def main(argv=None) -> int:
                               else f"ok, {len(c.get('positions', []))} assets in {c.get('portfolios', 0)} portfolio(s)"))
     if d["meta"]["errors"]:
         print("sections that failed (left empty): " + "; ".join(f"{k}: {v}" for k, v in d["meta"]["errors"].items()))
+    alerts = (d.get("holdings") or {}).get("alerts", [])
+    from src.n_dashboard import holdings
     if a.email:
         try:
-            from src.n_dashboard import holdings
-            print("holdings email: " + holdings.send_email((d.get("holdings") or {}).get("alerts", []), site_url()))
+            print("holdings email: " + holdings.send_email(alerts, site_url(), coach=(d.get("holdings") or {}).get("coach")))
         except Exception as ex:
             print(f"::warning::holdings email failed: {type(ex).__name__}: {str(ex)[:200]}")
+    if alerts:   # every heads-up (emailed or not) -> the agent log, private (inside the encrypted snapshot only)
+        try:
+            from src.n_dashboard import agent_log, health
+            agent_log.record_holdings(alerts, holdings.last_emailed)
+            print(f"agent log: {len(alerts)} holdings heads-ups; " + agent_log.write_digest(health=health.load_latest()))
+        except Exception as ex:
+            print(f"::warning::agent log (holdings) failed: {type(ex).__name__}: {str(ex)[:200]}")
     if a.plain:
         (out / "data.json").write_text(export.to_json(d), encoding="utf-8")
         print(f"wrote {out / 'data.json'} (unencrypted, do not publish)")

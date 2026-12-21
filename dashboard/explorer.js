@@ -1,4 +1,4 @@
-// Scrip Pipeline Explorer (System > Pipeline): a pannable, zoomable map of the whole system, drawn from
+// Cense Pipeline Explorer (System > Pipeline): a pannable, zoomable map of the whole system, drawn from
 // dashboard/pipeline.js. Plain SVG + DOM, no library and no build step (see docs/ARCHITECTURE.md, stage 11, for why).
 //
 // Three layers, kept apart:
@@ -9,9 +9,9 @@
 (function () {
   "use strict";
   const NS = "http://www.w3.org/2000/svg";
-  const SIZE = { source: [140, 48], processor: [228, 66], storage: [228, 74], gate: [240, 66], output: [304, 62], stage: [340, 60] };
+  const SIZE = { source: [140, 48], feed: [176, 44], processor: [228, 66], storage: [228, 74], gate: [240, 66], output: [304, 62], stage: [340, 60] };
   const ROW_GAP = 104, STAGE_GAP = 132, PAD_TOP = 92, PAD_BOTTOM = 52, PAD_X = 96, GROUP_PAD = 30;
-  const KIND = { source: "Source", processor: "Processor", storage: "Storage", gate: "Decision gate", output: "Output", stage: "Stage" };
+  const KIND = { source: "Source", feed: "Feed", processor: "Processor", storage: "Storage", gate: "Decision gate", output: "Output", stage: "Stage" };
   const ST_WORD = { ok: "ok", warn: "warning", fail: "failed" };
   const LS_COLLAPSED = "scrip_pipe_collapsed", LS_INSPECTOR = "scrip_pipe_inspector";
   const REPO = "https://github.com/KirbysGit/sentimentTrader";
@@ -25,6 +25,7 @@
     return e;
   };
   const slug = (h) => String(h).toLowerCase().replace(/[^\w\- ]+/g, "").trim().replace(/ /g, "-");
+  const fmtDay = (iso) => { const d = new Date(iso + "T12:00:00"); return isNaN(d) ? iso : d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }); };
   const fmtWhen = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); };
 
   // ------------------------------------------------------------------ layout (pure: definition + collapsed -> geometry)
@@ -57,15 +58,31 @@
             const gm = members.filter((n) => n.group === g.id);
             groups.push({ ...g, x0: Math.min(...gm.map((n) => n.x - n.w / 2)), x1: Math.max(...gm.map((n) => n.x + n.w / 2)), y: y - 16 });
           }
-          y += rh + (i < rows.length - 1 ? ROW_GAP : 0);
+          // rows of feeds inside one framed group sit close together (a list, not a flow)
+          const next = rows[i + 1] !== undefined ? members.filter((n) => n.row === rows[i + 1]) : [];
+          const tight = next.length && inRow.every((n) => n.type === "feed") && next.every((n) => n.type === "feed" && inRow.some((m) => m.group === n.group));
+          y += rh + (i < rows.length - 1 ? (tight ? 18 : ROW_GAP) : 0);
         });
       }
       y += collapsed.has(s.id) ? 32 : PAD_BOTTOM;
       stages.push({ ...s, top, bottom: y, x0: minX, x1: maxX, collapsed: collapsed.has(s.id), count: members.length });
       y += STAGE_GAP;
     }
-    const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
-    const visible = (id) => { const n = all.find((m) => m.id === id); return !n ? null : collapsed.has(n.stage) ? "stage:" + n.stage : id; };
+    // framed groups (sub-maps): a hairline box around the members; a connection may start at the box ("group:<id>")
+    const frames = [];
+    for (const g of groups) {
+      const gd = def.groups.find((x) => x.id === g.id);
+      if (!gd?.frame) continue;
+      const gm = nodes.filter((n) => n.group === g.id);
+      const x0 = g.x0 - 16, x1 = g.x1 + 16, y0 = g.y - 26, y1 = Math.max(...gm.map((n) => n.y + n.h / 2)) + 16;
+      g.frame = { x0, x1, y0, y1 };
+      frames.push({ id: "group:" + g.id, stage: g.stage, type: "frame", name: g.label, x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 });
+    }
+    const byId = Object.fromEntries([...nodes, ...frames].map((n) => [n.id, n]));
+    const visible = (id) => {
+      if (String(id).startsWith("group:")) { const g = def.groups.find((x) => "group:" + x.id === id); return !g ? null : collapsed.has(g.stage) ? "stage:" + g.stage : byId[id] ? id : null; }
+      const n = all.find((m) => m.id === id); return !n ? null : collapsed.has(n.stage) ? "stage:" + n.stage : id;
+    };
     const edges = [], seen = {};
     def.edges.forEach(([from, to, carries, kind = "data"], i) => {
       const a = visible(from), b = visible(to);
@@ -76,8 +93,8 @@
       edges.push(seen[key]);
     });
     const bounds = { x0: minX, x1: maxX, y0: 0, y1: y - STAGE_GAP };
-    route(edges, nodes, byId, bounds);
-    return { nodes, byId, stages, groups, edges, bounds, stageOf };
+    route(edges, [...nodes, ...frames], byId, bounds);
+    return { nodes, byId, stages, groups, edges, bounds, stageOf, frames };
   }
 
   // Edge routing: a smooth curve when its path is clear; otherwise an orthogonal path with rounded corners through
@@ -159,28 +176,37 @@
   }
 
   // ------------------------------------------------------------------ mount
+  // opts: def (pipeline.js or one of its `insides`), flow (last night's steps, main map only), and for a sub-map:
+  //   base   hash prefix ("#inside/reddit"; default "#flow")     crumb  {label, href, title}: the way back up
+  //   panel(id) -> html at the top of a component's Overview (live examples)    intro -> html for the empty inspector
+  //   walk   {examples: [{label}], steps, nodeFor(ex, step) -> ids, render(ex, i) -> html}: "Walk through a post"
   function mount(root, opts) {
     const def = opts.def;
     const flow = opts.flow || {};
+    const BASE = opts.base || "#flow";
+    const walkDef = opts.walk && opts.walk.examples?.length ? opts.walk : null;
     const live = Object.fromEntries((flow.steps || []).filter((s) => s.num).map((s) => [s.num, s]));
     const hasLive = Object.keys(live).length > 0;
     const defById = Object.fromEntries(def.nodes.map((n) => [n.id, n]));
     // saved preferences are a convenience: a blocked or corrupted storage falls back to the defaults
     const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
     let collapsed = new Set();
-    try { const saved = JSON.parse(store.get(LS_COLLAPSED) || "[]"); if (Array.isArray(saved)) collapsed = new Set(saved.filter((id) => def.stages.some((s) => s.id === id))); } catch { /* defaults */ }
+    const LS_C = LS_COLLAPSED + (opts.base ? ":" + opts.base : "");
+    try { const saved = JSON.parse(store.get(LS_C) || "[]"); if (Array.isArray(saved)) collapsed = new Set(saved.filter((id) => def.stages.some((s) => s.id === id))); } catch { /* defaults */ }
     let L = null;
     let view = { x: 0, y: 0, k: 1 };
     let sel = null;           // {type:'node'|'edge'|'stage', id}
     let tab = "overview";
     let query = "";
     let replay = null;
-    let raf = 0, tween = 0;
+    let walk = null;          // {ex, i} while walking through a post (sub-maps)
+    let raf = 0, tween = 0, focusTip = 0;
 
     root.innerHTML = `
       <div class="px" id="px">
         <div class="px-canvas" id="px-canvas">
           <div class="px-bar">
+            ${opts.crumb ? `<nav class="px-crumbs" aria-label="Breadcrumb"><a href="${esc(opts.crumb.href)}">${esc(opts.crumb.label)}</a><span aria-hidden="true">/</span><b aria-current="page">${esc(opts.crumb.title)}</b></nav>` : ""}
             <div class="px-search">
               <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
               <input id="px-q" type="search" placeholder="Find a component or step (2b)" autocomplete="off" aria-label="Find a component or step number" aria-controls="px-results" aria-expanded="false">
@@ -194,15 +220,19 @@
               <button type="button" data-z="fit" title="Fit the whole pipeline (F)">Fit</button>
             </div>
             <button type="button" class="px-btn" id="px-collapse">Collapse all</button>
-            <div class="px-seg px-mode" role="radiogroup" aria-label="View">
+            ${opts.base ? (opts.walk ? `<div class="px-seg px-mode" role="radiogroup" aria-label="View">
+              <button type="button" role="radio" data-mode="arch" aria-checked="true">Map</button>
+              <button type="button" role="radio" data-mode="walk" aria-checked="false" ${walkDef ? "" : 'disabled title="No traced post in this summary yet: it appears after the next nightly run"'}>Walk through a post</button>
+            </div>` : "") : `<div class="px-seg px-mode" role="radiogroup" aria-label="View">
               <button type="button" role="radio" data-mode="arch" aria-checked="true">Architecture</button>
               <button type="button" role="radio" data-mode="replay" aria-checked="false" ${hasLive ? "" : 'disabled title="No nightly run in this summary to replay"'}>Replay</button>
-            </div>
+            </div>`}
             <button type="button" class="px-toggle" id="px-toggle" aria-controls="px-insp"></button>
           </div>
           <div class="px-stage-area" id="px-area" tabindex="0" aria-label="Pipeline canvas. Drag or scroll to move, Ctrl plus scroll to zoom, Tab to step through components.">
-            <svg class="px-svg" id="px-svg" role="group" aria-label="Scrip pipeline"></svg>
+            <svg class="px-svg" id="px-svg" role="group" aria-label="Cense pipeline"></svg>
             <div class="px-replay" id="px-replay" hidden></div>
+            <div class="px-replay px-walkbar" id="px-walk" role="region" aria-label="Walk through a post" hidden></div>
             <div class="px-mini" id="px-mini" tabindex="0" role="group" aria-label="Minimap. Arrow keys move the view a screen at a time; click or drag to jump."><svg id="px-mini-svg"></svg></div>
           </div>
         </div>
@@ -264,8 +294,9 @@
       }
       for (const gr of L.groups) {
         const g = el("g", { class: `px-group st-${gr.stage}` }, world);
-        el("path", { d: `M${gr.x0},${gr.y + 6} v-6 H${gr.x1} v6`, class: "px-bracket" }, g);
-        const t = el("text", { x: gr.x0, y: gr.y - 8, class: "px-glabel" }, g);
+        if (gr.frame) el("rect", { class: "px-gframe", x: gr.frame.x0, y: gr.frame.y0, width: gr.frame.x1 - gr.frame.x0, height: gr.frame.y1 - gr.frame.y0, rx: 10 }, g);
+        else el("path", { d: `M${gr.x0},${gr.y + 6} v-6 H${gr.x1} v6`, class: "px-bracket" }, g);
+        const t = el("text", { x: gr.frame ? gr.frame.x0 + 14 : gr.x0, y: gr.frame ? gr.frame.y0 + 18 : gr.y - 8, class: "px-glabel" }, g);
         t.textContent = gr.label + (gr.step ? `  ·  step ${gr.step}` : "");
       }
       gEdges = el("g", { class: "px-edges" }, world);
@@ -294,8 +325,14 @@
     function drawNode(parent, n) {
       const st = n.step && live[n.step] && live[n.step].status !== "none" ? live[n.step].status : "";
       const label = n.type === "stage" ? `${n.name} stage, collapsed, ${n.sub}` : `${n.step ? "Step " + n.step + ", " : ""}${n.name}, ${KIND[n.type].toLowerCase()} in ${L.stageOf[n.stage].name}${st ? ", last run " + ST_WORD[st] : ""}`;
-      const g = el("g", { class: `px-node t-${n.type} st-${n.stage}`, transform: `translate(${n.x},${n.y})`, tabindex: 0, role: "button", "aria-label": label, "data-node": n.id }, parent);
+      const note = n.type !== "stage" && defById[n.id]?.about;
+      const dn = defById[n.id] || {};
+      const benched = dn.about?.status?.[0] === "benched";
+      const g = el("g", { class: `px-node t-${n.type} st-${n.stage}${dn.inside ? " has-inside" : ""}${benched ? " is-benched" : ""}`, transform: `translate(${n.x},${n.y})`, tabindex: 0, role: "button", "aria-label": label, "data-node": n.id,
+        "aria-description": note ? `Why it's here: ${note.why} Status: ${note.status?.[0] || ""}. Enter opens the full note.` : undefined }, parent);
       const w = n.w, h = n.h, x = -w / 2, y = -h / 2;
+      // a source with a sub-map behind it reads as a small stack: one offset hairline card under it
+      if (dn.inside) el("rect", { class: "px-stack", x: x + 5, y: y + 5, width: w, height: h, rx: 10 }, g);
       if (n.type === "storage") {
         const ry = 7;
         el("path", { class: "px-frame", d: `M${x},${y + ry} A${w / 2},${ry} 0 0 1 ${-x},${y + ry} V${-y - ry} A${w / 2},${ry} 0 0 1 ${x},${-y - ry} Z` }, g);
@@ -304,21 +341,49 @@
         const c = 12;
         el("path", { class: "px-frame", d: `M${x + c},${y} H${-x - c} L${-x},${y + c} V${-y - c} L${-x - c},${-y} H${x + c} L${x},${-y - c} V${y + c} Z` }, g);
       } else {
-        const rx = n.type === "source" ? 10 : n.type === "stage" ? 10 : 5;
+        const rx = n.type === "source" || n.type === "feed" ? 10 : n.type === "stage" ? 10 : 5;
         el("rect", { class: "px-frame", x, y, width: w, height: h, rx }, g);
         if (n.type === "processor") el("rect", { class: "px-rail", x: x + 1, y: y + 10, width: 2.5, height: h - 20, rx: 1.25 }, g);
         if (n.type === "output") el("rect", { class: "px-rule", x: x + 10, y: y + 1, width: w - 20, height: 2, rx: 1 }, g);
       }
       el("rect", { class: "px-focus", x: x - 5, y: y - 5, width: w + 10, height: h + 10, rx: 9 }, g);
-      const tx = n.type === "source" ? 0 : x + 18;
+      const mark = (dn.logo && window.SCRIP_SOURCE_LOGOS?.[dn.logo]) || null;
+      const hasMark = !!(mark || dn.mono);
+      const feed = n.type === "feed";
+      const tx = n.type === "source" ? 0 : feed ? x + (hasMark ? 38 : 14) : x + 18;
       const anchor = n.type === "source" ? "middle" : "start";
-      const nameY = n.type === "source" ? -2 : n.type === "storage" ? 2 : -3;
+      const nameY = n.type === "source" ? -2 : n.type === "storage" ? 2 : feed ? -1 : -3;
       const t = el("text", { class: "px-name", x: tx, y: nameY, "text-anchor": anchor }, g);
-      if (n.type !== "source" && n.type !== "stage" && n.step) el("tspan", { class: "px-num" }, t).textContent = n.step + "  ";
+      if (n.type !== "source" && n.type !== "stage" && !feed && n.step) el("tspan", { class: "px-num" }, t).textContent = n.step + "  ";
       el("tspan", {}, t).textContent = n.name;
-      el("text", { class: "px-sub", x: tx, y: nameY + 17, "text-anchor": anchor }, g).textContent = n.type === "stage" ? n.sub + " · click to expand" : n.sub;
+      el("text", { class: "px-sub", x: tx, y: nameY + (feed ? 15 : 17), "text-anchor": anchor }, g).textContent = n.type === "stage" ? n.sub + " · click to expand" : n.sub;
+      if (hasMark) {   // the provider's mark (bundled in source-logos.js) or its monogram, left of the name
+        let lx = x + 12, ly = nameY - 13;
+        if (n.type === "source") {   // keep tile + name centered together
+          let tw = 0; try { tw = t.getComputedTextLength(); } catch { tw = n.name.length * 7; }
+          if (!tw) tw = n.name.length * 7;
+          lx = -(tw + 24) / 2; t.setAttribute("x", lx + 24 + tw / 2);
+        }
+        if (feed) ly = -9;
+        const lg = el("g", { class: "px-mark", transform: `translate(${lx},${ly})`, "aria-hidden": "true" }, g);
+        el("rect", { class: "px-mark-tile", width: 18, height: 18, rx: 4 }, lg);
+        if (mark) {
+          el("path", { d: mark.path, transform: "translate(3,3) scale(0.5)", class: "px-mark-glyph" + (mark.color ? "" : " ink"), fill: mark.color || undefined }, lg);
+        } else {
+          el("text", { class: "px-mono-mark", x: 9, y: 12.4, "text-anchor": "middle" }, lg).textContent = dn.mono;
+        }
+      }
+      const about = n.type !== "stage" && defById[n.id]?.about;
+      if (about) {   // the (i): hover for why it's here, click for the full note in the inspector
+        const ix = -x - 13, iy = y + 13;
+        const tipHtml = `<div class='t'>Why it's here</div>${esc(about.why)}${about.status ? `<div class='px-tip-st'><b>${esc(about.status[0])}</b> · ${esc(about.status[1])}</div>` : ""}`;
+        const ig = el("g", { class: "px-info", "data-tip": tipHtml, "data-info": "1", "aria-hidden": "true" }, g);   // keyboard: the component itself (focus shows this card, Enter opens the note)
+        el("circle", { class: "px-info-hit", cx: ix, cy: iy, r: 11 }, ig);
+        el("circle", { class: "px-info-ring", cx: ix, cy: iy, r: 6.5 }, ig);
+        el("path", { class: "px-info-i", d: `M${ix},${iy - 0.6} V${iy + 3.2} M${ix},${iy - 3.2} v0.1` }, ig);
+      }
       if (st && n.type !== "source") {   // sources share their step's light; it shows in the inspector
-        const sx = -x - 14, sy = y + 13;
+        const sx = -x - (about ? 31 : 14), sy = y + 13;
         if (st === "warn") el("path", { class: "px-light warn", d: `M${sx},${sy - 4.4} L${sx + 4.6},${sy + 3.6} L${sx - 4.6},${sy + 3.6} Z` }, g);
         else if (st === "fail") el("rect", { class: "px-light fail", x: sx - 3.5, y: sy - 3.5, width: 7, height: 7, transform: `rotate(45 ${sx} ${sy})` }, g);
         else el("circle", { class: `px-light ${st}`, cx: sx, cy: sy, r: 3.6 }, g);
@@ -328,6 +393,7 @@
 
     // ---------------------------------------------------------------- view
     function applyView() {
+      window.hideTip?.();   // a note card never floats away from its component when the view moves
       world.setAttribute("transform", `translate(${view.x},${view.y}) scale(${view.k})`);
       const bg = svg.querySelector(".px-bg");
       const pat = svg.querySelector("#px-grid");
@@ -374,8 +440,8 @@
     }
     function home(ms = 0) {   // the inputs at the top, the main line centered: you start where the data starts
       const b = L.bounds;
-      const k = clampK(Math.max(0.8, Math.min(1, (vw() - 40) / (b.x1 - b.x0))));
-      const src = L.nodes.filter((n) => n.type === "source");
+      const k = clampK(Math.max(opts.base ? 0.55 : 0.8, Math.min(1, (vw() - 40) / (b.x1 - b.x0))));
+      const src = L.nodes.filter((n) => n.type === "source" || (opts.base && n.type === "feed" && n.stage === def.stages[0].id));
       const mid = src.length ? (Math.min(...src.map((n) => n.x)) + Math.max(...src.map((n) => n.x))) / 2 : 0;
       animateTo({ k, x: Math.max(vw() / 2 - mid * k, 12 - b.x0 * k), y: 20 - b.y0 * k }, ms);
     }
@@ -451,21 +517,30 @@
       renderInspector();
     }
     function select(s, { center = false, hash = true } = {}) {
+      if (walk) stopWalk();   // choosing something else ends the tour
+      if (JSON.stringify(s) !== JSON.stringify(sel)) $("#px-insp").scrollTop = 0;   // a new selection starts at its top
       sel = s;
       if (s?.type === "node" && L.byId[s.id]?.type === "stage") { sel = { type: "stage", id: L.byId[s.id].stage }; }
       applySelection();
       if (center && sel?.type === "node" && L.byId[sel.id]) centerOn(L.byId[sel.id]);
       if (hash) {
         const n = sel?.type === "node" ? defById[sel.id] : null;
-        history.replaceState(null, "", "#flow" + (n ? "/" + (n.step && def.nodes.filter((m) => m.step === n.step).length === 1 ? n.step : n.id) : ""));
+        history.replaceState(null, "", BASE + (n ? "/" + (!opts.base && n.step && def.nodes.filter((m) => m.step === n.step).length === 1 ? n.step : n.id) : ""));
       }
       if (s && !inspOpen && innerWidth > 900) setInsp(true);
     }
 
+    // the (i), or Enter on a component: its note, from the top, even if it was already selected on another tab
+    function openNote(id) { tab = "overview"; select({ type: "node", id }); if (!inspOpen) setInsp(true); $("#px-insp").scrollTop = 0; }   // asked for the note: show it on any width
+
     // ---------------------------------------------------------------- inspector
+    const TABS = opts.base ? ["overview", "data", "code"] : ["overview", "data", "history", "code"];
+    // "Look inside: 22 subreddits, how a post is read" from the sub-map itself
+    const insideLine = (key) => { const d = def.insides[key]; const feeds = d.nodes.filter((m) => m.type === "feed" && m.stage === d.stages[0].id).length; return `${feeds} ${feeds === 1 ? "feed" : key === "reddit" ? "subreddits" : "feeds"}${d.walk ? ", how a post is read" : ", what is read and kept"}`; };
     const nodeRef = (id) => {
       const n = defById[id] || L.byId[id];
       if (!n) return "";
+      if (n.type === "frame") return `<span class="px-ref st-${n.stage}"><i></i>${esc(n.name)}</span>`;
       return `<button type="button" class="px-ref st-${n.stage}" data-goto="${esc(n.id)}"><i></i>${n.step && n.type !== "source" ? `<span class="px-mono">${esc(n.step)}</span>` : ""}${esc(n.name)}</button>`;
     };
     function lightPill(st) { return st && ST_WORD[st] ? `<span class="pill ${st === "ok" ? "good" : st === "warn" ? "warn" : "bad"}">${ST_WORD[st]}</span>` : ""; }
@@ -483,7 +558,17 @@
         ${full ? historyStrip(s.history) + (s.history?.length ? `<p class="px-muted px-small">Each mark is one night, oldest first: circle ok, triangle warning, diamond failed, hollow ring = the step didn't run.</p>` : "") : ""}
       </div>`;
     }
+    // the plain-language note from pipeline.js `about`: what it is, why it's here, what it can and can't tell us, status
+    function aboutBlock(a) {
+      if (!a) return "";
+      const word = a.status?.[0];
+      return `<p class="px-does">${esc(a.what)}</p>
+        ${word ? `<div class="px-status"><span class="pill${word === "watching" ? " info" : ""}" title="${esc(def.statusWords?.[word] || "")}">${esc(word)}</span><span>${esc(a.status[1])}${def.notesReviewed ? ` <span class="px-asof">Reviewed by hand ${esc(fmtDay(def.notesReviewed))}.</span>` : ""}</span></div>` : ""}
+        ${a.why ? `<h4>Why it's here</h4><p class="px-note">${esc(a.why)}</p>` : ""}
+        ${a.tells || a.cant ? `<dl class="px-can">${a.tells ? `<dt>Can tell us</dt><dd>${esc(a.tells)}</dd>` : ""}${a.cant ? `<dt>Can't tell us</dt><dd>${esc(a.cant)}</dd>` : ""}</dl>` : ""}`;
+    }
     function renderInspector() {
+      if (walk) { insp.innerHTML = walkPanel(); return; }
       if (!sel) { insp.innerHTML = systemPanel(); return; }
       if (sel.type === "stage") { insp.innerHTML = stagePanel(L.stages.find((s) => s.id === sel.id)); return; }
       if (sel.type === "edge") { insp.innerHTML = edgePanel(L.edges.find((e) => e.id === sel.id)); return; }
@@ -494,18 +579,18 @@
       const inE = def.edges.filter((e) => e[1] === n.id), outE = def.edges.filter((e) => e[0] === n.id);
       // each row's description opens that connection in the inspector, so connections are reachable by keyboard too
       const conn = (e, text) => { const v = L.edges.find((x) => x.raw.includes(idx(e))); return v ? `<button type="button" class="px-elink" data-edge-sel="${v.id}" title="Inspect this connection">${esc(text)}</button>` : `<span>${esc(text)}</span>`; };
-      const tabs = [["overview", "Overview"], ["data", "Data"], ["history", "History"], ["code", "Code"]];
+      const tabs = TABS.map((k) => [k, { overview: "Overview", data: "Data", history: "History", code: "Code" }[k]]);
       let body = "";
-      if (tab === "overview") body = `
-        <p class="px-does">${esc(n.does)}</p>
-        <h4>Parts</h4><ul class="px-list">${(n.parts || []).map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
-        <h4>Last night</h4>${liveBlock(n, false)}`;
+      if (tab === "overview") body = `${n.inside && def.insides?.[n.inside] ? `<a class="px-btn px-wide px-inside" href="#inside/${esc(n.inside)}">Look inside: ${esc(insideLine(n.inside))}</a>` : ""}${n.view ? `<a class="px-btn px-wide px-view" href="${esc(n.view)}">Open the source view</a>` : ""}${opts.panel ? opts.panel(n.id) || "" : ""}${aboutBlock(n.about)}
+        ${n.does ? `<h4>${n.about ? "How it works" : "What it does"}</h4><p class="px-does px-does-flush">${esc(n.does)}</p>` : ""}
+        ${n.parts?.length ? `<h4>Parts</h4><ul class="px-list">${n.parts.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}
+        ${opts.base ? "" : `<h4>Last night</h4>${liveBlock(n, false)}`}`;
       if (tab === "data") body = `
-        <h4>Receives</h4>${inE.length ? `<ul class="px-flows">${inE.map((e) => `<li>${nodeRef(e[0])}${conn(e, e[2])}</li>`).join("")}</ul>` : `<p class="px-muted">Nothing inside Scrip: this is where outside data enters.</p>`}
+        <h4>Receives</h4>${inE.length ? `<ul class="px-flows">${inE.map((e) => `<li>${nodeRef(e[0])}${conn(e, e[2])}</li>`).join("")}</ul>` : `<p class="px-muted">Nothing inside Cense: this is where outside data enters.</p>`}
         <h4>Sends</h4>${outE.length ? `<ul class="px-flows">${outE.map((e) => `<li>${nodeRef(e[1])}${conn(e, e[2] + (e[3] === "feedback" ? " (feedback)" : ""))}</li>`).join("")}</ul>` : `<p class="px-muted">Nothing further: an end point.</p>`}
         <h4>Produces</h4><ul class="px-list">${(n.outputs || []).map((p) => `<li>${esc(p)}</li>`).join("")}</ul>`;
       if (tab === "history") body = `<h4>Last ${live[n.step]?.history?.length || 14} nights</h4>${liveBlock(n, true)}`;
-      if (tab === "code") body = `
+      if (tab === "code") body = !(n.code || []).length ? `<p class="px-muted">No code of its own: it is a feed the collectors read.</p>` : `
         <h4>Implementation</h4><ul class="px-code">${(n.code || []).map((c) => `<li><a href="${REPO}/blob/master/${esc(c)}" target="_blank" rel="noopener">${esc(c)}</a></li>`).join("")}</ul>
         ${n.doc ? `<h4>Documentation</h4><ul class="px-code"><li><a href="${REPO}/blob/master/docs/ARCHITECTURE.md#${esc(slug(n.doc))}" target="_blank" rel="noopener">ARCHITECTURE.md · ${esc(n.doc)}</a></li></ul>` : ""}
         <p class="px-muted px-small">Listed in dashboard/pipeline.js and checked by a test, so a renamed file can't leave a dead link.</p>`;
@@ -542,6 +627,9 @@
         <button type="button" class="px-btn px-wide" data-collapse="${esc(s.id)}">${collapsed.has(s.id) ? "Expand this stage" : "Collapse this stage"}</button>`;
     }
     function systemPanel() {
+      if (opts.base) return `<div class="px-ihead"><div class="px-crumb"><i></i>Inside a source</div></div>
+        <h2 class="px-ititle">${esc(def.name)}</h2>${opts.intro ? opts.intro() : ""}
+        <h4>Keys</h4><ul class="px-keys"><li class="px-keys-wide">Drag or scroll to move, Ctrl + scroll or pinch to zoom</li><li><kbd>/</kbd> find</li><li><kbd>F</kbd> fit all</li><li><kbd>Esc</kbd> clear</li></ul>`;
       const b = hasLive ? flow.bottleneck : null;
       const callout = !hasLive ? `<div class="px-call"><span class="pill">map only</span><p>No nightly numbers in this summary yet, so this is the architecture without last night's lights.</p></div>`
         : `<div class="px-call ${b ? (b.why === "broke" ? "bad" : b.why === "warn" ? "warn" : "info") : ""}">${b ? lightPill(b.why === "broke" ? "fail" : b.why === "warn" ? "warn" : "") || `<span class="pill info">bottleneck</span>` : lightPill("ok")}
@@ -553,13 +641,18 @@
           output: `<rect x="1" y="4" width="22" height="12" rx="2"/><rect class="g-rule" x="3" y="4" width="18" height="1.6"/>` }[t];
         return `<svg viewBox="0 0 24 20" width="24" height="20" aria-hidden="true">${p}</svg>`;
       };
-      return `<div class="px-ihead"><div class="px-crumb"><i></i>Scrip pipeline</div></div>
+      return `<div class="px-ihead"><div class="px-crumb"><i></i>Cense pipeline</div></div>
         <h2 class="px-ititle">How the system fits together</h2>
         <p class="px-does">Data enters at the top and moves down through four stages. Select any component, connection or stage heading to see what it does, what it receives and sends, and how it did on recent nights.</p>
         ${callout}
+        ${(def.standards || []).map((x) => `<h4>Standard</h4><p class="px-note"><b>${esc(x.name)}.</b> ${esc(x.text)}</p>`).join("")}
         <h4>Stages</h4><ul class="px-flows">${def.stages.map((s) => `<li><button type="button" class="px-ref st-${s.id}" data-gostage="${s.id}"><i></i>${esc(s.name)}</button><span>${def.nodes.filter((n) => n.stage === s.id).length} components</span></li>`).join("")}</ul>
         <h4>Shapes</h4><ul class="px-legend">${["source", "processor", "storage", "gate", "output"].map((t) => `<li>${glyph(t)}<span>${KIND[t]}</span></li>`).join("")}
+          <li><svg viewBox="0 0 24 20" width="24" height="20" aria-hidden="true"><rect class="g-stack" x="3" y="6" width="20" height="12" rx="4"/><rect x="1" y="3" width="20" height="12" rx="4"/></svg><span>Source with an inside view (double-click it, or "Look inside")</span></li>
           <li><svg viewBox="0 0 24 20" width="24" height="20" aria-hidden="true"><path class="g-fb" d="M2 10h20"/></svg><span>Feedback (dashed)</span></li></ul>
+        <h4>Notes</h4><p class="px-muted px-note-intro"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle class="px-info-ring" cx="8" cy="8" r="6.5"/><path class="px-info-i" d="M8 7.4V11.2M8 4.8v.1"/></svg>
+          on a component: hover for why it's in the system, click for the full note (what it is, what it can and can't tell us). Each note ends with an honest status, summed up by hand from the latest research run for that part${def.notesReviewed ? ` (all last reviewed ${esc(fmtDay(def.notesReviewed))})` : ""}; it is not recomputed each night:</p>
+        <dl class="px-words">${Object.entries(def.statusWords || {}).map(([w, m]) => `<dt><span class="pill${w === "watching" ? " info" : ""}">${esc(w)}</span></dt><dd>${esc(m)}</dd>`).join("")}</dl>
         <h4>Lights</h4><p class="px-muted">From the last nightly run only, never live.</p>
         <ul class="px-legend px-lights"><li><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><circle class="px-light ok" cx="6" cy="6" r="4"/></svg><span>ok</span></li>
           <li><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path class="px-light warn" d="M6 1.2 11 10.4H1z"/></svg><span>warning</span></li>
@@ -580,8 +673,7 @@
     insp.addEventListener("keydown", (ev) => {
       const t = ev.target.closest("[role=tab]");
       if (!t || !["ArrowLeft", "ArrowRight"].includes(ev.key)) return;
-      const tabsList = ["overview", "data", "history", "code"];
-      tab = tabsList[(tabsList.indexOf(tab) + (ev.key === "ArrowRight" ? 1 : 3)) % 4];
+      tab = TABS[(TABS.indexOf(tab) + (ev.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length];
       renderInspector(); insp.querySelector(`[data-tab="${tab}"]`)?.focus();
     });
     function goNode(id) {
@@ -591,7 +683,7 @@
     }
 
     // ---------------------------------------------------------------- collapse
-    function saveCollapsed() { store.set(LS_COLLAPSED, JSON.stringify([...collapsed])); $("#px-collapse").textContent = collapsed.size === def.stages.length ? "Expand all" : "Collapse all"; }
+    function saveCollapsed() { store.set(LS_C, JSON.stringify([...collapsed])); $("#px-collapse").textContent = collapsed.size === def.stages.length ? "Expand all" : "Collapse all"; }
     function toggleStage(id) {
       stopReplay();
       collapsed.has(id) ? collapsed.delete(id) : collapsed.add(id);
@@ -643,6 +735,7 @@
     const pointers = new Map();
     let drag = null, moved = false, pinch = null;
     svg.addEventListener("pointerdown", (ev) => {
+      window.hideTip?.();   // a note's hover card never follows a drag
       if (ev.button !== 0 && ev.pointerType === "mouse") return;
       pointers.set(ev.pointerId, [ev.clientX, ev.clientY]);
       svg.setPointerCapture(ev.pointerId);
@@ -692,7 +785,9 @@
       const c = t?.closest("[data-collapse]");
       if (c) { toggleStage(c.dataset.collapse); return; }
       const n = t?.closest("[data-node]");
-      if (n) { select({ type: "node", id: n.dataset.node }); return; }
+      if (walk && n && walkIds().includes(n.dataset.node)) return;   // clicking the step's own component keeps the tour
+      if (walk) stopWalk();
+      if (n) { if (t.closest("[data-info]")) openNote(n.dataset.node); else select({ type: "node", id: n.dataset.node }); return; }
       const e = t?.closest("[data-edge]");
       if (e) { select({ type: "edge", id: e.dataset.edge }); return; }
       const h = t?.closest(".px-shead");
@@ -700,6 +795,8 @@
       select(null);
     }
     svg.addEventListener("dblclick", (ev) => {
+      const dn = ev.target.closest("[data-node]");
+      if (dn && defById[dn.dataset.node]?.inside && def.insides?.[defById[dn.dataset.node].inside]) { location.hash = "#inside/" + defById[dn.dataset.node].inside; return; }
       if (ev.target.closest("[data-node],[data-collapse]")) return;
       const r = svg.getBoundingClientRect(); zoomAt(ev.clientX - r.left, ev.clientY - r.top, 1.6, true);
     });
@@ -719,7 +816,7 @@
       if (ev.key !== "Enter" && ev.key !== " ") return;
       ev.preventDefault(); ev.stopPropagation();
       if (c) toggleStage(c.dataset.collapse);
-      else if (n) select({ type: "node", id: n.dataset.node });
+      else if (n) openNote(n.dataset.node);   // like clicking the (i)
       else if (h) select({ type: "stage", id: h.dataset.stage });
     });
     svg.addEventListener("focusin", (ev) => {
@@ -728,7 +825,14 @@
       const d = L.byId[n.dataset.node];
       const sx = view.x + d.x * view.k, sy = view.y + d.y * view.k;
       if (sx < 40 || sx > vw() - 40 || sy < 40 || sy > vh() - 40) centerOn(d, 200);
+      // keyboard users get the same hover card as pointing at the (i): under the focused component
+      const tipHtml = n.querySelector("[data-info]")?.dataset.tip;
+      clearTimeout(focusTip);
+      if (tipHtml && wrap.classList.contains("kbd") && window.showTip) {
+        focusTip = setTimeout(() => { if (document.activeElement !== n) return; const r = n.getBoundingClientRect(); window.showTip(tipHtml, r.left - 14, r.bottom - 6); }, 220);
+      }
     });
+    svg.addEventListener("focusout", () => { clearTimeout(focusTip); window.hideTip?.(); });
     // the canvas focus ring shows only for keyboard users (a click on the canvas also focuses it)
     canvas.addEventListener("pointerdown", () => wrap.classList.remove("kbd"));
     function onKey(ev) {
@@ -744,7 +848,7 @@
       else if (ev.key === "-" || ev.key === "_") zoomAt(cx, cy, 0.8, true);
       else if (ev.key === "f" || ev.key === "F") fitAll(260);
       else if (ev.key === "h" || ev.key === "H") home(260);
-      else if (ev.key === "Escape") { if (replay) stopReplay(); else select(null); }
+      else if (ev.key === "Escape") { if (walk) stopWalk(); else if (replay) stopReplay(); else select(null); }
       else if (ev.key.startsWith("Arrow") && document.activeElement === canvas) {
         const s = 60; ev.preventDefault();
         view = { ...view, x: view.x + (ev.key === "ArrowLeft" ? s : ev.key === "ArrowRight" ? -s : 0), y: view.y + (ev.key === "ArrowUp" ? s : ev.key === "ArrowDown" ? -s : 0) };
@@ -762,7 +866,7 @@
       if (b.dataset.z === "out") zoomAt(cx, cy, 0.8, true);
       if (b.dataset.z === "reset") zoomAt(cx, cy, 1 / view.k, true);
       if (b.dataset.z === "fit") fitAll(260);
-      if (b.dataset.mode) { b.dataset.mode === "replay" ? startReplay() : stopReplay(); }
+      if (b.dataset.mode) { b.dataset.mode === "replay" ? startReplay() : b.dataset.mode === "walk" ? startWalk() : (stopReplay(), stopWalk()); }
     });
     function setModeButtons(mode) { root.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.mode === mode))); }
 
@@ -867,14 +971,83 @@
       banner();
     }
 
+    // ---------------------------------------------------------------- walk through a post (sub-maps)
+    // A guided tour of real posts from the nightly summary: each step selects the component that did the work and the
+    // inspector shows what that step found in this post. Nothing moves except the camera, and only on a step change.
+    function walkIds() { return walk ? walkDef.nodeFor(walk.ex, walk.i).filter((id) => L.byId[id]) : []; }
+    function startWalk(ex = 0) {
+      if (!walkDef) return;
+      stopReplay(); clearSearch();
+      walk = { ex: Math.min(ex, walkDef.examples.length - 1), i: walk?.i ?? 0 };
+      setModeButtons("walk");
+      wrap.classList.add("walking");
+      showStep(true);
+    }
+    function showStep(focusBar = false) {
+      let ids = walkIds();
+      const fold = ids.filter((id) => collapsed.has(defById[id]?.stage));
+      if (fold.length) { fold.forEach((id) => collapsed.delete(defById[id].stage)); saveCollapsed(); draw(); ids = walkIds(); }
+      const past = new Set();
+      for (let k = 0; k < walk.i; k++) walkDef.nodeFor(walk.ex, k).forEach((id) => past.add(id));
+      for (const [id, g] of Object.entries(nodeEls)) { g.classList.toggle("wk-on", ids.includes(id)); g.classList.toggle("wk-past", !ids.includes(id) && past.has(id)); }
+      sel = ids[0] ? { type: "node", id: ids[0] } : null;
+      applySelection();
+      if (ids.length) { const ns = ids.map((id) => L.byId[id]); centerOn({ x: ns.reduce((a, n) => a + n.x, 0) / ns.length, y: ns.reduce((a, n) => a + n.y, 0) / ns.length }); }
+      history.replaceState(null, "", BASE + "/walk");
+      if (!inspOpen && innerWidth > 900) setInsp(true);
+      $("#px-insp").scrollTop = 0;
+      walkBar();
+      if (focusBar) $("#px-walk").querySelector('[data-wk="next"]')?.focus({ preventScroll: true });
+    }
+    function walkBar() {
+      const b = $("#px-walk");
+      if (!walk) { b.hidden = true; b.innerHTML = ""; return; }
+      const n = walkDef.steps.length;
+      b.hidden = false;
+      b.innerHTML = `<div><b>Walk through a post</b>
+          <span>Step ${walk.i + 1} of ${n}: ${esc(walkDef.steps[walk.i].title)}</span>
+          <div class="px-seg px-wk-ex" role="radiogroup" aria-label="Example post">${walkDef.examples.map((x, k) => `<button type="button" role="radio" aria-checked="${k === walk.ex}" data-wk="ex" data-ex="${k}">${esc(x.label)}</button>`).join("")}</div></div>
+        <div class="px-replay-btns"><button type="button" class="px-btn" data-wk="prev" ${walk.i ? "" : "disabled"}>Back</button><button type="button" class="px-btn px-primary" data-wk="next" ${walk.i < n - 1 ? "" : "disabled"}>Next</button><button type="button" class="px-btn" data-wk="stop">Exit</button></div>`;
+    }
+    function walkPanel() {
+      const n = walkDef.steps.length, st = walkDef.steps[walk.i];
+      return `<div class="px-ihead"><div class="px-crumb st-${esc(defById[walkIds()[0]]?.stage || "")}"><i></i>Step ${walk.i + 1} of ${n} · ${esc(walkDef.examples[walk.ex].label)}</div>
+          <button type="button" class="px-x" data-wk="stop" aria-label="Exit the walk" title="Exit (Esc)">×</button></div>
+        <h2 class="px-ititle px-ititle-sm">${esc(st.title)}</h2>
+        <div class="px-walk">${walkDef.render(walk.ex, walk.i)}</div>
+        <div class="px-walk-nav"><button type="button" class="px-btn" data-wk="prev" ${walk.i ? "" : "disabled"}>Back</button><button type="button" class="px-btn px-primary" data-wk="next" ${walk.i < n - 1 ? "" : "disabled"}>Next: ${esc(walkDef.steps[walk.i + 1]?.title || "")}</button></div>`;
+    }
+    function stopWalk() {
+      if (!walk) return;
+      walk = null;
+      wrap.classList.remove("walking");
+      for (const g of Object.values(nodeEls)) g.classList.remove("wk-on", "wk-past");
+      setModeButtons("arch");
+      walkBar();
+      select(null);
+    }
+    wrap.addEventListener("click", (ev) => {
+      const b = ev.target.closest("[data-wk]");
+      if (!b || !walk) return;
+      const k = b.dataset.wk;
+      if (k === "stop") { stopWalk(); return; }
+      if (k === "ex") { walk.ex = +b.dataset.ex; showStep(); $("#px-walk").querySelector(`[data-ex="${walk.ex}"]`)?.focus({ preventScroll: true }); return; }
+      if (k === "prev" && walk.i > 0) walk.i--;
+      if (k === "next" && walk.i < walkDef.steps.length - 1) walk.i++;
+      const inPanel = insp.contains(b);
+      showStep();
+      (inPanel ? insp : $("#px-walk")).querySelector(`[data-wk="${k}"]:not([disabled])`)?.focus({ preventScroll: true });
+    });
+
     // ---------------------------------------------------------------- start
     const onResize = () => { fitHeight(); drawMini(); applyView(); };
     addEventListener("resize", onResize);
     draw();
     saveCollapsed();
     home(0);
-    const want = (location.hash.split("/")[1] || "").trim();
-    if (want) {
+    const want = decodeURIComponent(location.hash.slice(BASE.length + 1).split("/")[0] || "").trim();
+    if (want === "walk" && walkDef) startWalk();
+    else if (want) {
       const n = defById[want] || def.nodes.find((m) => m.step === want && m.type !== "source") || def.nodes.find((m) => m.step === want);
       if (n) goNode(n.id);
     }
@@ -882,6 +1055,7 @@
       document.removeEventListener("keydown", onKey);
       removeEventListener("resize", onResize);
       cancelAnimationFrame(raf); cancelAnimationFrame(tween);
+      clearTimeout(focusTip); window.hideTip?.();
     };
   }
 

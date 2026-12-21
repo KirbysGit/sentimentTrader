@@ -27,6 +27,10 @@ paper_trading = {
     "daily_loss_limit_pct": 0.05,
     # refuse to trade on signals older than this many calendar days (stale data).
     "max_signal_age_days": 4,
+    # orders go in only while the market is closed and at least this many minutes before the open of the session
+    # right after the signals' session; later than that the run places nothing and the next run retries
+    # (src/h_trade/timing.py). Keeps every fill at the open, never mid-session.
+    "order_cutoff_min": 15,
 }
 
 

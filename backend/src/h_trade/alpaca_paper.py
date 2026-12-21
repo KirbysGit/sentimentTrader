@@ -59,11 +59,20 @@ class AlpacaPaper:
     def clock(self) -> dict:
         return self._req("GET", "/v2/clock")
 
+    def calendar(self, start: str, end: str) -> list[dict]:
+        """Trading sessions between two dates (YYYY-MM-DD): [{date, open, close}], holidays left out."""
+        return self._req("GET", "/v2/calendar", params={"start": start, "end": end})
+
     def positions(self) -> list[dict]:
         return self._req("GET", "/v2/positions")
 
     def open_orders(self) -> list[dict]:
         return self._req("GET", "/v2/orders", params={"status": "open", "limit": 500})
+
+    def orders_since(self, after_iso: str) -> list[dict]:
+        """Every order (open, filled, cancelled, expired) submitted after a UTC time, newest first."""
+        return self._req("GET", "/v2/orders", params={"status": "all", "after": after_iso, "limit": 500,
+                                                       "direction": "desc"})
 
     def asset(self, symbol: str) -> dict | None:
         try:
@@ -88,7 +97,7 @@ class AlpacaPaper:
     def close_position(self, symbol: str):
         return self._req("DELETE", f"/v2/positions/{symbol}")
 
-    def submit_market_order(self, symbol: str, side: str, client_order_id: str, qty: float | None = None,
+    def submit_market_order(self, symbol: str, side: str, client_order_id: str, qty: float | str | None = None,
                             notional: float | None = None) -> dict:
         """Market day order. Sent after the close it waits and fills at the next open. Fractional qty or a
         dollar notional is allowed for market day orders on fractionable assets."""
@@ -96,6 +105,8 @@ class AlpacaPaper:
                 "client_order_id": client_order_id}
         if notional is not None:
             body["notional"] = f"{notional:.2f}"
+        elif isinstance(qty, str):
+            body["qty"] = qty.lstrip("-")   # the broker's own position qty, sent exactly (closes the whole holding)
         else:
             body["qty"] = f"{qty:.6f}".rstrip("0").rstrip(".")
         return self._req("POST", "/v2/orders", json=body)

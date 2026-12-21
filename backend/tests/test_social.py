@@ -14,6 +14,11 @@ from src.a_social import stocktwits as ST
 from src.a_social import tags as T
 
 
+def E_body(msg):
+    from src.n_dashboard.email_html import body_text
+    return body_text(msg)
+
+
 @pytest.fixture
 def store(tmp_path, monkeypatch):
     monkeypatch.setattr(A, "archive_dir", tmp_path / "social_archive")
@@ -354,9 +359,12 @@ def test_weekly_digest_due_on_sunday_counts_and_flags(store, tmp_path, monkeypat
     monkeypatch.setenv("ALERT_EMAIL_TO", "me@example.com")
     res = D.maybe_send(sunday, smtp_cls=SMTP)
     assert "emailed" in res and len(sent) == 1
-    body = sent[0].get_content()
-    assert "Bluesky: 1 rows" in body and "social x1" in body and "stocktwits did not work any night" in body
-    assert "a night collected 0 Reddit posts" in body
+    body = E_body(sent[0])
+    assert len([x for x in body.splitlines() if x.strip()]) <= 12              # short: the detail is in the agent log
+    html_part = sent[0].get_body(("html",)).get_content()
+    assert "Cense" in html_part and "<table" in html_part and "prefers-color-scheme: dark" in html_part
+    assert "social x1" in body and "a night collected 0 Reddit posts" in body and "agent_digest.json" in body
+    assert "stocktwits" not in body                                             # blocked 2 runs: not 3 running yet
     assert D.maybe_send(sunday, smtp_cls=SMTP) == "weekly digest not due"     # once a week
 
 
@@ -439,6 +447,9 @@ def test_write_failure_leaves_cursors_where_they_were(store, monkeypatch):
 
 
 def test_bluesky_page_cap_queues_the_unread_window(store):
+    import datetime as _dt
+    day = (_dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(days=1)).strftime("%Y-%m-%d")   # inside the look-back window, whatever today is
+
     class Busy(BskySession):
         def get(self, url, params=None, headers=None, timeout=None):
             self.calls.append((url, dict(params or {}), {}))
@@ -446,7 +457,7 @@ def test_bluesky_page_cap_queues_the_unread_window(store):
             k = len(self.calls)
             posts = [_bsky_post(f"at://p/{q}/{k}/{i}", f"{q} {i}") for i in range(B.PAGE)]
             for i, p in enumerate(posts):
-                p["indexedAt"] = f"2026-12-11T{10 + k % 10:02d}:{i % 60:02d}:00Z"
+                p["indexedAt"] = f"{day}T{10 + k % 10:02d}:{i % 60:02d}:00Z"
             return Resp(data={"posts": posts, "cursor": "more"})
     B.collect(session=Busy(), pause=0, max_tickers=1)
     gaps = A.load_state("bluesky")["gaps"]
@@ -551,3 +562,143 @@ def test_bluesky_logs_in_again_when_the_token_expires(store, monkeypatch):
     s = Expiring(403)
     r = B.collect(session=s, pause=0, max_tickers=2)
     assert r["status"] == "ok" and s.logins == 2
+
+
+# ---- Bluesky rate limits (Dec 14 2026: the backfill stopped after ~30 s of 429s and was reported "blocked") --------
+
+def test_bluesky_waits_for_the_rate_limit_reset(store, monkeypatch):
+    waits = []
+    monkeypatch.setattr(B, "_sleep", waits.append)
+
+    class Limited(BskySession):
+        def get(self, url, params=None, headers=None, timeout=None):
+            if len(self.calls) < 4:
+                self.calls.append((url, dict(params or {}), {}))
+                return Resp(429, headers={"RateLimit-Reset": str(int(time.time()) + 120)})
+            return super().get(url, params, headers, timeout)
+    r = B.collect(session=Limited(), pause=0, max_tickers=1)
+    assert r["status"] == "ok" and len(waits) == 4 and all(100 < w <= 125 for w in waits)
+
+
+def test_bluesky_backfill_rate_limited_is_paused_not_blocked(store, monkeypatch):
+    monkeypatch.setattr(B, "_sleep", lambda s: None)
+
+    class Limited(BskySession):
+        def get(self, url, params=None, headers=None, timeout=None):
+            self.calls.append((url, dict(params or {}), {}))
+            if len(self.calls) <= 2:
+                return super().get(url, params, headers, timeout)
+            return Resp(429, headers={"retry-after": "30"})
+    r = B.backfill("2026-03-02", "2026-03-15", ["GME"], session=Limited())
+    assert r["status"] == "paused" and "resume next run" in r["detail"] and r["left"] == 0 + r["left"]
+    log = pd.read_csv(A.log_path)
+    assert log["status"].iloc[-1] == "paused"
+    assert len(A.load_state("bluesky_backfill")["done"]) >= 1               # what it read is kept for next run
+
+
+def test_bluesky_slows_down_when_the_window_is_nearly_used(store, monkeypatch):
+    waits = []
+    monkeypatch.setattr(B, "_sleep", waits.append)
+
+    class Nearly(BskySession):
+        def get(self, url, params=None, headers=None, timeout=None):
+            r = super().get(url, params, headers, timeout)
+            r.headers.update({"ratelimit-remaining": "1", "ratelimit-reset": str(int(time.time()) + 60)})
+            return r
+    B.collect(session=Nearly(), pause=0, max_tickers=1)
+    assert waits and all(50 < w <= 65 for w in waits)
+
+
+# ---- agent log: only what needs Colin is emailed ------------------------------------------------------------
+
+def _reports(tmp_path, monkeypatch):
+    from src.i_pipeline import paths
+    monkeypatch.setattr(paths, "reports_dir", tmp_path / "reports")
+    (tmp_path / "reports").mkdir(exist_ok=True)
+
+
+def test_streaks_need_three_nights_and_skip_research_jobs(store, tmp_path, monkeypatch):
+    from src.n_dashboard import agent_log as AL
+    _reports(tmp_path, monkeypatch)
+    pd.DataFrame({"run_id": ["20261210_230000", "20261211_230000", "20261212_230000"],
+                  "social": ["FAILED: a", "FAILED: b", "FAILED: c"], "model": ["ok", "FAILED: x", "ok"]}).to_csv(
+        tmp_path / "reports" / "evening_runs.csv", index=False)
+    for d in (10, 11, 12):
+        t = pd.Timestamp(f"2026-12-{d} 23:00", tz="UTC").to_pydatetime()
+        A.log_run("stocktwits", 0, "blocked", 1.0, "HTTP 403", when=t)
+        A.log_run("bluesky_backfill", 0, "blocked", 1.0, "rate limited", when=t)   # research job: never a streak
+        A.log_run("bluesky", 5, "paused" if d == 11 else "blocked", 1.0, when=t)  # a pause breaks the streak
+        A.log_run("reddit_archive", 0, "failed", 1.0, "401", when=t)              # nightly wide Reddit: counts
+    got = {(s["source"], s["subject"]) for s in AL.streaks()}
+    assert got == {("evening", "social"), ("social", "stocktwits"), ("social", "reddit_archive")}
+    today = pd.Timestamp("2026-12-13")
+    assert len(AL.new_streaks(today)) == 3
+    AL.mark_sent(AL.new_streaks(today), today)
+    assert AL.new_streaks(today + pd.Timedelta(days=3)) == []                  # once a week per issue
+    assert len(AL.new_streaks(today + pd.Timedelta(days=7))) == 3
+
+
+def test_health_emails_streaks_but_not_warnings(store, tmp_path, monkeypatch):
+    from src.n_dashboard import health
+    sent = []
+
+    class SMTP:
+        def __init__(self, *a, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def login(self, *a): pass
+        def send_message(self, m): sent.append(m)
+    for k in ("ALERT_SMTP_USER", "ALERT_SMTP_PASS", "ALERT_EMAIL_TO"):
+        monkeypatch.setenv(k, "me@example.com")
+    warn = {"problems": [{"check": "data feeds", "level": "WARN", "detail": "Yahoo missed 3"}]}
+    assert health.alert(warn, smtp_cls=SMTP).startswith("no heads-up") and not sent
+    st = [{"source": "social", "subject": "stocktwits", "nights": 3, "detail": "stocktwits collector blocked 3 nights running"}]
+    assert health.alert(warn, smtp_cls=SMTP, streaks=st).startswith("emailed")
+    assert "stocktwits broken 3 nights" in sent[0]["Subject"] and "Yahoo" not in E_body(sent[0])
+
+
+def test_agent_digest_keeps_holdings_out_of_the_public_copy(store, tmp_path, monkeypatch):
+    import json
+    from src.n_dashboard import agent_log as AL
+    _reports(tmp_path, monkeypatch)
+    today = pd.Timestamp("2026-12-13")
+    A.log_run("bluesky_backfill", 5902, "paused", 2400.0, "1019 ticker-weeks, 109815 left; rate limited",
+              when=pd.Timestamp("2026-12-11 20:43", tz="UTC").to_pydatetime())
+    AL.record_holdings([{"ticker": "NVDA", "kind": "news_burst", "level": "INFO", "detail": "11 headlines in 3 days"},
+                        {"ticker": "SMR", "kind": "big_move", "level": "WARN", "detail": "-19.9% vs SPY over 5 days"}],
+                       emailed=[("SMR", "big_move")], today=today)
+    AL.record_holdings([{"ticker": "NVDA", "kind": "news_burst", "level": "INFO", "detail": "12 headlines in 3 days"}],
+                       emailed=[], today=today)                                # same night again: updated, not doubled
+    AL.record([{"source": "health", "kind": "warn", "subject": "data feeds", "detail": "Yahoo missed 3"}], today)
+    AL.write_digest(today)
+    full = json.loads(AL.digest_path().read_text())
+    pub = json.loads(AL.digest_path(public=True).read_text())
+    assert len(full["items"]) == 3 and {"NVDA", "SMR"} <= {i["subject"] for i in full["items"]}
+    assert [i["detail"] for i in full["items"] if i["subject"] == "NVDA"] == ["12 headlines in 3 days"]
+    assert [i["subject"] for i in full["items"] if i["emailed"]] == ["SMR"]
+    assert [i["subject"] for i in pub["items"]] == ["data feeds"]             # holdings never in the public copy
+    assert "NVDA" not in json.dumps(pub) and "SMR" not in json.dumps(pub)
+    rj = full["research_jobs"]["bluesky_backfill"]
+    assert rj["last_status"] == "paused" and rj["rows"] == 5902 and "bluesky_backfill" not in full["social"]["nightly_status"]
+
+
+def test_bluesky_backfill_skips_a_week_on_502_and_pauses_on_a_run_of_them(store, monkeypatch):
+    waits = []
+    monkeypatch.setattr(B, "_sleep", waits.append)
+
+    class Flaky(BskySession):
+        def get(self, url, params=None, headers=None, timeout=None):
+            self.calls.append((url, dict(params or {}), {}))
+            if params.get("since", "").startswith("2026-03-09"):         # one week Bluesky can't answer
+                return Resp(502)
+            return Resp(data={"posts": [_bsky_post(f"at://p/{params['since']}", f"{params['q']} up")]})
+    r = B.backfill("2026-03-02", "2026-03-22", ["GME"], session=Flaky())
+    assert r["status"] == "ok" and "1 ticker-weeks skipped" in r["detail"] and waits == list(B.SERVER_WAITS)
+    assert r["left"] == 1 and "GME:2026-03-09" not in A.load_state("bluesky_backfill")["done"]
+
+    class Down(BskySession):
+        def get(self, url, params=None, headers=None, timeout=None):
+            self.calls.append((url, dict(params or {}), {}))
+            return Resp(502)
+    r = B.backfill("2026-04-06", "2026-06-29", ["AMC"], session=Down())
+    assert r["status"] == "paused" and "resume next run" in r["detail"]
