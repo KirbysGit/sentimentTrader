@@ -1,0 +1,53 @@
+{
+  "color": {
+    "background": "#151719",
+    "navigation": "#191C1E",
+    "surface": "#1C1F21",
+    "elevated": "#232628",
+    "recessed": "#121416",
+    "border": "#34383A",
+    "border-strong": "#555B5E",
+    "text": "#F0EDE6",
+    "secondary": "#B1B3AF",
+    "muted": "#939995",
+    "brand": "#BBA060",
+    "highlight": "#D8C6A0",
+    "on-brand": "#151719",
+    "positive": "#79BF9B",
+    "negative": "#D78282",
+    "warning": "#E3B56F",
+    "neutral": "#939995",
+    "benchmark": "#949FA7",
+    "focus": "#D8C6A0",
+    "parchment": "#F6F1E7",
+    "ink": "#20252C"
+  },
+  "font": {
+    "ui": "Inter, system-ui, sans-serif",
+    "body": "14px",
+    "label": "12px",
+    "section": "18px",
+    "heading": "26px",
+    "metric": "32px"
+  },
+  "radius": {
+    "panel": "8px",
+    "control": "6px"
+  },
+  "spacing": {
+    "xs": "4px",
+    "sm": "8px",
+    "md": "16px",
+    "lg": "24px",
+    "xl": "32px"
+  },
+  "layout": {
+    "max-width": "1400px",
+    "gutter": "28px",
+    "inspector-width": "340px"
+  },
+  "motion": {
+    "fast": "120ms",
+    "normal": "180ms"
+  }
+}

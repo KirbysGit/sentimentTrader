@@ -232,17 +232,17 @@ def load_latest() -> Optional[Dict[str, object]]:
 def alert(h: Dict[str, object], site_url: str = "", smtp_cls=None, streaks: Optional[List[dict]] = None) -> str:
     """Email only when something needs Colin: a FAIL tonight, or something broken several nights running (streaks,
     from src/n_dashboard/agent_log.py). WARNs go to the dashboard, the run summary and the agent log, not email.
-    Sent as a Scrip email (src/n_dashboard/email_html.py)."""
+    Sent as a Cense email (src/n_dashboard/email_html.py)."""
     from . import email_html as E
     fails = [r for r in h.get("problems", []) if r["level"] == "FAIL"]
     streaks = streaks or []
     if not fails and not streaks:
         return "no heads-up needed" + (f" ({len(h.get('problems', []))} warning(s) on the dashboard)" if h.get("problems") else "")
     if fails:
-        subject = f"Scrip: nightly run problem ({fails[0]['check']}" + (f" +{len(fails) - 1} more" if len(fails) > 1 else "") + ")"
+        subject = f"Cense: nightly run problem ({fails[0]['check']}" + (f" +{len(fails) - 1} more" if len(fails) > 1 else "") + ")"
         title = "Tonight's run had a problem" if len(fails) == 1 else f"Tonight's run had {len(fails)} problems"
     else:
-        subject = f"Scrip: {streaks[0]['subject']} broken {streaks[0]['nights']} nights running" + (
+        subject = f"Cense: {streaks[0]['subject']} broken {streaks[0]['nights']} nights running" + (
             f" (+{len(streaks) - 1} more)" if len(streaks) > 1 else "")
         title = f"{streaks[0]['subject']} has been broken {streaks[0]['nights']} nights running" if len(streaks) == 1 \
             else f"{len(streaks)} things have been broken several nights running"
@@ -259,7 +259,7 @@ def alert(h: Dict[str, object], site_url: str = "", smtp_cls=None, streaks: Opti
              "eyebrow": f"Nightly run, {pd.Timestamp(day):%b %d}" if day else "Nightly run",
              "title": title, "lead": "Nothing was traded because of this email. The run carried on where it could.",
              "sections": sections,
-             "links": [("Open Scrip", f"{site_url}#runs" if site_url else ""), ("This run", E.run_url())],
+             "links": [("Open Cense", f"{site_url}#runs" if site_url else ""), ("This run", E.run_url())],
              "footer": "You get email only when something needs you. Everything else is in the agent log "
                        "(data/reports/agent_digest.json)."}
     return E.send(subject, model, smtp_cls)

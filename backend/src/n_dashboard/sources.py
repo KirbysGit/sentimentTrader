@@ -1,4 +1,4 @@
-"""Source views: one deep page per input source (Research > Sources on Scrip), Reddit first.
+"""Source views: one deep page per input source (Research > Sources on Cense), Reddit first.
 
 Colin (Dec 14 2026): "say you click on Reddit ... what subreddits are we pulling from? What is the hype per subreddit?
 ... what's the voice out of this subreddit? What's popular in this subreddit? What are some less confident things that
@@ -43,6 +43,8 @@ import numpy as np
 import pandas as pd
 
 from src.i_pipeline import paths
+from src.a_social import post_kinds as PK
+from src.a_social import themes as TH
 
 # ---- fixed display rules (hand-set, never fitted) ----------------------------------------------------------
 RECENT_DAYS = 3            # "now" = the last 3 days
@@ -61,6 +63,10 @@ MOVED = 10.0               # % vs SPY over 5 days: the price has already moved (
 SPREAD_MIN_SUBS = 3        # early spread: in at least this many subreddits in the last 3 days ...
 LOUD_TOP = 15              # ... while NOT among the 15 most-posted-about names overall (quiet, not loud)
 SPREAD_TOP = 15
+MOOD_MIN_POSTS = 15        # crowd mood: a subreddit needs this many posts in the last 3 days to show its mix ...
+MOOD_MIN_BASE = 40         # ... and this many in its normal window to compare against
+RESULTS_TOP = 8            # result posts (gains, losses, YOLOs) listed, by engagement
+NEWCOMER_MIN_DAYS = 7      # days of author history before "new faces" means anything
 NEWS_LOOKBACK_DAYS = 7     # headlines this long before the first talk count as "the news came first"
 CROWD_FIRST_DAYS = 5       # news view: Reddit posts in the 5 days before a first headline
 CROWD_FIRST_POSTS = 3      # ... at least this many posts ...
@@ -198,7 +204,7 @@ def reddit_posts(days: int) -> pd.DataFrame:
     permalink, tags, tickers (list)."""
     from src.a_social.reddit_archive import SUBS
     cols = ["id", "author_id", "created_utc", "collected_utc", "community", "text", "title", "flair", "score",
-            "num_comments", "permalink", "tags", "stickied"]
+            "num_comments", "permalink", "tags", "stickied", "domain", "post_hint", "is_gallery", "image_urls"]
     a = _read_archive("reddit_posts", days + 2, cols)
     parts = []
     if len(a):
@@ -213,7 +219,10 @@ def reddit_posts(days: int) -> pd.DataFrame:
             "author": a["author_id"].fillna(""), "title": a["title"].fillna(""), "text": a["text"].fillna(""),
             "flair": a["flair"].fillna(""), "score": pd.to_numeric(a["score"], errors="coerce").fillna(0),
             "comments": pd.to_numeric(a["num_comments"], errors="coerce").fillna(0),
-            "permalink": a["permalink"].fillna(""), "tags": a["tags"], "tickers": a["tickers"], "src": "archive"}))
+            "permalink": a["permalink"].fillna(""), "tags": a["tags"], "tickers": a["tickers"], "src": "archive",
+            "image": [PK.is_image(d, h, g) for d, h, g in zip(a["domain"].fillna(""), a["post_hint"].fillna(""),
+                                                               a["is_gallery"].fillna(""))],
+            "n_images": a["image_urls"].fillna("").map(lambda u: len([x for x in str(u).split("|") if x]))}))
     try:
         from src.l_nlp.texts import load_posts, post_tickers
         p = load_posts()
@@ -236,10 +245,11 @@ def reddit_posts(days: int) -> pd.DataFrame:
                 "id": "t3_" + p["post_id"].astype(str), "sub": p["subreddit"], "created": p["created_at"], "author": "",
                 "title": title, "text": p["text"], "flair": "", "score": p["engagement"], "comments": 0.0,
                 "permalink": "", "tags": np.nan, "tickers": p["post_id"].map(tk).map(lambda x: x if isinstance(x, list) else []),
-                "src": "core"}))
+                "src": "core", "image": False, "n_images": 0}))
     if not parts:
         return pd.DataFrame(columns=["id", "sub", "created", "day", "author", "title", "text", "flair", "score",
-                                     "comments", "permalink", "tags", "tickers", "src"])
+                                     "comments", "permalink", "tags", "tickers", "src", "image", "n_images", "kind",
+                                     "themes"])
     d = pd.concat(parts, ignore_index=True).drop_duplicates("id", keep="first")   # archive row wins (it has the author)
     d = d.dropna(subset=["created"])
     d = d[d["created"] <= _cutoff()]
@@ -247,6 +257,12 @@ def reddit_posts(days: int) -> pd.DataFrame:
     d["day"] = _ny_day(d["created"])
     # unknown author (core posts from before the archive, deleted accounts) stays unknown: it never counts as a person
     d["author"] = d["author"].fillna("").astype(str).replace("", np.nan)
+    # what kind of post it is and which themes it touches, without needing a ticker (src/a_social/post_kinds.py,
+    # themes.py: cheap fixed rules, display only)
+    d["image"] = d["image"].fillna(False).astype(bool)
+    d["kind"] = [PK.kind(t, x, f, i) for t, x, f, i in zip(d["title"].astype(str), d["text"].astype(str),
+                                                           d["flair"].fillna("").astype(str), d["image"])]
+    d["themes"] = [TH.themes(f"{t}\n{str(x)[:1500]}") for t, x in zip(d["title"].astype(str), d["text"].astype(str))]
     return d.reset_index(drop=True)
 
 
@@ -448,7 +464,8 @@ def reddit_section(posts: pd.DataFrame, news: pd.DataFrame, moves: pd.DataFrame)
         if len(w) and (w["flair"] != "").any():
             fc = w.loc[w["flair"] != "", "flair"].value_counts()
             flairs = [{"flair": str(f)[:40], "share": _pct(c, len(w))} for f, c in fc.head(3).items()]
-        subs.append({"name": name, "key": s, "tier": "core" if name in CORE else "archive",
+        mood_s = mood(r, b, posts[posts["sub"] == s], last)
+        subs.append({"name": name, "key": s, "tier": "core" if name in CORE else "archive", "mood": mood_s,
                      "posts_3d": int(len(r)), "authors_3d": int(r["author"].nunique()),
                      "authors_unknown_3d": int(r["author"].isna().sum()),
                      "people_normal_3d": _num(people_normal, 1),
@@ -462,7 +479,90 @@ def reddit_section(posts: pd.DataFrame, news: pd.DataFrame, moves: pd.DataFrame)
             "posts_3d": int(len(recent)), "authors_3d": int(recent["author"].nunique()),
             "authors_unknown_3d": int(recent["author"].isna().sum()),
             "archive_from": _archive_start(posts), "subs": subs,
+            "mood": mood(recent, base, posts, last), "results": results_posts(recent),
+            "themes": themes_section(recent, base, int(base["day"].nunique())),
+            "kinds_version": PK.KIND_VERSION, "themes_version": TH.THEMES_VERSION,
             "spread": early_spread(ex_recent, ex_base, base_days, posts, news, moves)}
+
+
+def _shares(kinds: pd.Series) -> dict:
+    n = len(kinds)
+    vc = kinds.value_counts()
+    return {k: _pct(int(vc.get(k, 0)), n) for k in PK.KIND_ORDER}
+
+
+def _euphoria(sh: dict) -> Optional[float]:
+    """Share points of results and bets (gains + YOLOs) minus worry (losses + questions). Display only."""
+    if not sh:
+        return None
+    g = lambda k: sh.get(k) or 0.0
+    return _num(g("gain") + g("yolo") - g("loss") - g("question"), 1)
+
+
+def mood(recent: pd.DataFrame, base: pd.DataFrame, all_posts: pd.DataFrame, last) -> dict:
+    """The crowd's mood from the KIND of posts, not their tickers: the mix of gains, losses, YOLOs, research,
+    questions, memes... in the last 3 days against the normal window, the share of image posts, and how many of the
+    people posting are new faces (no post from them in the archive before the last 3 days). Archive posts only, on
+    both sides: the core subreddits' older processed posts carry no flair and no image flag, so mixing them in would
+    make the mix look like it changed when only the source did."""
+    recent, base = recent[recent["src"] == "archive"], base[base["src"] == "archive"]
+    out = {"posts_3d": int(len(recent)), "kinds": None, "kinds_normal": None, "euphoria": None,
+           "euphoria_normal": None, "image_%": None, "image_normal_%": None, "newcomers_%": None, "big_wins_3d": 0}
+    if len(recent) >= MOOD_MIN_POSTS:
+        out["kinds"] = _shares(recent["kind"])
+        out["euphoria"] = _euphoria(out["kinds"])
+        out["image_%"] = _pct(int(recent["image"].sum()), len(recent))
+    if len(base) >= MOOD_MIN_BASE and base["day"].nunique() >= MIN_BASE_DAYS:
+        out["kinds_normal"] = _shares(base["kind"])
+        out["euphoria_normal"] = _euphoria(out["kinds_normal"])
+        out["image_normal_%"] = _pct(int(base["image"].sum()), len(base))
+    known = recent[recent["author"].notna()]
+    before = all_posts[(all_posts["day"] <= last - pd.Timedelta(days=RECENT_DAYS)) & all_posts["author"].notna()]
+    if len(known) >= MOOD_MIN_POSTS and before["day"].nunique() >= NEWCOMER_MIN_DAYS:
+        seen = set(before["author"])
+        authors = known["author"].unique()
+        out["newcomers_%"] = _pct(sum(1 for a in authors if a not in seen), len(authors))
+    gains = recent[recent["kind"] == "gain"]
+    out["big_wins_3d"] = int(sum(1 for t in gains["title"] if (PK.from_to(str(t)) or 0) >= 10))
+    out["history_days"] = int(base["day"].nunique())
+    return out
+
+
+def results_posts(recent: pd.DataFrame) -> List[dict]:
+    """The most-engaged result posts of the last 3 days (gains, losses, YOLOs): other people's wins and blow-ups are
+    what pulls a crowd in. The multiple ('$300 to 13k' = 43x) is read from the title only; screenshots aren't read
+    yet, so a post whose numbers are only in the picture shows no multiple."""
+    r = recent[recent["kind"].isin(["gain", "loss", "yolo"])]
+    if r.empty:
+        return []
+    r = r.assign(eng=r["score"] + 2 * r["comments"]).sort_values(["eng", "id"], ascending=[False, True]).head(RESULTS_TOP)
+    out = []
+    for p in r.itertuples(index=False):
+        out.append({"kind": p.kind, "sub": p.sub, "title": str(p.title)[:200], "score": int(p.score),
+                    "comments": int(p.comments), "multiple": PK.from_to(str(p.title)), "image": bool(p.image),
+                    "images": int(p.n_images or 0), "tickers": list(p.tickers)[:3],
+                    "url": f"https://www.reddit.com{p.permalink}" if str(p.permalink).startswith("/r/") else None,
+                    "at": p.created.isoformat()[:19] + "Z"})
+    return out
+
+
+def themes_section(recent: pd.DataFrame, base: pd.DataFrame, base_days: int) -> List[dict]:
+    """Talk about a theme with or without a ticker (src/a_social/themes.py, frozen list), with the fund it lines up
+    with: people and posts in the last 3 days against the normal, and how many subreddits carry it."""
+    out = []
+    ex_r = recent[["id", "sub", "author", "title", "themes", "score", "comments"]].explode("themes").dropna(subset=["themes"])
+    ex_b = base[["id", "themes"]].explode("themes").dropna(subset=["themes"])
+    bc = ex_b.groupby("themes")["id"].nunique()
+    for key, g in ex_r.groupby("themes"):
+        label, fund, _ = TH.THEMES[key]
+        normal = float(bc.get(key, 0)) / base_days * RECENT_DAYS if base_days >= MIN_BASE_DAYS else None
+        top = g.assign(eng=g["score"] + 2 * g["comments"]).sort_values(["eng", "id"], ascending=[False, True]).iloc[0]
+        out.append({"key": key, "label": label, "fund": fund, "posts_3d": int(g["id"].nunique()),
+                    "authors_3d": int(g["author"].nunique()), "subs_3d": int(g["sub"].nunique()),
+                    "normal_3d": _num(normal, 1),
+                    "vs_normal": _num((g["id"].nunique() + 1) / (normal + 1), 2) if normal is not None else None,
+                    "example": {"title": str(top["title"])[:160], "sub": top["sub"]}})
+    return sorted(out, key=lambda x: (-x["posts_3d"], x["key"]))
 
 
 def _archive_start(posts: pd.DataFrame) -> Optional[str]:
@@ -704,6 +804,10 @@ def _build(wide: pd.DataFrame) -> dict:
     part("stocktwits", stocktwits_section, {"as_of": None})
     part("bluesky", bluesky_section, {"as_of": None})
     part("news", lambda: news_section(news, posts), {"as_of": None})
+    # System > Pipeline, "Look inside" a source: newest posts/comments/headlines and real posts traced through the
+    # reading steps (src/n_dashboard/inside.py); cached with this section because it needs the same archive
+    from src.n_dashboard import inside
+    part("inside", lambda: inside.build(posts, news), {})
     return out
 
 
@@ -733,6 +837,8 @@ def section() -> dict:
             return saved
         out = build_section()
         out["archive_missing"] = True
+        if isinstance(out.get("reddit"), dict):   # the page says which numbers are partial, not "0 people"
+            out["reddit"]["archive_missing"] = True
         return out
     out = build_section()
     try:   # write a temp file, then swap it in: an interrupted build can't leave a broken cache for site-only rebuilds
