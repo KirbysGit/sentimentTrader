@@ -49,6 +49,16 @@ def run_portfolio(score: pd.DataFrame, y: pd.DataFrame, top_n: int = TOP_N, asce
     return pd.DataFrame(rows)
 
 
+def worst_month(p: pd.DataFrame):
+    """(month, excess %) of the calendar month with the lowest compounded excess vs SPY, net of costs.
+
+    Reporting only: each week counts in the month of its rebalance date. Not part of the frozen procedure."""
+    if p.empty or "excess" not in p:
+        return "", np.nan
+    m = (1 + p["excess"]).groupby(pd.to_datetime(p["date"]).dt.to_period("M")).prod() - 1
+    return str(m.idxmin()), 100 * float(m.min())
+
+
 def summarize(p: pd.DataFrame, name: str) -> Dict[str, float]:
     if p.empty:
         return {"strategy": name, "weeks": 0}
@@ -69,6 +79,8 @@ def summarize(p: pd.DataFrame, name: str) -> Dict[str, float]:
         "cum_excess_%": 100 * (np.prod(1 + e) - 1),
         "avg_turnover_%": 100 * (p["cost"] / (2 * COST_BPS_PER_SIDE / 1e4)).mean(),
         "weeks_in_spy": int(p["picks"].astype(str).str.startswith("SPY").sum()) if "picks" in p else 0,
+        "worst_month": worst_month(p)[0],
+        "worst_month_excess_%": worst_month(p)[1],
     }
 
 

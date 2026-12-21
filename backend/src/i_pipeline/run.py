@@ -139,7 +139,7 @@ def _report(feats, res: EvalResult, tables, recs, universe_lines=None) -> str:
     for label, t in tables.items():
         lines += [f"## Backtest: {label.replace('_', ' ')}", "",
                   _fmt(t, ["strategy", "weeks", "weeks_in_spy", "annual_excess_%", "annual_vs_universe_%", "hit_rate_%", "sharpe_of_excess", "t_stat",
-                           "cum_excess_%", "score_ic_mean", "score_ic_t", "avg_turnover_%", "note"]), ""]
+                           "cum_excess_%", "worst_month", "worst_month_excess_%", "score_ic_mean", "score_ic_t", "avg_turnover_%", "note"]), ""]
     r = recs["combined: all passing inputs"]
     if not r.empty:
         last = r[r["month"] == r["month"].max()]
