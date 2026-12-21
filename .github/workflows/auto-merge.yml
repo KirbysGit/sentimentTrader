@@ -1,0 +1,48 @@
+# Auto-merge (backend/scripts/ci/auto_merge.py): merges an open PR on its own once every check is green, Codex has
+# had 30 minutes, no review thread is open, the design review (if labeled) approved, and the change touches nothing
+# sensitive (workflows, secrets or keys, model / signals / paper book / evening loop, holdout and test bar,
+# dependencies, agent rules). Sensitive PRs get `needs-colin` and wait for Colin. Add the label `hold` to keep any PR
+# from merging. Never touches the nightly or its data.
+name: auto-merge
+
+on:
+  workflow_run:
+    workflows: [tests, design-review]
+    types: [completed]
+  pull_request_review:
+    types: [submitted, dismissed]
+  schedule:
+    - cron: "7,37 * * * *"   # every 30 minutes: picks up PRs once their 30-minute Codex wait is over
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only print what would be merged"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write        # merge
+  pull-requests: write   # comment, label
+  issues: write
+  checks: read
+  actions: write         # start the dashboard workflow after a site change
+
+concurrency:
+  group: auto-merge
+  cancel-in-progress: false
+
+jobs:
+  auto-merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}   # always the reviewed copy on master, never a PR's
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Merge safe, ready PRs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python backend/scripts/ci/auto_merge.py ${{ inputs.dry_run && '--dry-run' || '' }}
