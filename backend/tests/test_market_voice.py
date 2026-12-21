@@ -1,4 +1,4 @@
-"""Market voice (Scrip Market page): attention across platforms, top stories paired with moves, sub-markets vs SPY.
+"""Market voice (Cense Market page): attention across platforms, top stories paired with moves, sub-markets vs SPY.
 Synthetic files only, no network."""
 import gzip
 import json

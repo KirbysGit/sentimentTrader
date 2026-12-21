@@ -5,8 +5,8 @@ name: nightly-watchdog
 
 on:
   schedule:
-    # 17:40 UTC = 12:40 PM New York in winter. Scheduled nightlies have been starting 5-13 h after 23:17 UTC, so by
-    # now last night's run should be done.
+    # 17:40 UTC = 12:40 PM New York in winter. GitHub starts both schedules many hours late (the nightly up to
+    # ~18 h after 23:17 UTC), so watchdog.py only judges a slot once it is START_GRACE_HOURS old.
     - cron: "40 17 * * *"
   workflow_dispatch:
 
@@ -21,7 +21,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: backend/scripts/ci
+          # the email is built by backend/src/n_dashboard/email_html.py (standard library only), so it must be here too
+          sparse-checkout: |
+            backend/scripts/ci
+            backend/src/n_dashboard
       - name: Check last night's run
         env:
           GITHUB_TOKEN: ${{ github.token }}

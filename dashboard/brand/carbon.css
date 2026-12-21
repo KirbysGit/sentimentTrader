@@ -1,0 +1,44 @@
+/* Cense Carbon: proposed v0.1 tokens. Map to existing application theme. */
+:root {
+  --cense-color-background: #151719;
+  --cense-color-navigation: #191C1E;
+  --cense-color-surface: #1C1F21;
+  --cense-color-elevated: #232628;
+  --cense-color-recessed: #121416;
+  --cense-color-border: #34383A;
+  --cense-color-border-strong: #555B5E;
+  --cense-color-text: #F0EDE6;
+  --cense-color-secondary: #B1B3AF;
+  --cense-color-muted: #939995;
+  --cense-color-brand: #BBA060;
+  --cense-color-highlight: #D8C6A0;
+  --cense-color-on-brand: #151719;
+  --cense-color-positive: #79BF9B;
+  --cense-color-negative: #D78282;
+  --cense-color-warning: #E3B56F;
+  --cense-color-neutral: #939995;
+  --cense-color-benchmark: #949FA7;
+  --cense-color-focus: #D8C6A0;
+  --cense-color-parchment: #F6F1E7;
+  --cense-color-ink: #20252C;
+  --cense-font-ui: Inter, system-ui, sans-serif;
+  --cense-font-body: 14px;
+  --cense-font-label: 12px;
+  --cense-font-section: 18px;
+  --cense-font-heading: 26px;
+  --cense-font-metric: 32px;
+  --cense-radius-panel: 8px;
+  --cense-radius-control: 6px;
+  --cense-spacing-xs: 4px;
+  --cense-spacing-sm: 8px;
+  --cense-spacing-md: 16px;
+  --cense-spacing-lg: 24px;
+  --cense-spacing-xl: 32px;
+  --cense-layout-max-width: 1400px;
+  --cense-layout-gutter: 28px;
+  --cense-layout-inspector-width: 340px;
+  --cense-motion-fast: 120ms;
+  --cense-motion-normal: 180ms;
+  --cense-selection: rgba(187, 160, 96, .12);
+  --cense-elevation-shadow: 0 4px 14px rgba(0, 0, 0, .18);
+}

@@ -58,7 +58,7 @@ function coachItem(it) {
   const who = it.ticker === "ACCOUNT" ? "" : `<span class="tkl">${logo(it.ticker, 18)}</span>`;
   return `<details class="c-item" data-id="${esc(it.id)}"${COACH.opened === it.id ? " open" : ""}>
     <summary><span class="ic ${it.tone}" title="${WORD[it.tone] || ""}">${ICON[it.tone] || ICON.info}<span class="sr">${WORD[it.tone] || ""}</span></span>
-      <span class="c-t">${who}<span><b>${esc(it.title)}</b><span class="why">Suggestion: ${esc(it.default.toLowerCase())}</span></span></span></summary>
+      <span class="c-t">${who}<span><b>${esc(it.title)}</b><span class="why">Do: ${esc(it.default.toLowerCase())}</span></span></span></summary>
     <div class="c-body">
       <p>${esc(it.means)}</p>
       <h3>Options</h3>
@@ -84,6 +84,7 @@ function coachRender() {
       <button class="icon-btn" id="coach-x" aria-label="Close the coach" title="Close (Esc)"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
     </div>
     <div class="c-scroll">
+      ${c.today ? `<p class="c-today"><b>Today</b>${esc(c.today)}</p>` : ""}
       <p class="c-lead">${esc(c.note || "")}</p>
       ${items.length ? `<div class="c-list">${items.map(coachItem).join("")}</div>` : `<div class="calm"><span class="ic ok">${ICON.ok}</span><span>Nothing needs a decision today.</span></div>`}
       <h3 class="c-sec">Ask</h3>
@@ -111,7 +112,7 @@ function coachAttention() {
   const out = items.filter((i) => i.tone === "warn").slice(0, 3).map((i) => ({
     tone: "warn",
     text: i.ticker === "ACCOUNT" ? esc(i.title) : `<span class="tkl">${logo(i.ticker, 18)}</span> ${esc(i.title)}`,
-    why: `Suggestion: ${esc(i.default.toLowerCase())}. ${esc(i.default_why)}`, href: `#coach/${encodeURIComponent(i.id)}` }));
+    why: esc(i.do || `Do: ${i.default.toLowerCase()}. ${i.default_why}`), href: `#coach/${encodeURIComponent(i.id)}` }));
   const rest = items.length - out.length;
   if (rest > 0) out.push({ tone: "info", text: `${rest} more on your holdings in the coach`, why: out.length ? "" : esc(coachData().note || ""), href: "#coach" });
   return out;

@@ -505,10 +505,19 @@ def build(hsec: dict, reddit: Optional[pd.DataFrame] = None, lookup: bool = Fals
         note = (f"{len(items)} thing{'s' if len(items) != 1 else ''} worth a look, {n_warn} worth a decision. "
                 f"Start with: {first['title'].rstrip('.')}. Suggested: {first['default'].lower()}. "
                 + (f"For the other {len(calm)} stocks, doing nothing is the plan." if calm else "") + gap)
+    # one plain instruction per card ("do"), and the single most useful thing for today: the cards already pick a
+    # default, this says it as a sentence you can act on, with the account weight for scale
+    for it in items:
+        pr = by_t.get(it["ticker"]) or {}
+        size = f"{_pct(pr.get('weight_%'), 1)} of your account. " if _num(pr.get("weight_%")) else ""
+        it["do"] = size + f"Do: {it['default'].lower()}. {it['default_why']}"
+    warn = [i for i in items if i["tone"] == "warn"]
+    today = (f"{warn[0]['title']}: {warn[0]['default'].lower()}. {warn[0]['default_why']}" if warn else
+             "No action needed today. Your plan levels cover the next move; if you haven't yet, set them as Fidelity price alerts.")
     from .export import _rows
     cols = ["ticker", "sector", "price", "value", "weight_%", "weight_export_%", "account_now", "gain_%", "add_below", "trim_above", "review_below",
             "ma200", "high_52w", "off_high_%", "month_move_%", "status"]
-    return {"note": note, "items": items, "plan": _rows(plan.sort_values("value", ascending=False), cols) if not plan.empty else [],
+    return {"note": note, "today": today, "items": items, "plan": _rows(plan.sort_values("value", ascending=False), cols) if not plan.empty else [],
             "answers": answers(plan, total, conc, items) if not plan.empty else [],
             "no_prices": unpriced, "weights_as_of": "export", "price_error": PRICE_ERROR,
             "rules": {"name_target_%": NAME_TARGET_PCT, "name_cap_%": NAME_CAP_PCT, "sector_cap_%": SECTOR_CAP_PCT,
