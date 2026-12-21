@@ -36,7 +36,7 @@ archive_dir = P.data_dir / "social_archive"
 state_dir = P.data_dir / "social_state"
 log_path = state_dir / "collection_log.csv"
 
-KINDS = ("reddit_posts", "reddit_comments", "stocktwits", "bluesky")
+KINDS = ("reddit_posts", "reddit_comments", "stocktwits", "bluesky", "reddit_images")   # reddit_images: text read off post images (image_reader.py)
 COLUMNS = ["platform", "id", "author_id", "author_name", "created_utc", "collected_utc", "community", "text",
            "tickers", "tags", "tag_version"]
 
