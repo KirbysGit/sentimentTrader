@@ -1160,8 +1160,7 @@ when the site changes (or by hand).
   approves light only for the logo so far. Green and red mean outcomes (returns) only; "ok" is a brass check, and
   every status has a shape or word, not color alone. Storage keys, route hashes, secret names and the repo keep their
   old names. Weaknesses: the wordmark weight and tracking are a starting point awaiting Colin's review, and no
-  trademark or domain check has been done on the name; the design-review panel brief and the workflow's early-failure
-  email subject still say Scrip (both are protected files, changed in a separate pull request).
+  trademark or domain check has been done on the name.
 - **How the data gets there safely.** `export.build()` reads only files the evening already wrote and keeps
   summaries (no keys, account numbers, raw posts or logs). The repo and its Pages site are public, so
   `scripts/ci/build_dashboard.py` encrypts the JSON (AES-256-GCM, key from the `DASHBOARD_PASSPHRASE` secret via

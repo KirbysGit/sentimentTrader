@@ -574,7 +574,7 @@ function pageOverview(root) {
     metric("#performance", atTarget ? "Paper book holds" : "Paper book target", `<span class="held">${heldTxt}</span>`, heldFoot),
   ].join("");
 
-  const nBad = runItem ? runFailures(DATA.runs.recent[0]) : 0;
+  const nBad = runItem ? runFailures(DATA.runs?.recent?.[0]) : 0;
   const foot = runItem ? `<a class="ov-foot" href="#runs"><span class="ic ${runItem.tone}">${ICON[runItem.tone] || ICON.info}<span class="sr">${WORD[runItem.tone] || ""}</span></span><b>${nBad ? "Last nightly run had problems" : "Last nightly run"}</b><span class="muted">${runItem.why}</span><span class="chev" aria-hidden="true">${CHEV}</span></a>` : "";
 
   root.innerHTML = `<div class="ov">
