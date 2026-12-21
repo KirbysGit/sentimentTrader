@@ -38,7 +38,7 @@ def tiingo_zip(rows):
 ROWS = [
     ("dead", "NASDAQ", "Stock", "USD", "2019-01-02", "2025-11-14"),     # delisted inside the window
     ("old", "NYSE", "Stock", "USD", "2010-01-04", "2019-05-01"),        # stopped before the window
-    ("live", "NYSE", "Stock", "USD", "2015-01-02", "2026-12-07"),       # still trades
+    ("live", "NYSE", "Stock", "USD", "2015-01-02", str(pd.Timestamp.now().date())),   # still trades (dated today so the fixture never ages)
     ("pnk", "OTC", "Stock", "USD", "2015-01-02", "2025-01-02"),         # OTC: not an exchange listing
     ("fnd", "NYSE ARCA", "ETF", "USD", "2015-01-02", "2025-01-02"),     # not a stock
     ("brk-c", "NYSE", "Stock", "USD", "2015-01-02", "2024-06-03"),
@@ -60,7 +60,7 @@ def fake_bars(calls):
         calls.append((tuple(syms), adj, asof))
         out = []
         for s in syms:
-            end = {"DEAD": "2025-11-14", "BRK-C": "2024-06-03", "RENM": "2026-12-07"}[s]
+            end = {"DEAD": "2025-11-14", "BRK-C": "2024-06-03", "RENM": str(pd.Timestamp.now().date())}[s]
             d = pd.bdate_range("2023-01-02", end)
             px = np.linspace(20, 3 if s == "DEAD" else 25, len(d))
             out.append(pd.DataFrame({"ticker": s, "date": d.strftime("%Y-%m-%d"), "open": px, "high": px, "low": px,

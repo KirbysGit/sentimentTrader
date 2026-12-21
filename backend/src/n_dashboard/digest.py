@@ -117,7 +117,7 @@ def build(today: Optional[pd.Timestamp] = None) -> Dict[str, object]:
              f"Stored {stored:,} social rows" + (f" and {posts['total']:,} Reddit posts" if posts else "") + ".",
              ("Needs a look: " + "; ".join(attention[:3])) if attention else "Nothing needs you.",
              "Detail for an agent: data/reports/agent_digest.json (and the run's agent-digest artifact)."]
-    return {"subject": f"Scrip weekly: {'needs a look' if level != 'ok' else 'all fine'}",
+    return {"subject": f"Cense weekly: {'needs a look' if level != 'ok' else 'all fine'}",
             "lines": lines, "model": model, "level": level, "date": today.date().isoformat()}
 
 
@@ -133,7 +133,7 @@ def maybe_send(today: Optional[pd.Timestamp] = None, site_url: str = "", smtp_cl
                                                        encoding="utf-8")
     from . import email_html as E
     if site_url:
-        d["model"]["links"] = [("Open Scrip", site_url), ("This run", E.run_url())]
+        d["model"]["links"] = [("Open Cense", site_url), ("This run", E.run_url())]
     res = E.send(d["subject"], d["model"], smtp_cls) if send else "email skipped (--no-email)"
     _state_path().write_text(json.dumps({"last_sent": d["date"], "result": res}))
     return f"weekly digest written; {res}"

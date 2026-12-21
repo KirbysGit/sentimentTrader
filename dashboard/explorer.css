@@ -1,20 +1,21 @@
-/* Scrip Pipeline Explorer (explorer.js). Follows docs/DESIGN_STANDARDS.md: hairlines, flat surfaces, stage color as
+/* Cense Pipeline Explorer (explorer.js). Follows docs/DESIGN_STANDARDS.md: hairlines, flat surfaces, stage color as
    a subtle tint + accent only, status lights only from the last run, motion only in Replay. */
 :root {
-  --st-collect: #A5D8F3;
-  --st-process: #729FF5;
-  --st-decide: #5268E8;
-  --st-act: #A49AD6;
+  /* Carbon stage hues: quiet, distinct, warm-neutral; brass marks the Decide stage */
+  --st-collect: #8FAFC2;
+  --st-process: #9DB59A;
+  --st-decide: #BBA060;
+  --st-act: #B89BB4;
   --px-tint: 5%;
   --px-edge: 52%;
   --px-insp-w: 368px;
 }
 :root[data-theme="light"] {
-  /* same hues, darkened just enough to read on white */
-  --st-collect: #4F9FCC;
-  --st-process: #4F7FE6;
-  --st-decide: #4A5FD6;
-  --st-act: #8476C4;
+  /* same hues, darkened just enough to read on parchment */
+  --st-collect: #4E7488;
+  --st-process: #5A7A57;
+  --st-decide: #8F7230;
+  --st-act: #85607F;
   --px-tint: 6%;
   --px-edge: 62%;
 }
@@ -86,8 +87,8 @@
 .t-gate:hover .px-frame { stroke: var(--stc); stroke-width: 2; }
 .px-node.is-sel .px-frame { fill: url(#px-sel); stroke: var(--accent); stroke-width: 1.5; }
 .t-gate.is-sel .px-frame { fill: url(#px-sel); }
-.px-sel-a { stop-color: color-mix(in srgb, #5268E8 22%, var(--surface)); }
-.px-sel-b { stop-color: color-mix(in srgb, #A5D8F3 12%, var(--surface)); }
+.px-sel-a { stop-color: color-mix(in srgb, var(--brand) 20%, var(--surface)); }
+.px-sel-b { stop-color: color-mix(in srgb, var(--highlight) 10%, var(--surface)); }
 .px-node.is-dim { opacity: .32; }
 .px-node.is-hit .px-frame { stroke: var(--accent); }
 /* the (i) note marker: quiet until pointed at; the hit circle is invisible but larger than the glyph */
@@ -256,7 +257,7 @@ kbd { font-family: var(--mono); font-size: 11px; color: var(--ink-2); background
 /* ---- inside a source (sub-maps), source marks, walk through a post ---- */
 /* the provider's mark beside a source name: 18 px tile, the mark keeps its own color (it identifies the service) */
 .px-mark-tile { fill: var(--surface-2); stroke: var(--hair); stroke-width: 1; }
-:root[data-theme="light"] .px-mark-tile { fill: #fff; stroke: var(--border); }
+:root[data-theme="light"] .px-mark-tile { fill: var(--surface); stroke: var(--border); }
 .px-mark-glyph.ink { fill: var(--ink); }
 .px-mono-mark { font-family: var(--mono); font-size: 8.5px; font-weight: 600; fill: var(--ink-2); letter-spacing: -.02em; }
 /* a source with an inside view: one offset hairline card under it */
