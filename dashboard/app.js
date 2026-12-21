@@ -560,7 +560,7 @@ function pageOverview(root) {
   const pos = (H.positions || []).slice().sort((a, b) => (b.value || 0) - (a.value || 0));
   const holdTable = pos.length ? `
     <table class="ov-hold"><thead><tr><th scope="col">Name</th><th class="n" scope="col">Value</th><th class="n" scope="col">Share</th><th class="n" scope="col">5d vs SPY</th></tr></thead><tbody>
-    ${pos.slice(0, 5).map((p) => `<tr data-href="#holdings"><td>${tkCell(p.ticker)}</td><td class="n">${money0(p.value)}</td><td class="n muted">${fx(p["weight_%"], 1)}%</td><td class="n ${tone(p["ret_5d_vs_spy_%"])}">${sgn(p["ret_5d_vs_spy_%"], 1)}</td></tr>`).join("")}
+    ${pos.slice(0, 5).map((p) => `<tr data-href="#holdings"><td><a class="row-link" href="#holdings" aria-label="${esc(p.ticker)} in Portfolio">${tkCell(p.ticker)}</a></td><td class="n">${money0(p.value)}</td><td class="n muted">${fx(p["weight_%"], 1)}%</td><td class="n ${tone(p["ret_5d_vs_spy_%"])}">${sgn(p["ret_5d_vs_spy_%"], 1)}</td></tr>`).join("")}
     </tbody></table>
     <p class="ref"><a class="more" href="#holdings">${pos.length > 5 ? `All ${pos.length} positions, sectors and funds` : "Sectors, funds and heads-ups"} →</a></p>`
     : `<div class="calm"><span class="ic info">${ICON.info}</span><span>No holdings loaded. Paste a Fidelity positions export into the <code>HOLDINGS_CSV</code> secret to see them here.</span></div>`;

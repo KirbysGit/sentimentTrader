@@ -329,6 +329,8 @@ table.ov-hold td, table.ov-hold th { padding: 8px 6px; }
 table.ov-hold td:first-child, table.ov-hold th:first-child { padding-left: 0; }
 table.ov-hold td:last-child, table.ov-hold th:last-child { padding-right: 0; }
 table.ov-hold tbody tr { cursor: pointer; }
+table.ov-hold a.row-link { text-decoration: none; color: inherit; border-radius: 4px; }
+table.ov-hold a.row-link:hover .tk { text-decoration: underline; }
 table.ov-hold tr:last-child td { border-bottom: 1px solid var(--border); }
 .ov-foot { display: flex; align-items: center; gap: 10px; margin-top: 32px; padding: 14px 0; border-top: 1px solid var(--border); text-decoration: none; color: inherit; font-size: 13px; }
 .ov-foot b { font-weight: 550; }
