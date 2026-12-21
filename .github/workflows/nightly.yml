@@ -225,7 +225,7 @@ jobs:
           ALERT_SMTP_HOST: ${{ secrets.ALERT_SMTP_HOST }}
           ALERT_SMTP_PORT: ${{ secrets.ALERT_SMTP_PORT }}
         run: |
-          python3 -c "import sys; sys.path.insert(0, 'scripts/ci'); import watchdog as w; print(w.send_email('Scrip: nightly run failed before collecting', ['The run stopped before it could collect or check anything (install, secrets or data pull failed). Nothing ran tonight.', 'Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}'], '${{ github.repository }}'))"
+          python3 -c "import sys; sys.path.insert(0, 'scripts/ci'); import watchdog as w; print(w.send_email('Cense: nightly run failed before collecting', ['The run stopped before it could collect or check anything (install, secrets or data pull failed). Nothing ran tonight.', 'Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}'], '${{ github.repository }}'))"
 
   dashboard:
     # Publishes the site built above. Needs Settings > Pages > Source = "GitHub Actions" (once); until then this
