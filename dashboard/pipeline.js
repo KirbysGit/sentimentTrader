@@ -1,4 +1,4 @@
-// Scrip Pipeline Explorer: the one definition of the system's architecture (System > Pipeline).
+// Cense Pipeline Explorer: the one definition of the system's architecture (System > Pipeline).
 //
 // The canvas (explorer.js) draws everything from this file, so a change to the system is a change here, not a
 // redraw of the page. Keep it true to the code:
@@ -42,13 +42,13 @@ window.SCRIP_PIPELINE = {
     "benched": "switched off because it failed or kept losing",
   },
   stages: [
-    { id: "collect", n: "01", name: "Collect", color: "#A5D8F3", when: "6:17 PM ET nightly, GitHub Actions",
+    { id: "collect", n: "01", name: "Collect", color: "#8FAFC2", when: "6:17 PM ET nightly, GitHub Actions",
       purpose: "External sources and raw information. Every free feed is pulled once a night and stored as one encrypted snapshot." },
-    { id: "process", n: "02", name: "Process", color: "#729FF5", when: "same run, after collection",
+    { id: "process", n: "02", name: "Process", color: "#9DB59A", when: "same run, after collection",
       purpose: "Transformation and feature engineering. Raw posts, prices and filings become numbers per stock per day." },
-    { id: "decide", n: "03", name: "Decide", color: "#5268E8", when: "same run",
+    { id: "decide", n: "03", name: "Decide", color: "#BBA060", when: "same run",
       purpose: "Validation, scoring and selection. Only inputs that hold up on months they never saw get a vote." },
-    { id: "act", n: "04", name: "Act and learn", color: "#A49AD6", when: "same run, then scored 6 days later",
+    { id: "act", n: "04", name: "Act and learn", color: "#B89BB4", when: "same run, then scored 6 days later",
       purpose: "Execution, performance and feedback. The paper book trades, every signal keeps a record, losers get turned down." },
   ],
   // labeled groups inside a row (drawn as a bracket above the nodes)
@@ -108,13 +108,13 @@ window.SCRIP_PIPELINE = {
         cant: "Which stock to buy. A gauge reads the same for every stock on a given day, so on its own it can't rank them.",
         status: ["no edge yet", "Used to split days into calm and stressed. The per-stock versions (how much a stock reacts to rate or oil moves) are parked."] } },
     { id: "options", mono: "YF", stage: "collect", type: "source", group: "market", step: "1", row: 0, x: 45, name: "Options", sub: "own nightly snapshots",
-      does: "Scrip keeps its own nightly options snapshots (free sources have no history), so these inputs grow a day at a time.",
+      does: "Cense keeps its own nightly options snapshots (free sources have no history), so these inputs grow a day at a time.",
       parts: ["Put/call volume and open interest", "Implied volatility"], outputs: ["options snapshot"],
       code: ["backend/src/i_pipeline/sources/options.py", "backend/src/i_pipeline/fetch.py"], doc: "1. Inputs (data collection)",
       about: { what: "A nightly photo of each stock's options market: bets on a fall versus bets on a rise, and how big a move traders are paying to protect against.",
         why: "Options traders often position before a move. The question: do lopsided bets or expensive protection warn of what comes next?",
         tells: "Where nervous or eager money is leaning tonight.",
-        cant: "Anything about the past. Free sources keep no history, so Scrip builds its own, one night at a time.",
+        cant: "Anything about the past. Free sources keep no history, so Cense builds its own, one night at a time.",
         status: ["too new", "Photos started in December 2026; they need many months before a fair test."] } },
     { id: "insider", mono: "SEC", stage: "collect", type: "source", group: "alt", step: "1b", row: 0, x: 255, name: "Insider buys", sub: "SEC Form 4",
       does: "Open-market insider purchases from SEC Form 4 filings, by filing date (when the public could know).",
@@ -184,7 +184,7 @@ window.SCRIP_PIPELINE = {
       does: "Everything collected tonight, plus all history, kept as an encrypted snapshot on a GitHub release. Each run pulls it, adds the night and pushes it back.",
       parts: ["data/ folder, encrypted", "Pulled and pushed by each run", "Health check reads it"], outputs: ["raw data for every later step"],
       code: ["backend/scripts/ci/data_store.py", "backend/src/i_pipeline/fetch.py", ".github/workflows/nightly.yml"], doc: "When it runs",
-      about: { what: "One locked, encrypted bundle of everything Scrip has collected, stored on GitHub.",
+      about: { what: "One locked, encrypted bundle of everything Cense has collected, stored on GitHub.",
         why: "Every test needs the history exactly as it was known each night. One bundle means every run starts from the same data and nothing is lost if a computer dies.",
         tells: "Nothing by itself: it is the memory every later step reads from.",
         cant: "Fill a missed night after the fact. A day that wasn't collected stays missing (Reddit's archive is the one exception).",
@@ -371,7 +371,7 @@ window.SCRIP_PIPELINE = {
         tells: "How far each stock is from its add, trim and review levels, how many dollars sit above a limit, and what a 20% drop would cost you.",
         cant: "Know your goals, taxes or why you bought something, or predict prices. Every sentence comes from fixed hand-set limits (one stock 15% / 20%, one sector 40%), not a trained model. It never trades.",
         status: ["too new", "Display only, from December 14. Not tested against simply holding yet; the trained local agent is a later plan (docs/LOCAL_AGENT_PLAN.md)."] } },
-    { id: "dashboard", stage: "act", type: "output", step: "11", row: 3, x: 0, name: "Scrip", sub: "this dashboard",
+    { id: "dashboard", stage: "act", type: "output", step: "11", row: 3, x: 0, name: "Cense", sub: "this dashboard",
       does: "An encrypted nightly summary published to GitHub Pages and decrypted in your browser.",
       parts: ["Encrypted summary", "Company logos (inside the summary)", "Overview, Portfolio, Paper book, Research, System"], outputs: ["this site"],
       code: ["backend/src/n_dashboard/export.py", "backend/src/n_dashboard/logos.py", "backend/scripts/ci/build_dashboard.py", "dashboard/explorer.js"],
@@ -419,9 +419,9 @@ window.SCRIP_PIPELINE = {
       name: "Reddit", parent: "reddit", sources: "#sources/reddit",
       intro: "Where Reddit posts come from, how one post is read, and what is kept from it. 7 subreddits feed the live inputs at 6 PM; 15 more are stored for research and shown on the Sources page.",
       stages: [
-        { id: "collect", n: "01", name: "Where it comes from", color: "#A5D8F3", when: "6 PM collector, then the archive step", purpose: "The 22 subreddits we read. The first 7 feed the live inputs; the other 15 are stored only, for research after the locked test period." },
-        { id: "process", n: "02", name: "How a post is read", color: "#729FF5", when: "same nightly run", purpose: "Find which stocks a post is about, throw out words that only look like tickers, then let each reader score the text. Every reader is graded on its own." },
-        { id: "decide", n: "03", name: "What is kept, what is used", color: "#5268E8", when: "same run; graded on the next 5 days", purpose: "The scores become numbers per stock per day. Each number is tested against SPY; only one that passes would ever vote on a pick." },
+        { id: "collect", n: "01", name: "Where it comes from", color: "#8FAFC2", when: "6 PM collector, then the archive step", purpose: "The 22 subreddits we read. The first 7 feed the live inputs; the other 15 are stored only, for research after the locked test period." },
+        { id: "process", n: "02", name: "How a post is read", color: "#9DB59A", when: "same nightly run", purpose: "Find which stocks a post is about, throw out words that only look like tickers, then let each reader score the text. Every reader is graded on its own." },
+        { id: "decide", n: "03", name: "What is kept, what is used", color: "#BBA060", when: "same run; graded on the next 5 days", purpose: "The scores become numbers per stock per day. Each number is tested against SPY; only one that passes would ever vote on a pick." },
       ],
       groups: [
         { id: "core", stage: "collect", label: "Feed the live inputs (7)", frame: true },
@@ -576,7 +576,7 @@ window.SCRIP_PIPELINE = {
           about: { what: "Numbers about how talk about a stock spreads, not what it says.", why: "The idea: spread is early, peak virality is late.",
             tells: "Whether a story is reaching new communities, and when it is at its loudest.", cant: "Be sure yet: the hints so far come from a small, biased sample.",
             status: ["watching", "A story reaching new subreddits and a stock's most popular post (a short-term top) came closest; neither clears the bar."] } },
-        { id: "show", stage: "decide", type: "output", row: 0, x: 900, name: "Shown on Scrip", sub: "Sources and Market pages",
+        { id: "show", stage: "decide", type: "output", row: 0, x: 900, name: "Shown on Cense", sub: "Sources and Market pages",
           does: "The stored subreddits, their voice, names and early spread on Research > Sources; attention across platforms on the Market page. Fixed display rules, nothing fitted.",
           parts: ["Research > Sources", "Market page"], outputs: ["display only"], code: ["backend/src/n_dashboard/sources.py", "backend/src/n_dashboard/voice.py"],
           about: { what: "Where the stored-only data becomes visible to you.", why: "To see what the crowd is doing without it touching the model during the freeze.",
@@ -639,9 +639,9 @@ window.SCRIP_PIPELINE = {
       name: "Alpaca news", parent: "news", sources: "#sources/news",
       intro: "Headlines from Alpaca's free news feed (written by Benzinga), what is read from each one, and what it is used for. News is the yardstick for timing: did the crowd get there before the headline, and how did the price take it?",
       stages: [
-        { id: "collect", n: "01", name: "Where it comes from", color: "#A5D8F3", when: "fetched before the nightly features", purpose: "One free feed. Every headline carries the minute it was published and the stocks it is tagged with." },
-        { id: "process", n: "02", name: "How a headline is read", color: "#729FF5", when: "same nightly run", purpose: "Only headlines published before the 6 PM decision count for that day. The same readers that read Reddit read the headline and summary." },
-        { id: "decide", n: "03", name: "What is kept, what is used", color: "#5268E8", when: "same run; graded on the next 5 days", purpose: "News becomes numbers per stock per day and is tested like everything else; on the Sources page it is the clock that says whether the crowd was early." },
+        { id: "collect", n: "01", name: "Where it comes from", color: "#8FAFC2", when: "fetched before the nightly features", purpose: "One free feed. Every headline carries the minute it was published and the stocks it is tagged with." },
+        { id: "process", n: "02", name: "How a headline is read", color: "#9DB59A", when: "same nightly run", purpose: "Only headlines published before the 6 PM decision count for that day. The same readers that read Reddit read the headline and summary." },
+        { id: "decide", n: "03", name: "What is kept, what is used", color: "#BBA060", when: "same run; graded on the next 5 days", purpose: "News becomes numbers per stock per day and is tested like everything else; on the Sources page it is the clock that says whether the crowd was early." },
       ],
       groups: [{ id: "readers", stage: "process", label: "Readers: the same ones as Reddit" }],
       nodes: [
@@ -714,9 +714,9 @@ window.SCRIP_PIPELINE = {
       name: "Social archive", parent: "socialarchive", sources: "#sources/stocktwits",
       intro: "Everything stored for research since December 11, 2026: whole Reddit threads from 22 subreddits, Stocktwits messages and Bluesky posts. Storage only: none of it feeds the model until the locked test period ends in June 2027.",
       stages: [
-        { id: "collect", n: "01", name: "Where it comes from", color: "#A5D8F3", when: "its own nightly step, after the evening steps", purpose: "Three platforms, all free and keyless or on a free account, within a 22-minute budget a night." },
-        { id: "process", n: "02", name: "How it is stored", color: "#729FF5", when: "same step", purpose: "Every row gets the same columns and cheap theme tags, is written once (what was visible that night), and goes into one encrypted file per month." },
-        { id: "decide", n: "03", name: "Where it shows up", color: "#5268E8", when: "now: display only; tests after June 2027", purpose: "On the Market and Sources pages now. Ideas from it wait for the end of the locked test period to be tested on history." },
+        { id: "collect", n: "01", name: "Where it comes from", color: "#8FAFC2", when: "its own nightly step, after the evening steps", purpose: "Three platforms, all free and keyless or on a free account, within a 22-minute budget a night." },
+        { id: "process", n: "02", name: "How it is stored", color: "#9DB59A", when: "same step", purpose: "Every row gets the same columns and cheap theme tags, is written once (what was visible that night), and goes into one encrypted file per month." },
+        { id: "decide", n: "03", name: "Where it shows up", color: "#BBA060", when: "now: display only; tests after June 2027", purpose: "On the Market and Sources pages now. Ideas from it wait for the end of the locked test period to be tested on history." },
       ],
       groups: [{ id: "platforms", stage: "collect", label: "Platforms" }],
       nodes: [

@@ -52,7 +52,7 @@ def main(argv=None) -> int:
     # cache-busting: index.html asks for app.js?v=dev, style.css?v=dev etc.; stamp one hash of those files so a browser
     # never runs yesterday's app.js against tonight's data (it happened once: an empty Flow tab).
     import hashlib
-    stamped = ["app.js", "style.css", "brand/glacier.css", "pipeline.js", "source-logos.js", "explorer.js", "inside.js", "explorer.css", "coach.js"]
+    stamped = ["app.js", "style.css", "brand/carbon.css", "pipeline.js", "source-logos.js", "explorer.js", "inside.js", "explorer.css", "coach.js"]
     ver = hashlib.sha256(b"".join((out / f).read_bytes() for f in stamped)).hexdigest()[:10]
     idx = out / "index.html"
     idx.write_text(idx.read_text(encoding="utf-8").replace("?v=dev", f"?v={ver}"), encoding="utf-8")

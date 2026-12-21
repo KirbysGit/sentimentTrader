@@ -214,7 +214,7 @@ def test_scrip_email_has_html_and_plain_text_and_escapes():
          "sections": [{"label": "Big moves", "rows": [{"key": "<b>APLD</b>", "value": "-23.3%", "tone": "neg", "mono": True,
                                                        "note": "vs SPY over 5 days"}]}],
          "links": [("Open Portfolio", "https://x/#holdings"), ("This run", "")], "footer": "Watch only."}
-    msg = E.message("Scrip: test", m, "a@example.com", "b@example.com")
+    msg = E.message("Cense: test", m, "a@example.com", "b@example.com")
     plain, page = E.body_text(msg), msg.get_body(("html",)).get_content()
     assert "NEEDS A LOOK: Your holdings need a look" in plain and "<b>APLD</b>: -23.3% (vs SPY over 5 days)" in plain
     assert "&lt;b&gt;APLD&lt;/b&gt;" in page and "<b>APLD</b>" not in page           # escaped in HTML

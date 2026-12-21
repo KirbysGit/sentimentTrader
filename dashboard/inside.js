@@ -1,4 +1,4 @@
-// Scrip: inside a source (System > Pipeline > "Look inside" on Reddit, Alpaca news or the social archive).
+// Cense: inside a source (System > Pipeline > "Look inside" on Reddit, Alpaca news or the social archive).
 //
 // The sub-map itself is data in dashboard/pipeline.js (`insides`), drawn by the same explorer as the main map. This file
 // fills it from the nightly summary: live counts on each feed, the newest posts, comments and headlines in the
@@ -173,7 +173,7 @@
       if (key === "news" && n.key === "alpaca" && S.news?.headlines_3d !== undefined) n.sub = `${int(S.news.headlines_3d)} headlines in 3 days`;
     }
     const asOf = R.as_of || S.prices_through;
-    const snap = `<p class="px-asof-line">From the nightly summary${asOf ? ` (through ${esc(day(asOf))})` : ""}. Not live: Scrip updates once a night.</p>`;
+    const snap = `<p class="px-asof-line">From the nightly summary${asOf ? ` (through ${esc(day(asOf))})` : ""}. Not live: Cense updates once a night.</p>`;
 
     function panel(id) {
       const n = def.nodes.find((m) => m.id === id);

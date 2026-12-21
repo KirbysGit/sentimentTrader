@@ -362,7 +362,7 @@ def test_weekly_digest_due_on_sunday_counts_and_flags(store, tmp_path, monkeypat
     body = E_body(sent[0])
     assert len([x for x in body.splitlines() if x.strip()]) <= 12              # short: the detail is in the agent log
     html_part = sent[0].get_body(("html",)).get_content()
-    assert "Scrip" in html_part and "<table" in html_part and "prefers-color-scheme: dark" in html_part
+    assert "Cense" in html_part and "<table" in html_part and "prefers-color-scheme: dark" in html_part
     assert "social x1" in body and "a night collected 0 Reddit posts" in body and "agent_digest.json" in body
     assert "stocktwits" not in body                                             # blocked 2 runs: not 3 running yet
     assert D.maybe_send(sunday, smtp_cls=SMTP) == "weekly digest not due"     # once a week

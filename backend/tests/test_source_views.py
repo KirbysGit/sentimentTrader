@@ -1,4 +1,4 @@
-"""Source views (Scrip Research > Sources): per-subreddit activity, voice and names, early cross-subreddit spread with
+"""Source views (Cense Research > Sources): per-subreddit activity, voice and names, early cross-subreddit spread with
 news timing, Stocktwits / Bluesky / news views. Synthetic files only, no network."""
 import json
 

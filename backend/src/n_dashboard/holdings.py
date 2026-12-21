@@ -465,7 +465,7 @@ CONC = __import__("re").compile(r"^(sector|theme) (.+) is (\d+)% of the account.
 
 
 def email_model(a: pd.DataFrame, site_url: str = "", today: Optional[pd.Timestamp] = None, coach: Optional[dict] = None) -> dict:
-    """The Scrip email (src/n_dashboard/email_html.py) for the heads-ups that need Colin. With the coach's cards
+    """The Cense email (src/n_dashboard/email_html.py) for the heads-ups that need Colin. With the coach's cards
     (src/n_dashboard/coach.py) each line says what to do, not only what happened."""
     today = (today or pd.Timestamp.now()).normalize()
     do = {}
@@ -523,7 +523,7 @@ def send_email(alerts: List[dict], site_url: str = "", today: Optional[pd.Timest
     today = (today or pd.Timestamp.now()).normalize()
     a = a.sort_values("kind", key=lambda k: k != "concentration").reset_index(drop=True)
     from . import email_html as E
-    subject = f"Scrip: your holdings need a look ({', '.join(a['ticker'].replace('ACCOUNT', 'account').unique()[:4])})"
+    subject = f"Cense: your holdings need a look ({', '.join(a['ticker'].replace('ACCOUNT', 'account').unique()[:4])})"
     E.send(subject, email_model(a, site_url, today, coach), smtp_cls)
     _private().mkdir(parents=True, exist_ok=True)
     p = _private() / "alerts_sent.csv"

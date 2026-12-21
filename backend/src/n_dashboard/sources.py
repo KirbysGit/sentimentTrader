@@ -1,4 +1,4 @@
-"""Source views: one deep page per input source (Research > Sources on Scrip), Reddit first.
+"""Source views: one deep page per input source (Research > Sources on Cense), Reddit first.
 
 Colin (Dec 14 2026): "say you click on Reddit ... what subreddits are we pulling from? What is the hype per subreddit?
 ... what's the voice out of this subreddit? What's popular in this subreddit? What are some less confident things that
