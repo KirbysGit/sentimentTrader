@@ -19,6 +19,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Dict, List
 
 DEFAULT_REPO = "KirbysGit/rtsa"
+EXPERIMENTS_SINCE = "2026-12-31"   # no weekly experiment exists before this day
 STAMP = re.compile(r"^\ufeff?\d{4}-\d\d-\d\dT[\d:.]+Z ?")
 HEALTH = re.compile(r"^\| (?P<check>[^|]+) \| (?P<level>OK|WARN|FAIL) \| (?P<detail>.*) \|$")
 SOURCE = re.compile(r"^\| (?P<check>[^|]+) \| (?P<level>BLOCKED/FAILED) \| (?P<detail>.*) \|$")
@@ -99,8 +100,15 @@ def gather(repo: str, now: datetime) -> Dict[str, object]:
                                        if p.get("merged_at") and p["merged_at"][:10] >= week]}
 
     def experiment():
-        rs = json.loads(gh(f"repos/{repo}/actions/workflows/nlp-bakeoff.yml/runs?per_page=1&status=success"))["workflow_runs"]
-        return {"last_run": rs[0]["html_url"], "days_ago": (now - _t(rs[0]["created_at"])).days} if rs else None
+        # the workflow also runs bake-offs and backfills: only a run whose "Weekly experiment" step ran counts
+        rs = json.loads(gh(f"repos/{repo}/actions/workflows/nlp-bakeoff.yml/runs?per_page=20&status=success"))["workflow_runs"]
+        for r in rs:
+            if r["created_at"][:10] < EXPERIMENTS_SINCE:
+                break
+            jobs = json.loads(gh(f"repos/{repo}/actions/runs/{r['id']}/jobs"))["jobs"]
+            if any(s["name"] == "Weekly experiment" and s["conclusion"] == "success" for j in jobs for s in j["steps"]):
+                return {"last_run": r["html_url"], "days_ago": (now - _t(r["created_at"])).days}
+        return None
 
     def weekly():
         rs = json.loads(gh(f"repos/{repo}/actions/workflows/design-review.yml/runs?event=schedule&per_page=1"))["workflow_runs"]

@@ -126,3 +126,23 @@ def test_weekly_review_goes_red_when_nobody_answers(monkeypatch):
     spec.loader.exec_module(panel)
     monkeypatch.setattr(panel, "run_panel", lambda *a: {"reviewer_a": None, "reviewer_b": None, "judge": "none"})
     assert panel.review_weekly() == 1
+
+
+def test_only_a_run_of_the_experiment_step_counts_as_the_last_experiment(monkeypatch):
+    from datetime import datetime, timezone
+    runs = [{"id": 3, "html_url": "u3", "created_at": "2027-01-09T00:00:00Z"}, {"id": 2, "html_url": "u2", "created_at": "2027-01-03T00:00:00Z"},
+            {"id": 1, "html_url": "u1", "created_at": "2026-12-16T00:00:00Z"}]
+    ran = {3: "skipped", 2: "success", 1: "success"}
+
+    def fake(path):
+        if "nlp-bakeoff.yml" in path:
+            return json.dumps({"workflow_runs": runs})
+        m = [i for i in ran if f"/runs/{i}/jobs" in path]
+        if m:
+            return json.dumps({"jobs": [{"steps": [{"name": "Weekly experiment", "conclusion": ran[m[0]]}]}]})
+        raise RuntimeError("not needed here")
+    monkeypatch.setattr(facts, "gh", fake)
+    now = datetime(2027, 1, 10, tzinfo=timezone.utc)
+    assert facts.gather("o/r", now)["last_experiment"] == {"last_run": "u2", "days_ago": 7}
+    ran[2] = "skipped"
+    assert facts.gather("o/r", now)["last_experiment"] is None      # the old bake-off is never counted
