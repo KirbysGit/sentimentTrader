@@ -36,6 +36,10 @@ UA = {"User-Agent": "rtsa-research/1.0 (+https://github.com/KirbysGit/sentimentT
 THEMES = ["stocks", "stock market", "wallstreetbets", "short squeeze", "earnings call", "options trading",
           "meme stock", "penny stocks"]
 MAX_PAGES = 3
+GAP_PAGES = 1            # pages per unread window paid back a night (Dec 2026: a growing debt of 3-page catch-ups
+GAP_QUERIES = 20         # ran into the rate limit first, and nightly rows fell from ~1,700 to under 100)
+MAX_TICKERS = 60         # cashtag queries a night (was 120): fewer requests, so the night stays under the limit
+PAUSE = 1.0              # seconds between queries (was 0.3)
 PAGE = 100
 FIRST_LOOKBACK_DAYS = 2
 
@@ -115,7 +119,9 @@ class Client:
                 n_429 += 1
                 wait = _reset_wait(r.headers, fallback=15 * n_429)
                 if n_429 > RATE_LIMIT_TRIES or wait > MAX_RATE_WAIT or (deadline is not None and time.time() + wait > deadline):
-                    raise RateLimited(f"rate limited (window resets in {wait:.0f}s)")
+                    lim, pol = _header(r.headers, "ratelimit-limit"), _header(r.headers, "ratelimit-policy")
+                    raise RateLimited(f"rate limited (window resets in {wait:.0f}s"
+                                      + (f"; limit {lim}" if lim else "") + (f", policy {pol}" if pol else "") + ")")
                 _sleep(wait)
                 continue
             if r.status_code >= 500:
@@ -221,7 +227,7 @@ def _run_query(cl: Client, q: str, since: str, until: Optional[str], max_pages: 
     return rows, newest, (oldest if cursor else None)
 
 
-def collect(budget_s: float = 600, max_tickers: int = 120, session=None, pause: float = 0.3) -> Dict:
+def collect(budget_s: float = 600, max_tickers: int = MAX_TICKERS, session=None, pause: float = PAUSE) -> Dict:
     """One night's pass: cashtags for the watchlist, then the theme phrases. Returns {"rows","status","detail"}."""
     t0 = time.time()
     st = A.load_state("bluesky")
@@ -233,10 +239,10 @@ def collect(budget_s: float = 600, max_tickers: int = 120, session=None, pause: 
     cl = Client(session)
     try:
         # first, windows a page cap left unread on earlier nights (oldest debt first, so none is skipped forever)
-        for q, (g_since, g_until) in sorted(gaps.items(), key=lambda kv: kv[1][0]):
-            if time.time() - t0 > budget_s / 3:
+        for k, (q, (g_since, g_until)) in enumerate(sorted(gaps.items(), key=lambda kv: kv[1][0])):
+            if time.time() - t0 > budget_s / 3 or k >= GAP_QUERIES:
                 break
-            got, _, still = _run_query(cl, q, g_since, g_until, MAX_PAGES, deadline=t0 + budget_s)
+            got, _, still = _run_query(cl, q, g_since, g_until, GAP_PAGES, deadline=t0 + budget_s)
             n_q += 1
             rows += got
             if still:

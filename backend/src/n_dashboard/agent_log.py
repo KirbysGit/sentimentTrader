@@ -118,7 +118,8 @@ def _social_log() -> pd.DataFrame:
 
 
 def streaks(n: int = STREAK_NIGHTS) -> List[dict]:
-    """Things broken on each of the last n runs: evening steps that FAILED, nightly social collectors failed/blocked."""
+    """Things broken on each of the last n runs: evening steps that FAILED, nightly social collectors failed/blocked
+    or far below their usual rows, an earnings calendar that came only from the Yahoo fallback."""
     out: List[dict] = []
     ev = _evening_runs()
     if len(ev) >= n:
@@ -136,6 +137,27 @@ def streaks(n: int = STREAK_NIGHTS) -> List[dict]:
                 out.append({"source": "social", "subject": plat, "nights": n,
                             "detail": f"{plat} collector {last['status'].iloc[-1]} {n} nights running: "
                                       f"{str(last['detail'].iloc[-1])[:120]}"})
+    # quiet fades: still "ok"/"partial", but under a third of the usual rows every night (src/a_social/archive.py)
+    try:
+        from src.a_social import archive as A
+        seen = {s["subject"] for s in out}
+        for x in A.volume_drops(n):
+            if x["platform"] not in seen:
+                out.append({"source": "social", "subject": x["platform"], "nights": n,
+                            "detail": f"{x['platform']} collected under a third of its usual rows {n} nights running "
+                                      f"({x['rows']:,} vs ~{x['normal']:,}; {x['status']}: {x['detail'][:90]})"})
+    except Exception:
+        pass
+    # earnings calendar from the Yahoo fallback only (Nasdaq and Alpha Vantage both down) n snapshots running
+    try:
+        files = sorted(paths.earnings_calendar_dir.glob("earnings_cal_*.csv"), key=lambda p: p.stat().st_mtime)[-n:]
+        if len(files) >= n and all(str(pd.read_csv(f, usecols=["source"], nrows=1)["source"].iloc[0]) == "yfinance"
+                                   for f in files):
+            out.append({"source": "evening", "subject": "earnings calendar", "nights": n,
+                        "detail": f"earnings calendar from Yahoo's dates only {n} nights running: Nasdaq and Alpha "
+                                  "Vantage both unavailable (is the ALPHA_VANTAGE_API_KEY secret set?)"})
+    except Exception:
+        pass
     return out
 
 

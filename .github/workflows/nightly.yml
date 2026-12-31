@@ -54,6 +54,8 @@ jobs:
       REFRESH_TOKEN: ${{ secrets.REFRESH_TOKEN }}
       ALPACA_PAPER_API_KEY: ${{ secrets.ALPACA_PAPER_API_KEY }}
       ALPACA_PAPER_SECRET_KEY: ${{ secrets.ALPACA_PAPER_SECRET_KEY }}
+      # optional free key (alphavantage.co): backup earnings calendar when Nasdaq's doesn't answer (fetch.py)
+      ALPHA_VANTAGE_API_KEY: ${{ secrets.ALPHA_VANTAGE_API_KEY }}
       # optional free LLM API judge for the NLP bake-off (off unless the secret + two variables are set)
       RTSA_NLP_API_KEY: ${{ secrets.RTSA_NLP_API_KEY }}
       RTSA_NLP_API_URL: ${{ vars.RTSA_NLP_API_URL }}

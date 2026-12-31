@@ -8,6 +8,8 @@ names, never picks, positions or P&L):
   * data feeds      src/i_pipeline/checks.py raw feed checks (Reddit day, prices, news fresh), run again here so they
                     count even when the model step (where they normally run) crashed
   * data checks     tonight's pandera schema / quiet-input rows from the checks step (WARN if the step didn't run)
+  * social          a collector that failed, or brought back under a third of its usual rows (archive.volume_drops)
+  * earnings        tonight's earnings calendar came only from the Yahoo fallback (Nasdaq and Alpha Vantage down)
 
 Where it goes:
   scripts/ci/health_check.py (a nightly.yml step before the data push) writes data/reports/health_latest.json and
@@ -134,7 +136,49 @@ def social_rows(started: str = "") -> List[dict]:
     res = d.get("results", {})
     bad = {k: v for k, v in res.items() if v.get("status") == "failed"}
     detail = "; ".join(f"{k}: {v.get('rows', 0)} rows {v.get('status', '?')}" for k, v in res.items())
+    try:
+        from src.a_social import archive as A
+        low = [x for x in A.volume_drops(1) if x["platform"] in res]
+    except Exception:
+        low = []
+    if low:   # still "ok"/"partial", but far fewer rows than usual: the quiet fade nobody saw in Dec 2026
+        detail = "; ".join(f"{x['platform']} {x['rows']:,} rows vs ~{x['normal']:,} usual ({x['status']}: "
+                           f"{x['detail'][:70]})" for x in low) + " | " + detail
+        return [_row("social collectors", "WARN", detail[:240])]
     return [_row("social collectors", "WARN" if bad else "OK", detail[:160])]
+
+
+def earnings_rows(started: str = "") -> List[dict]:
+    """Which source tonight's earnings calendar snapshot came from (src/i_pipeline/fetch.py). Nasdaq is the full
+    record; Alpha Vantage is a full backup (no time of day on older answers); yfinance means both were down and the
+    file holds only our universe's dates from the weekly Yahoo refresh: a WARN, since this record can't be rebuilt.
+    No file written during this run (every source empty: the step logs "ok (0 rows)") is a WARN too, so last night's
+    file can't stand in for tonight's (the paper book's earnings risk rule reads the newest one)."""
+    d = paths.earnings_calendar_dir
+    files = sorted(d.glob("earnings_cal_*.csv")) if d.exists() else []
+    try:
+        t0 = datetime.strptime(started, "%Y%m%d_%H%M%S").replace(tzinfo=timezone.utc).timestamp() if started else None
+    except ValueError:
+        t0 = None
+    if t0 is None:
+        t0 = datetime.now().timestamp() - 30 * 3600
+    tonight = [p for p in files if p.stat().st_mtime >= t0]
+    if not tonight:
+        newest = max(files, key=lambda p: p.stat().st_mtime).stem[-8:] if files else "none"
+        return [_row("earnings calendar", "WARN", f"no snapshot saved tonight (newest on disk: {newest})")]
+    f = max(tonight, key=lambda p: p.stat().st_mtime)
+    try:
+        t = pd.read_csv(f, usecols=lambda c: c in ("source", "ticker"))
+    except Exception:
+        return [_row("earnings calendar", "WARN", f"{f.name} unreadable")]
+    src = str(t["source"].iloc[0]) if "source" in t.columns and len(t) else "?"
+    n = len(t)
+    if src == "nasdaq":
+        return [_row("earnings calendar", "OK", f"{n} reports (Nasdaq)")]
+    if src == "alphavantage":
+        return [_row("earnings calendar", "OK", f"{n} reports (Alpha Vantage backup; Nasdaq unavailable)")]
+    return [_row("earnings calendar", "WARN", f"{n} reports from Yahoo dates on disk only: Nasdaq and Alpha Vantage "
+                                              "both unavailable (is the ALPHA_VANTAGE_API_KEY secret set?)")]
 
 
 def _collection_rows(facts: Dict[str, object], history: pd.DataFrame) -> List[dict]:
@@ -190,6 +234,7 @@ def assess(started: str = "", today: Optional[pd.Timestamp] = None, log_text: Op
                      ("collection", lambda: _collection_rows(facts, _history())),
                      ("data feeds", lambda: _feed_rows(today)),
                      ("social collectors", lambda: social_rows(started)),
+                     ("earnings calendar", lambda: earnings_rows(started)),
                      ("paper orders", lambda: paper_rows(started))):
         if name == "collection":
             try:
