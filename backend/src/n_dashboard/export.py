@@ -136,9 +136,15 @@ def paper_section() -> dict:
     decisions = []
     if last_run and not dec.empty and "run_id" in dec.columns:
         decisions = _rows(dec[dec["run_id"] == last_run.get("run_id")], ["ticker", "action", "side", "usd", "target_usd", "reason"])
+    yardsticks = None
+    try:
+        from . import scoreboard
+        yardsticks = scoreboard.build(eq, (last_run or {}).get("strategy"))
+    except Exception as ex:   # an extra on the page: never cost the paper section
+        print(f"  dashboard: yardsticks unavailable ({type(ex).__name__})")
     return {"equity": _rows(eq.tail(EQUITY_DAYS), ["date", "book_value", "book_return_%", "spy_return_%", "book_vs_spy_%"]),
             "last_run": {k: last_run.get(k) for k in ("run_id", "status", "mode", "orders", "book_value") if k in last_run} if last_run else None,
-            "decisions": decisions}
+            "decisions": decisions, "yardsticks": yardsticks}
 
 
 def shadow_section() -> List[dict]:

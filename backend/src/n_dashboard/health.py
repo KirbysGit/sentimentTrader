@@ -106,6 +106,8 @@ def paper_rows(started: str = "") -> List[dict]:
     tgt = row.get("target_session", "")
     if win in ("late", "missed", "unchecked"):
         return [_row("paper orders", "WARN", f"not sent ({win}) for the {tgt} open; the next run retries")]
+    if str(row.get("status", "")) == "data_check_failed":
+        return [_row("paper orders", "WARN", "rebalance held back: tonight's data checks failed; the next run retries")]
     if str(row.get("status", "")) == "exits_deferred":
         return [_row("paper orders", "WARN", f"exit(s) due but not sent before the {tgt} open; re-checked next run")]
     if str(row.get("status", "")) == "rebalance_incomplete":

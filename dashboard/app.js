@@ -712,6 +712,7 @@ const PAPER_STATUS = {
   already_placed: ["Already sent", "Orders for this session were already sent by an earlier run, so nothing new."],
   deferred: ["Waiting for the window", "Too close to (or past) the open; orders retry next run."],
   stale_signals: ["Skipped: old signals", "Tonight's signals were out of date, so nothing was traded."],
+  data_check_failed: ["Held back: data checks", "Tonight's data failed its checks, so the book didn't rebalance; exits still run, and the next run retries."],
   loss_limit_tripped: ["Paused: loss limit", "The book's loss brake is on; nothing new until it clears."],
   account_blocked: ["Account blocked", "Alpaca isn't accepting orders on the paper account."],
   killed: ["Stopped", "Paper trading is switched off."], killed_manually: ["Stopped by hand", "Paper trading was switched off by hand."],
@@ -722,6 +723,15 @@ function paperRunWords(pr) {
   const mode = pr.mode === "dry_run" ? "Dry run, no orders sent" : pr.mode === "paper" ? "Alpaca paper" : pr.mode === "spy_hold" ? "Holding SPY" : String(pr.mode || "").replace(/_/g, " ");
   const n = int(pr.orders || 0);
   return { head, foot: `${why}${why ? " " : ""}${mode}${mode ? ", " : ""}${n} order${n === "1" ? "" : "s"} this run.` };
+}
+function yardstickCard(y) {
+  if (!y?.rows?.length) return `<div class="card" style="margin-top:16px"><h2>Against four yardsticks</h2><div class="empty">Appears once the paper book has two nights of prices.</div></div>`;
+  const r = y.random;
+  const note = y.strategy === "baseline" ? "The core book holds SPY because no input passes yet, so a gap near zero to SPY says nothing about picking."
+    : y.strategy === "brake" ? "The book is parked in SPY by its loss brake." : "";
+  return `<div class="card flush" style="margin-top:16px"><h2>Against four yardsticks</h2><p class="sub">Book ${sgn(y["book_%"])} from the ${esc(shortDate(y.start))} close to the ${esc(shortDate(y.as_of))} close. Yardsticks are bought once and held, before costs. SPY is the official bar.</p>
+    ${table([{ k: "name", label: "Compared with" }, { k: "question", label: "What it answers", cls: "small muted" }, { k: "return_%", label: "Return", n: true, fmt: (v) => `<span class="${tone(v)}">${sgn(v)}</span>` }, { k: "book_minus_%", label: "Book minus it", n: true, fmt: (v) => `<span class="${tone(v)}">${sgn(v)}</span>` }], y.rows)}
+    ${note || r ? `<p class="ref" style="padding:0 20px 14px">${r ? `Eight in ten random baskets landed between ${sgn(r["low_%"])} and ${sgn(r["high_%"])}; the book beat ${fx(r["book_beats_%"], 0)}% of them. ` : ""}${note}</p>` : ""}</div>`;
 }
 function pagePerformance(root) {
   const e = equitySeries(), last = e.last || {};
@@ -737,6 +747,7 @@ function pagePerformance(root) {
       ${statTile("Book minus SPY", cnt(last["book_vs_spy_%"], "pts"), "positive = beating the index", tone(last["book_vs_spy_%"]))}
       ${(() => { const w = paperRunWords(pr); return statTile("Last paper run", esc(w.head), esc(w.foot)); })()}
     </div>
+    ${yardstickCard(DATA.paper?.yardsticks)}
     <div class="grid g2" style="margin-top:16px">
       <div class="card"><h2>Return since start</h2><p class="sub">%, book and SPY</p><div id="c1"></div></div>
       <div class="card"><h2>Book minus SPY</h2><p class="sub">Percentage points; above zero = ahead</p><div id="c2"></div></div>

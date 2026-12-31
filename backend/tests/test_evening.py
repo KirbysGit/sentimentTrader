@@ -46,3 +46,25 @@ def test_failing_step_does_not_stop_the_rest(tmp_path, monkeypatch):
 def test_disabled_by_env(monkeypatch):
     monkeypatch.setenv("RTSA_EVENING", "0")
     assert not evening.enabled()
+
+
+def test_paper_step_gets_tonights_failed_checks_and_fails_closed(tmp_path, monkeypatch):
+    _redirect(tmp_path, monkeypatch)
+    from src.h_trade import paper_trader as PT
+    from src.i_pipeline import checks, dictionary, run
+    seen = []
+    monkeypatch.setattr(run, "daily", lambda **k: (pd.DataFrame({"pick": [False]}), pd.DataFrame()))
+    monkeypatch.setattr(dictionary, "build", lambda f: 1 / 0)
+    monkeypatch.setattr(PT, "run_paper_trading", lambda **k: seen.append(k["data_problems"]) or {})
+
+    def go():
+        evening.run_evening(snapshots=False, nlp=False, altdata=False, segments=False, ledger=False, discovery=False,
+                            confidence=False, leads=False, shadow=False, report=False)
+    rows = pd.DataFrame([{"check": "infinite values", "level": "FAIL", "detail": ""}, {"check": "x", "level": "WARN", "detail": ""}])
+    monkeypatch.setattr(checks, "run", lambda f: rows)
+    go()
+    monkeypatch.setattr(checks, "run", lambda f: 1 / 0)
+    go()
+    monkeypatch.setattr(checks, "run", lambda f: rows[rows["level"] == "WARN"])
+    go()
+    assert seen == [["infinite values"], ["the data checks did not finish"], []]

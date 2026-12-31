@@ -1,0 +1,45 @@
+# Weekly experiments
+
+One a week, written here and committed **before** it runs. Code: `backend/src/i_pipeline/experiments.py`. Run:
+Actions > nlp-bakeoff > task `experiment`, with its id.
+
+## Rules
+
+- **Budget: 24 experiments** from 2026-12-31 to 2027-06-17. One bar for all of them, set now: **t of at least 2.64**
+  (the level where the chance of even one lucky pass in 24 tries is about 10%).
+- Data from before 2026-12-07 only, existing inputs only.
+- The plan says the question, the measure, the pass mark and what a pass would change. After the run only the result is
+  added. A changed plan is a new experiment and uses up another of the 24.
+- Failures stay on this page and count. A rerun after a crash or a bug that produced no readable result doesn't count.
+- This old data has been searched many times already, so a pass only makes a **candidate**. At most three candidates go
+  into the next locked test. Nothing goes live from here.
+
+## Register
+
+| # | Id | Question | Status | Result |
+|---|---|---|---|---|
+| 1 | exp01 | Is the viral-peak warning worth money? | planned 2026-12-31 | |
+
+## exp01: is the viral-peak warning worth money?
+
+Written 2026-12-31, before it ran.
+
+- **Why.** The strongest thing we have found is a warning: small stocks at peak Reddit popularity trail the market by
+  about 4% over the next 20 days. A warning only makes money if avoiding those names leaves something worth holding.
+- **Basket.** Each day, every tradable small company with at least one Reddit post in the last 5 days, in equal amounts
+  (days with fewer than 20 such names are skipped).
+- **Compared with.** The same basket without the names at a viral peak: most popular post in the day's top 10%, using
+  popularity as first seen, never as it later became.
+- **Measure.** Return from the next open to the open 20 trading days later, minus IWM. Costs 0.25% each way (0.05% and
+  0.50% shown beside it). t from separate 20-day blocks.
+- **Pass needs both:** dropping the names helps with t of at least 2.64, and what is left beats IWM after costs.
+- **A pass would mean** "talked-about small companies, minus the viral peaks" becomes a candidate for the next locked
+  test. If only the first half holds, viral peak stays what it is today: an avoid rule, not a way to make money.
+- **Known weakness.** The viral-peak effect was found on this same stretch of data (about 14 months), so this is a
+  check on usefulness, not independent proof.
+
+## Ideas waiting
+
+- **Realistic costs.** Do any small-company results survive 0.25% and 0.50% each way instead of 0.05%?
+- **Attention, one part at a time.** The attention family passed in research (t 2.4, under this page's bar), but its
+  four parts disagree. Does it hold with each part left out?

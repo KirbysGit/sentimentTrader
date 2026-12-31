@@ -148,3 +148,34 @@ def test_switch_from_simulated_to_paper_starts_a_clean_equity_history(tmp_tradin
     eq = pd.read_csv(PT.equity_log)
     assert list(eq["date"]) == ["2026-12-03"]
     assert PT.load_state()["start_mode"] == "paper"
+
+
+def test_failed_data_checks_hold_back_the_rebalance_and_the_next_clean_run_retries():
+    PT.run_paper_trading(sig("2026-12-02"), today=WED, client=FakeClient())
+    c = FakeClient(positions={"SPY": 980.0})
+    s = PT.run_paper_trading(sig("2026-12-03", picks=("AAA", "BBB")), today=THU, client=c, data_problems=["infinite values"])
+    assert s["status"] == "data_check_failed" and c.orders == [] and c.closed == []
+    d = pd.read_csv(PT.decisions_log)
+    assert "infinite values" in d[d["action"] == "deferred"]["reason"].iloc[-1]
+    c2 = FakeClient(positions={"SPY": 980.0})
+    s = PT.run_paper_trading(sig("2026-12-03", picks=("AAA", "BBB")), today=THU, client=c2, data_problems=[])
+    assert s["status"] == "rebalanced" and {o[0] for o in c2.orders} == {"AAA", "BBB", "SPY"}
+
+
+def test_failed_data_checks_never_hold_back_an_exit_or_the_brake(monkeypatch):
+    PT.run_paper_trading(sig("2026-12-02"), today=WED, client=FakeClient())
+    monkeypatch.setattr(PT.R, "daily_exits", lambda *a, **k: {"AAA": (1.0, "stop hit")})
+    c = FakeClient(positions={"SPY": 880.0, "AAA": 100.0})
+    s = PT.run_paper_trading(sig("2026-12-04", picks=("BBB",)), today=FRI, client=c, data_problems=["prices fresh"])
+    assert s["status"] == "data_check_failed" and [(o[0], o[1]) for o in c.orders] == [("AAA", "sell")]
+    monkeypatch.setattr(PT.R, "daily_exits", lambda *a, **k: {})
+    monkeypatch.setattr(PT.R, "update_brake", lambda *a, **k: (True, "book trails SPY by 10%"))
+    c = FakeClient(positions={"BBB": 500.0})
+    s = PT.run_paper_trading(sig("2026-12-04", picks=("BBB",)), today=FRI, client=c, data_problems=["prices fresh"])
+    assert s["strategy"] == "brake" and "SPY" in {o[0] for o in c.orders}
+
+
+def test_data_problems_change_nothing_on_a_quiet_day():
+    PT.run_paper_trading(sig("2026-12-02"), today=WED, client=FakeClient())
+    s = PT.run_paper_trading(sig("2026-12-03"), today=THU, client=FakeClient(positions={"SPY": 980.0}), data_problems=["x"])
+    assert s["status"] == "hold"

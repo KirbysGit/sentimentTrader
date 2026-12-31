@@ -396,4 +396,5 @@ def run(save: bool = True, verbose: bool = True, fetch: bool = True) -> Dict:
         for name, df in (("viral_pit", viral), ("families", fam), ("members", mem)):
             if len(df):
                 df.to_csv(out_dir / f"{name}_{now}.csv", index=False)
-    return {"report": report, "viral": viral, "families": fam, "members": mem, "pit_info": info, "growth": growth, "y": y}
+    return {"report": report, "viral": viral, "families": fam, "members": mem, "pit_info": info, "growth": growth, "y": y,
+            "feats_pit": tradable, "benchmark": "IWM" if bench is iwm else "SPY"}

@@ -361,8 +361,9 @@ def review_weekly() -> int:
             "that respects the project rules.")
     result = run_panel(note, cut(arch.read_text(encoding="utf-8"), 120_000), project_context())
     if not any(_usable(result[k]) for k in ("reviewer_a", "reviewer_b")):
-        print("no reviewer answered (keys missing or services down); nothing to post")
-        return 0
+        # red on purpose: on 2026-12-27 nobody answered, nothing was posted, and the run still showed green
+        print("::error::no reviewer answered (keys missing or services down): this week has no design review")
+        return 1
     body = render(result, 1).replace(f"round 1 of {MAX_ROUNDS}", "weekly whole-design pass")
     from datetime import date
     _gh("issues", "POST", {"title": f"Weekly design review {date.today().isoformat()}", "body": body,
