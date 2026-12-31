@@ -1,0 +1,326 @@
+"""Company financials from SEC filings (free, no key), as they were known on each day.
+
+Source: data.sec.gov "company facts", one file per company with every number it tagged in a 10-K / 10-Q.
+
+Three rules keep the past honest:
+  * FIRST FILED: a number is the one first published for that period. Later corrections are ignored.
+  * NEXT DAY: a filing dated D is used from the first trading day after D.
+  * STALE: nothing is used once the newest balance sheet or income period is more than MAX_AGE_DAYS old.
+
+Measures (docs/VERSION2_PREREG.md): gross profit / assets, asset growth, share count growth (Business quality);
+book / market value and trailing earnings / market value (Value). Trailing = last four quarters.
+
+Shares: a filing's share count is on that day's split basis while Yahoo's `close` is on today's, so both sides are
+moved with the split history. A stock whose split history couldn't be fetched gets no share-based measure (missing,
+never a guess).
+
+Not wired into the nightly run, and not an input of version 1.
+"""
+from __future__ import annotations
+
+import json
+import time
+from typing import Dict, Iterable, List, Optional
+
+import numpy as np
+import pandas as pd
+
+from src.i_pipeline import paths
+from src.i_pipeline.alt.http import Polite
+
+FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
+SPLITS_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{t}"
+data_dir = paths.data_dir / "version2" / "financials"
+FORMS = {"10-K", "10-Q", "10-KT", "10-QT", "20-F", "40-F"}   # amendments (/A) are corrections: left out
+MAX_AGE_DAYS = 200           # a 10-K can come ~150 days after the last 10-Q's quarter end; older than this is stale
+MIN_ASSETS_FOR_RATIO = 1e6
+MAX_BOOK_TO_MARKET = 10.0    # above this the share count is on another class's basis (e.g. Berkshire A vs B)
+
+# measure -> tags, best first. Companies switch tags over the years, so the tag with the newest period wins.
+TAGS: Dict[str, List[str]] = {
+    "gross_profit": ["GrossProfit"],
+    "revenue": ["RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues", "SalesRevenueNet",
+                "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueGoodsNet"],
+    "cost": ["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold"],
+    "net_income": ["NetIncomeLoss", "ProfitLoss"],
+    "assets": ["Assets"],
+    "equity": ["StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"],
+    # weighted average first: it covers every share class, while the cover-page count is missing for those companies
+    "shares": ["WeightedAverageNumberOfSharesOutstandingBasic", "EntityCommonStockSharesOutstanding",
+               "CommonStockSharesOutstanding"],
+}
+WANTED = {t for ts in TAGS.values() for t in ts}
+FACT_COLS = ["cik", "tag", "start", "end", "val", "filed"]
+MEASURES = ["gross_profit_assets", "asset_growth", "share_growth", "book_to_market", "earnings_to_market"]
+
+
+# ---------- collect ----------
+
+def parse_company_facts(doc: dict, cik: int) -> pd.DataFrame:
+    """The tags we use, one row per (tag, period), first filed value only."""
+    rows = []
+    for tax in ("us-gaap", "dei"):
+        for tag, body in (doc.get("facts", {}).get(tax, {}) or {}).items():
+            if tag not in WANTED:
+                continue
+            for unit, items in body.get("units", {}).items():
+                if unit not in ("USD", "shares"):
+                    continue
+                rows += [(cik, tag, i.get("start"), i["end"], i["val"], i["filed"]) for i in items
+                         if i.get("form") in FORMS and i.get("val") is not None]
+    d = pd.DataFrame(rows, columns=FACT_COLS)
+    for c in ("start", "end", "filed"):
+        d[c] = pd.to_datetime(d[c], errors="coerce")
+    d["val"] = pd.to_numeric(d["val"], errors="coerce").astype(float)
+    d = d.dropna(subset=["end", "filed", "val"]).sort_values("filed", kind="stable")
+    return d.drop_duplicates(["tag", "start", "end"], keep="first").reset_index(drop=True)
+
+
+def fetch_facts(ciks: Iterable[int], max_age_days: float = 7, budget_min: float = 30.0, http: Optional[Polite] = None,
+                verbose: bool = True) -> str:
+    """Download each company's facts, skipping recent copies. Resumable: stops at the time budget."""
+    cdir = data_dir / "facts"
+    cdir.mkdir(parents=True, exist_ok=True)
+    http = http or Polite(min_gap=0.125)   # 8 a second, under SEC's 10
+    t0, got, skipped, none, failed = time.time(), 0, 0, 0, 0
+    ciks = sorted({int(c) for c in ciks})
+    for n, cik in enumerate(ciks):
+        f = cdir / f"{cik}.csv.gz"
+        if f.exists() and time.time() - f.stat().st_mtime < max_age_days * 86400:
+            skipped += 1
+            continue
+        if time.time() - t0 > budget_min * 60:
+            return f"stopped at the time budget: {got} fetched, {len(ciks) - n} left"
+        r = http.get(FACTS_URL.format(cik=cik))
+        if r.status_code == 403:   # SEC's block page: stop, don't hammer it
+            raise RuntimeError("sec.gov refused the connection (set RTSA_SEC_USER_AGENT, or wait)")
+        if r.status_code == 404:   # no tagged filings
+            none += 1
+            continue
+        if r.status_code != 200:
+            failed += 1
+            continue
+        parse_company_facts(json.loads(r.content), cik).to_csv(f, index=False)
+        got += 1
+    msg = f"{got} fetched, {skipped} recent, {none} without tagged filings, {failed} failed"
+    if verbose:
+        print(f"  financials: {msg}")
+    return msg
+
+
+def load_facts(ciks: Optional[Iterable[int]] = None) -> pd.DataFrame:
+    keep = None if ciks is None else {int(c) for c in ciks}
+    files = [f for f in sorted((data_dir / "facts").glob("*.csv.gz"))
+             if keep is None or int(f.name.split(".")[0]) in keep]
+    if not files:
+        return pd.DataFrame(columns=FACT_COLS)
+    return pd.concat([pd.read_csv(f, parse_dates=["start", "end", "filed"]) for f in files], ignore_index=True)
+
+
+def parse_splits(doc: dict) -> List[tuple]:
+    """[(ex-date, ratio)] from Yahoo's chart answer; ratio 4.0 = four new shares for one old."""
+    res = (doc.get("chart", {}).get("result") or [None])[0]
+    if res is None:
+        raise ValueError("no chart in the answer")
+    ev = (res.get("events") or {}).get("splits") or {}
+    return sorted((pd.Timestamp(int(s["date"]), unit="s").normalize(), float(s["numerator"]) / float(s["denominator"]))
+                  for s in ev.values() if float(s.get("denominator") or 0) > 0 and float(s.get("numerator") or 0) > 0)
+
+
+def fetch_splits(tickers: Iterable[str], start: str = "2015-01-01", http: Optional[Polite] = None) -> pd.DataFrame:
+    """Split history. Every ticker that answered has a row (ratio 1 on `start` when it never split), so a ticker
+    without rows means "unknown", not "no splits"."""
+    http = http or Polite(min_gap=0.3, headers={"User-Agent": "Mozilla/5.0"}, retries=2)
+    rows = []
+    for t in sorted(set(tickers)):
+        try:
+            r = http.get(SPLITS_URL.format(t=t), params={"period1": int(pd.Timestamp(start).timestamp()), "interval": "3mo",
+                                                         "period2": int(time.time()), "events": "split"})
+            if r.status_code != 200:
+                continue
+            sp = parse_splits(r.json())
+        except Exception:
+            continue
+        rows += [(t, pd.Timestamp(start), 1.0)] + [(t, d, x) for d, x in sp]
+    out = pd.DataFrame(rows, columns=["ticker", "date", "ratio"])
+    if len(out):
+        data_dir.mkdir(parents=True, exist_ok=True)
+        out.to_csv(data_dir / "splits.csv", index=False)
+    return out
+
+
+def ticker_ciks(filings: pd.DataFrame, current: Dict[int, str]) -> pd.DataFrame:
+    """Which company a ticker meant, and when: (ticker, cik, first, last).
+
+    SEC's own list only has today's companies, which would quietly drop everyone bought or delisted since. Insider
+    filings carry the ticker each company used at the time, so they fill in the past (`filings`: ticker, issuer_cik,
+    filing_date). A company in today's list keeps its ticker open-ended."""
+    f = filings.dropna(subset=["ticker", "issuer_cik", "filing_date"])
+    f = f[f["ticker"].astype(str).str.len() > 0]
+    out = f.groupby(["ticker", "issuer_cik"])["filing_date"].agg(first="min", last="max").reset_index()
+    out = out.rename(columns={"issuer_cik": "cik"})
+    out["cik"] = out["cik"].astype(int)
+    now = pd.DataFrame([(t, int(c)) for c, t in current.items()], columns=["ticker", "cik"])
+    out = out.merge(now.assign(live=True), on=["ticker", "cik"], how="outer")
+    live = out["live"].eq(True)
+    out.loc[live, "last"] = pd.Timestamp.max.normalize()
+    out["first"] = out["first"].fillna(pd.Timestamp("1990-01-01"))
+    return out[["ticker", "cik", "first", "last"]].sort_values(["ticker", "first"]).reset_index(drop=True)
+
+
+def cik_on(tc: pd.DataFrame, ticker: str, dates: pd.DatetimeIndex) -> pd.Series:
+    """The company behind `ticker` on each date. With several, the one that started using it last by that date;
+    before the first one's record, the first."""
+    g = tc[tc["ticker"] == ticker].sort_values("first")
+    if g.empty:
+        return pd.Series(np.nan, index=dates)
+    pos = np.searchsorted(g["first"].values, dates.values, side="right") - 1
+    return pd.Series(g["cik"].to_numpy()[np.maximum(pos, 0)].astype(float), index=dates)
+
+
+# ---------- measures, per filing ----------
+
+def _newest(known: pd.DataFrame, measure: str) -> pd.DataFrame:
+    """Known rows of the tag (for this measure) whose newest period is latest; earlier tag in TAGS wins a tie."""
+    best, best_end = known.iloc[0:0], pd.Timestamp.min
+    for tag in TAGS[measure]:
+        g = known[known["tag"] == tag]
+        if len(g) and g["end"].max() > best_end:
+            best, best_end = g, g["end"].max()
+    return best
+
+
+def trailing_year(g: pd.DataFrame) -> tuple:
+    """(value, period end) of the last four quarters from the periods known so far; (nan, NaT) if it can't be built.
+
+    A full year is used as is. Mid-year: last full year + this year to date - the same stretch a year earlier."""
+    g = g.dropna(subset=["start"])
+    if g.empty:
+        return np.nan, pd.NaT
+    days = (g["end"] - g["start"]).dt.days + 1
+    end = g["end"].max()
+    year = g[days.between(350, 380)]
+    if year.empty:
+        return np.nan, pd.NaT
+    fy = year.loc[year["end"].idxmax()]
+    if fy["end"] == end:
+        return float(fy["val"]), end
+    ytd = g[(g["end"] == end) & ((g["start"] - fy["end"]).dt.days.between(-6, 8))]
+    if ytd.empty or (end - fy["end"]).days > 380:
+        return np.nan, pd.NaT
+    ytd = ytd.iloc[0]
+    prior = g[((g["start"] - fy["start"]).dt.days.abs() <= 7) & ((ytd["end"] - g["end"]).dt.days.between(357, 373))]
+    if prior.empty:
+        return np.nan, pd.NaT
+    return float(fy["val"] + ytd["val"] - prior.iloc[0]["val"]), end
+
+
+def _latest(g: pd.DataFrame) -> Optional[pd.Series]:
+    """Newest point-in-time value (shares: the shortest period when several end together)."""
+    if g.empty:
+        return None
+    g = g[g["end"] == g["end"].max()]
+    return g.iloc[0] if g["start"].isna().all() else g.loc[g["start"].idxmax()]
+
+
+def _year_ago(g: pd.DataFrame, now: pd.Series) -> Optional[pd.Series]:
+    h = g[(now["end"] - g["end"]).dt.days.between(350, 380)]
+    if pd.notna(now["start"]) and len(h):   # averages: compare periods of the same length
+        length = (now["end"] - now["start"]).days
+        h = h[((h["end"] - h["start"]).dt.days - length).abs() <= 10]
+    return None if h.empty else h.loc[h["end"].idxmax()]
+
+
+def per_filing(facts: pd.DataFrame) -> pd.DataFrame:
+    """One row per company and filing day: what the measures need, using only what was filed by that day.
+
+    share_* columns keep the filing date of each count, because that date sets its split basis."""
+    out = []
+    for cik, g in facts.groupby("cik"):
+        for filed in sorted(g["filed"].unique()):
+            k = g[g["filed"] <= filed]
+            row = {"cik": int(cik), "filed": filed}
+            a_all = _newest(k, "assets")
+            a = _latest(a_all)
+            if a is not None and a["val"] > MIN_ASSETS_FOR_RATIO:
+                row["balance_end"] = a["end"]
+                before = _year_ago(a_all, a)
+                if before is not None and before["val"] > MIN_ASSETS_FOR_RATIO:
+                    row["asset_growth"] = a["val"] / before["val"] - 1
+                gp, gp_end = trailing_year(_newest(k, "gross_profit"))
+                rev, rev_end = trailing_year(_newest(k, "revenue"))
+                cost, cost_end = trailing_year(_newest(k, "cost"))
+                if (pd.isna(gp_end) or (pd.notna(rev_end) and rev_end > gp_end)) and pd.notna(rev_end) and rev_end == cost_end:
+                    gp, gp_end = rev - cost, rev_end   # no gross profit line: sales minus cost of sales
+                if pd.notna(gp_end) and abs((a["end"] - gp_end).days) <= 10:
+                    row["gross_profit_assets"] = gp / a["val"]
+            e = _latest(_newest(k, "equity"))
+            if e is not None:
+                row["equity"], row["equity_end"] = e["val"], e["end"]
+            row["earnings"], row["earnings_end"] = trailing_year(_newest(k, "net_income"))
+            s_all = _newest(k, "shares")
+            s = _latest(s_all)
+            if s is not None and s["val"] > 0:
+                row.update(shares=s["val"], shares_filed=s["filed"], shares_end=s["end"])
+                before = _year_ago(s_all, s)
+                if before is not None and before["val"] > 0:
+                    row.update(shares_before=before["val"], shares_before_filed=before["filed"])
+            out.append(row)
+    cols = ["cik", "filed", "balance_end", "gross_profit_assets", "asset_growth", "equity", "equity_end", "earnings",
+            "earnings_end", "shares", "shares_filed", "shares_end", "shares_before", "shares_before_filed"]
+    return pd.DataFrame(out).reindex(columns=cols)
+
+
+# ---------- measures, per day ----------
+
+def split_factor(splits: pd.DataFrame, ticker: str, since: pd.Series) -> pd.Series:
+    """New shares today for one share on each date in `since` (NaN when the ticker's split history is unknown)."""
+    g = splits[splits["ticker"] == ticker]
+    if g.empty:
+        return pd.Series(np.nan, index=since.index)
+    f = pd.Series(1.0, index=since.index)
+    for d, x in zip(g["date"], g["ratio"]):
+        f = f.where(~(since < d), f * x)
+    return f.where(since.notna())
+
+
+def daily(filings: pd.DataFrame, tc: pd.DataFrame, close_split_adj: pd.DataFrame, splits: pd.DataFrame) -> pd.DataFrame:
+    """Long table (date, ticker, MEASURES). `close_split_adj`: Yahoo's `close` (split-adjusted, dividends NOT taken out;
+    build.load_prices() replaces it with adj_close, so read the raw file), trading days x tickers."""
+    dates = pd.DatetimeIndex(close_split_adj.index)
+    by_cik = {c: g.sort_values("filed") for c, g in filings.groupby("cik")}
+    out = []
+    for t in close_split_adj.columns:
+        ck = cik_on(tc, t, dates)
+        for c in ck.dropna().unique():
+            g = by_cik.get(int(c))
+            if g is None:
+                continue
+            days = dates[(ck == c).to_numpy()]
+            pos = np.searchsorted(g["filed"].values, days.values, side="left") - 1   # strictly before the day
+            days, pos = days[pos >= 0], pos[pos >= 0]
+            if not len(days):
+                continue
+            f = g.iloc[pos].set_index(days)
+            now = pd.Series(days, index=days)
+
+            def fresh(col, when):
+                return f[col].where((now - f[when]).dt.days <= MAX_AGE_DAYS)
+
+            d = pd.DataFrame(index=days)
+            d["gross_profit_assets"] = fresh("gross_profit_assets", "balance_end")
+            d["asset_growth"] = fresh("asset_growth", "balance_end")
+            to_today = split_factor(splits, t, f["shares_filed"])
+            shares = fresh("shares", "shares_end") * to_today
+            before = f["shares_before"] * split_factor(splits, t, f["shares_before_filed"])
+            d["share_growth"] = shares / before - 1
+            value = (shares * close_split_adj.loc[days, t]).where(lambda v: v > 0)
+            bm = fresh("equity", "equity_end") / value
+            ok = bm.abs() <= MAX_BOOK_TO_MARKET
+            d["book_to_market"] = bm.where(ok)
+            d["earnings_to_market"] = (fresh("earnings", "earnings_end") / value).where(ok | bm.isna())
+            out.append(d.assign(ticker=t).rename_axis("date").reset_index())
+    if not out:
+        return pd.DataFrame(columns=["date", "ticker"] + MEASURES)
+    r = pd.concat(out, ignore_index=True)[["date", "ticker"] + MEASURES]
+    return r.replace([np.inf, -np.inf], np.nan).dropna(subset=MEASURES, how="all").reset_index(drop=True)

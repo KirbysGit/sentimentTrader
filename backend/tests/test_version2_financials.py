@@ -1,0 +1,127 @@
+"""Version 2 financials: first-filed values, next-day use, trailing year, splits, staleness. Synthetic, no network."""
+import numpy as np
+import pandas as pd
+import pytest
+
+from src.o_version2 import financials as F
+
+Q = [("01-01", "03-31", "05-01"), ("04-01", "06-30", "08-01"), ("07-01", "09-30", "11-01")]
+
+
+def item(start, end, val, filed, form="10-Q"):
+    return {"start": start, "end": end, "val": val, "filed": filed, "form": form} if start else \
+        {"end": end, "val": val, "filed": filed, "form": form}
+
+
+def company(years=(2021, 2022, 2023), quarter=100.0, shares=(1000.0,) * 3):
+    """Sales `quarter` a quarter growing 10% a year, cost 60%, profit 10%, year-to-date filings like real 10-Qs."""
+    f = {t: [] for t in ("Revenues", "CostOfRevenue", "NetIncomeLoss", "Assets", "StockholdersEquity",
+                         "WeightedAverageNumberOfSharesOutstandingBasic")}
+    for i, y in enumerate(years):
+        q = quarter * 1.1 ** i
+        ends = [(f"{y}-{e}", f"{y}-{d}", n + 1, "10-Q") for n, (_, e, d) in enumerate(Q)] + \
+               [(f"{y}-12-31", f"{y + 1}-02-15", 4, "10-K")]
+        for end, filed, n, form in ends:
+            for tag, x in (("Revenues", 1.0), ("CostOfRevenue", 0.6), ("NetIncomeLoss", 0.1)):
+                f[tag].append(item(f"{y}-01-01", end, 1e6 * q * n * x, filed, form))
+            f["Assets"].append(item(None, end, 1e6 * 1000 * 1.2 ** i, filed, form))
+            f["StockholdersEquity"].append(item(None, end, 1e6 * 500, filed, form))
+            f["WeightedAverageNumberOfSharesOutstandingBasic"].append(item(f"{y}-01-01", end, 1e6 * shares[i], filed, form))
+    return {"facts": {"us-gaap": {t: {"units": {("shares" if "Shares" in t else "USD"): v}} for t, v in f.items()}}}
+
+
+def facts(**kw):
+    return F.parse_company_facts(company(**kw), 1)
+
+
+def on(pf, filed):
+    return pf.set_index("filed").loc[pd.Timestamp(filed)]
+
+
+def table(pf, dates, close=10.0, splits=(), last="2262-01-01"):
+    px = pd.DataFrame({"AAA": close}, index=pd.DatetimeIndex(dates))
+    tc = pd.DataFrame([("AAA", 1, pd.Timestamp("1990-01-01"), pd.Timestamp(last))], columns=["ticker", "cik", "first", "last"])
+    sp = pd.DataFrame([("AAA", pd.Timestamp("2015-01-01"), 1.0)] + [("AAA", pd.Timestamp(d), r) for d, r in splits],
+                      columns=["ticker", "date", "ratio"])
+    return F.daily(pf, tc, px, sp).set_index("date")
+
+
+def test_first_filed_value_wins_and_amendments_are_ignored():
+    doc = company()
+    a = doc["facts"]["us-gaap"]["Assets"]["units"]["USD"]
+    a.insert(0, item(None, "2021-03-31", 9e9, "2022-05-01"))              # restated a year later
+    a.insert(0, item(None, "2021-03-31", 8e9, "2021-04-20", "10-Q/A"))    # amendment
+    d = F.parse_company_facts(doc, 1)
+    r = d[(d["tag"] == "Assets") & (d["end"] == "2021-03-31")]
+    assert len(r) == 1 and r["val"].iloc[0] == 1e9 and r["filed"].iloc[0] == pd.Timestamp("2021-05-01")
+
+
+def test_trailing_year_mid_year_and_full_year():
+    pf = F.per_filing(facts())
+    # after the 2022 Q2 report: 2021 (400) + first half 2022 (220) - first half 2021 (200) = 420, profit 10%
+    assert on(pf, "2022-08-01")["earnings"] == pytest.approx(42e6)
+    assert on(pf, "2023-02-15")["earnings"] == pytest.approx(44e6)
+    assert np.isnan(on(pf, "2021-08-01")["earnings"])                     # no full year known yet
+    # no GrossProfit tag: sales minus cost
+    assert on(pf, "2023-02-15")["gross_profit_assets"] == pytest.approx(440 * 0.4 / 1200)
+    assert on(pf, "2023-02-15")["asset_growth"] == pytest.approx(0.2)
+
+
+def test_later_filings_never_change_earlier_rows():
+    full = facts()
+    early = F.per_filing(full[full["filed"] <= "2022-08-01"])
+    late = F.per_filing(full)
+    pd.testing.assert_frame_equal(early, late[late["filed"] <= "2022-08-01"].reset_index(drop=True), check_dtype=False)
+
+
+def test_used_only_from_the_day_after_filing_and_until_stale():
+    pf = F.per_filing(facts())
+    d = table(pf, pd.bdate_range("2023-02-13", "2025-01-10"))
+    assert d.loc["2023-02-15", "asset_growth"] != pytest.approx(d.loc["2023-02-16", "asset_growth"]) or \
+        d.loc["2023-02-15", "earnings_to_market"] != pytest.approx(d.loc["2023-02-16", "earnings_to_market"])
+    assert d.loc["2023-02-16", "earnings_to_market"] == pytest.approx(44e6 / (1000e6 * 10))
+    assert d.index.max() <= pd.Timestamp("2023-12-31") + pd.Timedelta(days=F.MAX_AGE_DAYS)   # last period end 2023-12-31
+
+
+def test_split_moves_the_share_count_not_the_measures():
+    # 2-for-1 on 2023-03-01: counts filed after it double, and Yahoo's old prices are already halved
+    pf = F.per_filing(facts(shares=(1000.0, 1000.0, 2000.0)))
+    d = table(pf, pd.DatetimeIndex(["2022-08-10", "2023-05-10"]), close=5.0, splits=[("2023-03-01", 2.0)])
+    assert d.loc["2022-08-10", "book_to_market"] == pytest.approx(500e6 / (2000e6 * 5))
+    assert d.loc["2023-05-10", "book_to_market"] == pytest.approx(500e6 / (2000e6 * 5))
+    assert d.loc["2023-05-10", "share_growth"] == pytest.approx(0.0)
+
+
+def test_unknown_split_history_gives_no_share_measures():
+    pf = F.per_filing(facts())
+    px = pd.DataFrame({"AAA": 10.0}, index=pd.DatetimeIndex(["2023-05-10"]))
+    tc = F.ticker_ciks(pd.DataFrame(columns=["ticker", "issuer_cik", "filing_date"]), {1: "AAA"})
+    d = F.daily(pf, tc, px, pd.DataFrame(columns=["ticker", "date", "ratio"])).iloc[0]
+    assert np.isnan(d["book_to_market"]) and np.isnan(d["share_growth"]) and np.isfinite(d["asset_growth"])
+
+
+def test_wrong_share_class_basis_is_dropped():
+    pf = F.per_filing(facts(shares=(1.0, 1.0, 1.0)))                       # value 1000x too small
+    d = table(pf, pd.DatetimeIndex(["2023-05-10"])).iloc[0]
+    assert np.isnan(d["book_to_market"]) and np.isnan(d["earnings_to_market"])
+
+
+def test_reused_ticker_maps_to_the_company_of_that_time():
+    old = pd.DataFrame({"ticker": ["AAA", "AAA"], "issuer_cik": [7, 7], "filing_date": pd.to_datetime(["2018-01-05", "2019-06-01"])})
+    new = pd.DataFrame({"ticker": ["AAA"], "issuer_cik": [9], "filing_date": pd.to_datetime(["2021-03-01"])})
+    tc = F.ticker_ciks(pd.concat([old, new]), {9: "AAA"})
+    c = F.cik_on(tc, "AAA", pd.DatetimeIndex(["2017-06-01", "2019-01-02", "2022-01-03"]))
+    assert list(c) == [7, 7, 9]
+
+
+def test_parse_splits_and_no_answer():
+    doc = {"chart": {"result": [{"events": {"splits": {"1": {"date": 1598880600, "numerator": 4, "denominator": 1}}}}]}}
+    assert F.parse_splits(doc) == [(pd.Timestamp("2020-08-31"), 4.0)]
+    with pytest.raises(ValueError):
+        F.parse_splits({"chart": {"result": None}})
+
+
+def test_version1_inputs_are_untouched():
+    from src.i_pipeline import sources  # noqa: F401
+    from src.i_pipeline.registry import catalog
+    assert not catalog()["feature"].str.contains("book_to_market|gross_profit|asset_growth|share_growth").any()
