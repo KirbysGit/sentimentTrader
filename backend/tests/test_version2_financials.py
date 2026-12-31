@@ -100,6 +100,11 @@ def test_unknown_split_history_gives_no_share_measures():
     assert np.isnan(d["book_to_market"]) and np.isnan(d["share_growth"]) and np.isfinite(d["asset_growth"])
 
 
+def test_company_with_one_year_of_filings_still_gets_the_other_measures():
+    d = table(F.per_filing(facts(years=(2023,))), pd.DatetimeIndex(["2024-03-01"])).iloc[0]
+    assert np.isnan(d["share_growth"]) and np.isnan(d["asset_growth"]) and np.isfinite(d["book_to_market"])
+
+
 def test_wrong_share_class_basis_is_dropped():
     pf = F.per_filing(facts(shares=(1.0, 1.0, 1.0)))                       # value 1000x too small
     d = table(pf, pd.DatetimeIndex(["2023-05-10"])).iloc[0]

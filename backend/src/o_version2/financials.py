@@ -268,7 +268,10 @@ def per_filing(facts: pd.DataFrame) -> pd.DataFrame:
             out.append(row)
     cols = ["cik", "filed", "balance_end", "gross_profit_assets", "asset_growth", "equity", "equity_end", "earnings",
             "earnings_end", "shares", "shares_filed", "shares_end", "shares_before", "shares_before_filed"]
-    return pd.DataFrame(out).reindex(columns=cols)
+    r = pd.DataFrame(out).reindex(columns=cols)
+    for c in ("filed", "balance_end", "equity_end", "earnings_end", "shares_filed", "shares_end", "shares_before_filed"):
+        r[c] = pd.to_datetime(r[c])   # a column nobody filled is all-NaN floats, which can't be compared with dates
+    return r
 
 
 # ---------- measures, per day ----------
