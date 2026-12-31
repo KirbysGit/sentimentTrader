@@ -8,7 +8,7 @@ break them. From backend/:
   python scripts/pipeline/run_social.py                 # all collectors, RTSA_SOCIAL_BUDGET_MIN (25) minutes in total
   python scripts/pipeline/run_social.py --budget-min 5  # shorter
 
-Prints counts only (the Actions log is public) and writes data/reports/social_latest.json for the nightly health
+Prints counts only, plus why a collector stopped early (rate limit, HTTP status; the Actions log is public) and writes data/reports/social_latest.json for the nightly health
 check. Always exits 0: a collector that fails is reported, never fatal.
 """
 import argparse
@@ -43,7 +43,8 @@ def main(argv=None) -> int:
     except Exception as ex:      # collect.run already catches per collector; this is the last net
         res = {"all": {"rows": 0, "status": "failed", "detail": f"{type(ex).__name__}: {str(ex)[:150]}"}}
     for k, v in res.items():
-        print(f"  {k:15s} {v.get('status', '?'):8s} {v.get('rows', 0):6d} rows  {v.get('seconds', '')}s")
+        why = f"  ({str(v.get('detail', ''))[:110]})" if v.get("status") != "ok" and v.get("detail") else ""
+        print(f"  {k:15s} {v.get('status', '?'):8s} {v.get('rows', 0):6d} rows  {v.get('seconds', '')}s{why}")
     try:
         paths.reports_dir.mkdir(parents=True, exist_ok=True)
         (paths.reports_dir / "social_latest.json").write_text(json.dumps(
