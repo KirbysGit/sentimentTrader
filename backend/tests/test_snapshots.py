@@ -68,3 +68,18 @@ def test_health_warns_when_the_calendar_is_only_yahoo_dates(tmp_path, monkeypatc
     pd.DataFrame({"ticker": ["AAPL", "KO"], "source": ["alphavantage"] * 2}).to_csv(
         tmp_path / "earnings_cal_20261230.csv", index=False)
     assert health.earnings_rows()[0]["level"] == "OK"
+
+
+def test_health_warns_when_tonight_saved_no_calendar(tmp_path, monkeypatch):
+    import os, time as _t
+    from src.n_dashboard import health
+    monkeypatch.setattr(paths, "earnings_calendar_dir", tmp_path)
+    assert health.earnings_rows("20261231_030000")[0]["detail"].startswith("no snapshot saved tonight (newest on disk: none")
+    f = tmp_path / "earnings_cal_20261229.csv"
+    pd.DataFrame({"ticker": ["AAPL"], "source": ["nasdaq"]}).to_csv(f, index=False)
+    old = _t.mktime((2026, 12, 30, 3, 0, 0, 0, 0, 0))
+    os.utime(f, (old, old))                                                  # last night's good file can't stand in
+    r = health.earnings_rows("20261231_030000")
+    assert r[0]["level"] == "WARN" and "20261229" in r[0]["detail"]
+    os.utime(f, None)                                                        # written during tonight's run
+    assert health.earnings_rows("20261231_030000")[0]["level"] == "OK"

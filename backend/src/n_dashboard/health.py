@@ -146,17 +146,25 @@ def social_rows(started: str = "") -> List[dict]:
     return [_row("social collectors", "WARN" if bad else "OK", detail[:160])]
 
 
-def earnings_rows() -> List[dict]:
+def earnings_rows(started: str = "") -> List[dict]:
     """Which source tonight's earnings calendar snapshot came from (src/i_pipeline/fetch.py). Nasdaq is the full
     record; Alpha Vantage is a full backup (no time of day on older answers); yfinance means both were down and the
-    file holds only our universe's dates from the weekly Yahoo refresh: a WARN, since this record can't be rebuilt."""
+    file holds only our universe's dates from the weekly Yahoo refresh: a WARN, since this record can't be rebuilt.
+    No file written during this run (every source empty: the step logs "ok (0 rows)") is a WARN too, so last night's
+    file can't stand in for tonight's (the paper book's earnings risk rule reads the newest one)."""
     d = paths.earnings_calendar_dir
     files = sorted(d.glob("earnings_cal_*.csv")) if d.exists() else []
-    if not files:
-        return []
-    f = max(files, key=lambda p: p.stat().st_mtime)
-    if (datetime.now().timestamp() - f.stat().st_mtime) > 30 * 3600:
-        return [_row("earnings calendar", "WARN", f"no snapshot saved tonight (newest {f.stem[-8:]})")]
+    try:
+        t0 = datetime.strptime(started, "%Y%m%d_%H%M%S").replace(tzinfo=timezone.utc).timestamp() if started else None
+    except ValueError:
+        t0 = None
+    if t0 is None:
+        t0 = datetime.now().timestamp() - 30 * 3600
+    tonight = [p for p in files if p.stat().st_mtime >= t0]
+    if not tonight:
+        newest = max(files, key=lambda p: p.stat().st_mtime).stem[-8:] if files else "none"
+        return [_row("earnings calendar", "WARN", f"no snapshot saved tonight (newest on disk: {newest})")]
+    f = max(tonight, key=lambda p: p.stat().st_mtime)
     try:
         t = pd.read_csv(f, usecols=lambda c: c in ("source", "ticker"))
     except Exception:
@@ -224,7 +232,7 @@ def assess(started: str = "", today: Optional[pd.Timestamp] = None, log_text: Op
                      ("collection", lambda: _collection_rows(facts, _history())),
                      ("data feeds", lambda: _feed_rows(today)),
                      ("social collectors", lambda: social_rows(started)),
-                     ("earnings calendar", earnings_rows),
+                     ("earnings calendar", lambda: earnings_rows(started)),
                      ("paper orders", lambda: paper_rows(started))):
         if name == "collection":
             try:
