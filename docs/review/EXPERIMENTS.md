@@ -8,6 +8,11 @@ Actions > nlp-bakeoff > task `experiment`, with its id.
 - **Budget: 24 experiments** from 2026-12-31 to 2027-06-17. One bar for all of them, set now: **t of at least 2.64**
   (the level where the chance of even one lucky pass in 24 tries is about 10%).
 - Data from before 2026-12-07 only, existing inputs only.
+- **Version 2 exception** (2026-12-31, Colin's choice to build it): four of the 24 slots, planned for the weeks of
+  2027-02-01, 02-08, 02-15 and 02-22, belong to version 2 of the stock picks. They may use its new inputs (company
+  financials, possibly a gas chain), still on data from before 2026-12-07 only. What each one decides, and by which
+  rule, is fixed in `docs/VERSION2_PREREG.md` (pull request 66), not by the bar above. No other experiment gets new
+  inputs, and the total stays 24.
 - The plan says the question, the measure, the pass mark and what a pass would change. After the run only the result is
   added. A changed plan is a new experiment and uses up another of the 24.
 - Failures stay on this page and count. A rerun after a crash or a bug that produced no readable result doesn't count.

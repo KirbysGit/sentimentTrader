@@ -66,6 +66,7 @@ On Sundays, also run that week's experiment by the rules in `EXPERIMENTS.md` and
 - **No live rule changes before the test is scored.** No change to an input, threshold, weight or trading rule because
   it looks better. Breakages and safety gaps can be fixed any day, and are logged in `docs/HOLDOUT_PLAN.md`.
 - **Money, trading, keys and the locked test wait for Colin**, however small the change.
-- **Everything stays free.** The feature freeze holds: no new inputs.
+- **Everything stays free.** The feature freeze holds for the live system: no new inputs. Version 2 is separate and has its own
+  rules (`docs/VERSION2_PREREG.md`, pull request 66).
 - **Public repo.** Never write holdings, live returns or personal details in an issue, a log or a pull request.
 - The same bottleneck three days running with no action goes to Colin as a decision.
