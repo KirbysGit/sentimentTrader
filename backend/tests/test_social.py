@@ -702,3 +702,68 @@ def test_bluesky_backfill_skips_a_week_on_502_and_pauses_on_a_run_of_them(store,
             return Resp(502)
     r = B.backfill("2026-04-06", "2026-06-29", ["AMC"], session=Down())
     assert r["status"] == "paused" and "resume next run" in r["detail"]
+
+
+def _nights(plat, counts, status="ok", start=1):
+    for i, n in enumerate(counts):
+        t = pd.Timestamp(f"2026-12-{start + i:02d} 23:00", tz="UTC").to_pydatetime()
+        st = status if isinstance(status, str) else status[i]
+        A.log_run(plat, n, st, 100.0, "rate limited (window resets in 290s)" if st != "ok" else "", when=t)
+
+
+def test_volume_drop_flags_a_quiet_fade_not_a_normal_wobble(store):
+    _nights("bluesky", [1500, 1700, 1600, 1800, 1650, 900])                    # 900 of ~1,650: a wobble, not low
+    _nights("stocktwits", [2000, 2100, 2200, 2050, 1900, 2000])
+    _nights("reddit_images", [20, 25, 30, 0, 22, 1])                           # usually < 50 rows: never "low"
+    assert A.volume_drops(1) == []
+    _nights("bluesky", [55], status="partial", start=7)
+    got = A.volume_drops(1)
+    assert [g["platform"] for g in got] == ["bluesky"]
+    assert got[0]["rows"] == 55 and got[0]["normal"] > 1000 and "rate limited" in got[0]["detail"]
+    assert A.volume_drops(3) == []                                              # one low night is not a streak
+
+
+def test_a_fade_three_nights_running_is_a_streak_and_low_partials_dont_drag_the_usual_down(store, tmp_path, monkeypatch):
+    from src.n_dashboard import agent_log as AL
+    from src.i_pipeline import paths
+    _reports(tmp_path, monkeypatch)
+    monkeypatch.setattr(paths, "earnings_calendar_dir", tmp_path / "cal")
+    _nights("bluesky", [1500, 1700, 1600, 1800, 1650, 1700])
+    _nights("bluesky", [600, 290, 280, 260, 4, 20, 238, 10, 55], status="partial", start=7)   # Dec 2026 as it happened
+    got = [s for s in AL.streaks() if s["subject"] == "bluesky"]
+    assert len(got) == 1 and "under a third" in got[0]["detail"] and "55 vs ~1,675" in got[0]["detail"]
+
+
+def test_health_warns_on_a_quiet_fade(store, tmp_path, monkeypatch):
+    import json
+    from src.n_dashboard import health
+    from src.i_pipeline import paths
+    _reports(tmp_path, monkeypatch)
+    _nights("bluesky", [1500, 1700, 1600, 1800])
+    _nights("bluesky", [55], status="partial", start=5)
+    (tmp_path / "reports" / "social_latest.json").write_text(json.dumps(
+        {"run_id": "20261206_030000", "results": {"bluesky": {"rows": 55, "status": "partial"},
+                                                  "stocktwits": {"rows": 2000, "status": "ok"}}}))
+    rows = health.social_rows()
+    assert rows[0]["level"] == "WARN" and rows[0]["detail"].startswith("bluesky 55 rows vs ~1,650 usual (partial")
+
+
+def test_bluesky_night_pays_back_at_most_a_page_per_unread_window(store):
+    A.save_state("bluesky", {"since": {}, "gaps": {f"$T{i}": ["2026-12-01T00:00:00Z", "2026-12-02T00:00:00Z"]
+                                                    for i in range(30)}})
+    s = BskySession()
+    B.collect(session=s, pause=0, max_tickers=1)
+    gap_calls = [p for _, p, _ in s.calls if p.get("until")]
+    assert len(gap_calls) == B.GAP_QUERIES
+
+
+def test_bluesky_rate_limit_message_says_the_limit(store, monkeypatch):
+    monkeypatch.setattr(B, "_sleep", lambda s: None)
+
+    class Limited(BskySession):
+        def get(self, url, params=None, headers=None, timeout=None):
+            self.calls.append((url, dict(params or {}), {}))
+            return Resp(status=429, headers={"ratelimit-reset": str(time.time() + 5000), "ratelimit-limit": "100",
+                                             "ratelimit-policy": "100;w=300"})
+    out = B.collect(session=Limited(), pause=0, max_tickers=1)
+    assert out["status"] == "paused" and "limit 100, policy 100;w=300" in out["detail"]

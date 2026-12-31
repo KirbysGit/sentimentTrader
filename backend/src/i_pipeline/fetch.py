@@ -5,12 +5,14 @@
     earnings  yfinance earnings dates + EPS surprise (refreshed weekly)
     macro     FRED fredgraph.csv series, no API key (falls back to Yahoo proxies if FRED is unreachable)
     options   today's option-chain snapshot per stock (no free history exists, so we build our own)
-    calendar  point-in-time earnings calendar for the next 2 weeks (Nasdaq, free; yfinance fallback)
+    calendar  point-in-time earnings calendar for the next 2 weeks (Nasdaq, free; then Alpha Vantage's free
+              calendar if ALPHA_VANTAGE_API_KEY is set; then the yfinance dates on disk)
     reddit    point-in-time copy of today's reddit rows (removes the engagement-refresh lookahead later)
 """
 from __future__ import annotations
 
 import io
+import os
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -449,10 +451,50 @@ def _nasdaq_earnings_day(day) -> pd.DataFrame:
     return d
 
 
+AV_URL = "https://www.alphavantage.co/query"
+
+
+def _alphavantage_earnings(first, last) -> pd.DataFrame:
+    """Alpha Vantage's free EARNINGS_CALENDAR (one request = every US report in the next 3 months, CSV; free key,
+    25 requests a day): the backup when Nasdaq's calendar doesn't answer (it has timed out from GitHub's runners
+    every night since Dec 17 2026). Columns: symbol, name, reportDate, fiscalDateEnding, estimate, currency, and on
+    newer answers timeOfTheDay. Errors never carry the URL (it holds the key)."""
+    key = (os.getenv("ALPHA_VANTAGE_API_KEY") or "").strip()
+    if not key:
+        raise RuntimeError("ALPHA_VANTAGE_API_KEY not set")
+    try:
+        r = requests.get(AV_URL, params={"function": "EARNINGS_CALENDAR", "horizon": "3month", "apikey": key},
+                         timeout=30)
+    except requests.RequestException as ex:
+        raise RuntimeError(f"alphavantage {type(ex).__name__}") from None
+    if r.status_code != 200:
+        raise RuntimeError(f"alphavantage HTTP {r.status_code}")
+    text = r.text.lstrip("\ufeff")
+    if not text.startswith("symbol"):      # over the daily quota / bad key: a short JSON note instead of the CSV
+        raise RuntimeError("alphavantage: " + text.replace(key, "***")[:100].replace("\n", " "))
+    d = pd.read_csv(io.StringIO(text))
+    if d.empty:
+        return pd.DataFrame()
+    out = pd.DataFrame({"ticker": d["symbol"].astype(str).str.strip().str.replace(".", "-", regex=False),
+                        "report_date": pd.to_datetime(d["reportDate"], errors="coerce").dt.strftime("%Y-%m-%d"),
+                        "eps_forecast": pd.to_numeric(d.get("estimate"), errors="coerce")})
+    if "fiscalDateEnding" in d.columns:
+        out["fiscal_quarter"] = d["fiscalDateEnding"].astype(str)
+    if "timeOfTheDay" in d.columns:        # pre-market / post-market (same words as Nasdaq's, after-hours for post)
+        t = d["timeOfTheDay"].astype(str).str.strip().str.lower()
+        out["time"] = t.replace({"post-market": "after-hours", "nan": "not-supplied", "": "not-supplied"})
+    else:
+        out["time"] = "not-supplied"
+    out = out.dropna(subset=["report_date"])
+    return out[(out["report_date"] >= f"{first:%Y-%m-%d}") & (out["report_date"] <= f"{last:%Y-%m-%d}")]
+
+
 def snapshot_earnings_calendar(days_ahead: int = 14) -> pd.DataFrame | None:
     """Point-in-time earnings calendar: the reports scheduled for the next ~2 weeks *as known tonight*.
     Free sources only: Nasdaq's public calendar (one request per day, every US stock, with time of day
-    and EPS forecast); if that fails, the upcoming dates already in earnings_dates.csv (yfinance).
+    and EPS forecast); if that fails, Alpha Vantage's free calendar (every US stock, EPS forecast, one request);
+    if that fails too, the upcoming dates already in earnings_dates.csv (yfinance, our universe only).
+    The `source` column says which one tonight's file came from (the nightly health check warns on yfinance).
     Yahoo overwrites past schedules, so this record of when dates were announced or moved can't be
     rebuilt later. Written to data/market/earnings_calendar/earnings_cal_YYYYMMDD.csv."""
     paths.ensure_dirs()
@@ -464,10 +506,16 @@ def snapshot_earnings_calendar(days_ahead: int = 14) -> pd.DataFrame | None:
             frames.append(_nasdaq_earnings_day(d))
             time.sleep(0.5)
     except Exception as ex:
-        print(f"  earnings calendar: nasdaq unavailable ({type(ex).__name__}); using yfinance dates on disk")
-        frames, src = [], "yfinance"
+        print(f"  earnings calendar: nasdaq unavailable ({type(ex).__name__}); trying Alpha Vantage")
+        frames = []
     frames = [f for f in frames if not f.empty]
     out = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+    if out.empty:
+        try:
+            out, src = _alphavantage_earnings(days[0].date(), days[-1].date()), "alphavantage"
+        except Exception as ex:
+            print(f"  earnings calendar: Alpha Vantage unavailable ({str(ex)[:100]}); using yfinance dates on disk")
+            out = pd.DataFrame()
     if out.empty and paths.earnings_path.exists():
         from .sources.earnings import load_earnings
         e = load_earnings()

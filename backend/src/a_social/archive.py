@@ -227,3 +227,48 @@ def volume(days: int = 7, today: Optional[str] = None) -> pd.DataFrame:
                     n = 0
             rows.append({"day": d, "kind": k, "rows": n})
     return pd.DataFrame(rows)
+
+
+# ---- quiet fades: a collector that still "works" but brings back far less than usual ------------------------
+
+LOW_RATIO = 1 / 3          # under a third of the usual rows counts as low
+LOW_MIN_NORMAL = 50        # collectors that usually bring back fewer rows than this are never "low"
+NORMAL_RUNS = 14           # "usual" = median of the last 14 earlier runs (ok runs only, when there are 3+)
+NOT_NIGHTLY = {"bluesky_backfill"}   # research jobs end on a rate-limit pause by design
+
+
+def volume_drops(nights: int = 1) -> List[Dict]:
+    """Nightly collectors whose last `nights` runs each stored < LOW_RATIO of their usual rows (Dec 2026: Bluesky
+    fell from ~1,700 rows a night to under 100 while every run stayed green as "partial"). One dict per collector:
+    platform, rows (last run), normal, status and detail of the last run. Used by the nightly health check (1 night ->
+    WARN) and the agent log's streaks (3 nights -> email)."""
+    if not log_path.exists():
+        return []
+    try:
+        lg = pd.read_csv(log_path, dtype={"detail": str})
+    except Exception:
+        return []
+    lg["_t"] = pd.to_datetime(lg["run_utc"], utc=True, errors="coerce", format="mixed")
+    lg["rows"] = pd.to_numeric(lg["rows"], errors="coerce")
+    lg = lg.dropna(subset=["_t", "rows"]).sort_values("_t")
+    out: List[Dict] = []
+    for plat, g in lg[~lg["platform"].isin(NOT_NIGHTLY)].groupby("platform"):
+        g = g.reset_index(drop=True)
+        if len(g) < nights + 3:
+            continue
+        normal = None
+        for i in range(len(g) - nights, len(g)):
+            before = g.iloc[max(0, i - 3 * NORMAL_RUNS):i]
+            good = before[before["status"] == "ok"]
+            base = (good if len(good) >= 3 else before)["rows"].tail(NORMAL_RUNS)
+            if len(base) < 3:
+                break
+            n = float(base.median())
+            if n < LOW_MIN_NORMAL or g["rows"].iloc[i] >= LOW_RATIO * n:
+                break
+            normal = n if normal is None else normal
+        else:
+            last = g.iloc[-1]
+            out.append({"platform": plat, "rows": int(last["rows"]), "normal": int(round(normal)),
+                        "status": str(last["status"]), "detail": "" if pd.isna(last["detail"]) else str(last["detail"])})
+    return out

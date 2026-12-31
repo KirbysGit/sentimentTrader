@@ -9,7 +9,8 @@
     2. model       free data refresh, feature store, monthly input re-check (+ luck tests: false discovery rate
                    and data-snooping test, src/i_pipeline/luck.py), tonight's ranked signals
     2b. checks     pandera data checks: feature store shape, raw feeds fresh, inputs that went quiet
-                   (src/i_pipeline/checks.py); WARN/FAIL go to the top of the report, the run carries on
+                   (src/i_pipeline/checks.py); WARN/FAIL go to the top of the report, the run carries on,
+                   but a FAIL stops the paper step from rebalancing (exits still run)
     3. segments    monthly: each input's weight by size / sector / market regime, shrunk when data is thin
     4. ledger      every signal's picks recorded, old picks scored vs SPY, weights updated
     4b. smallcap   point-in-time Russell 2000 list (monthly, free iShares files) + small-cap prices (Yahoo)
@@ -137,11 +138,14 @@ def run_evening(run_id: Optional[str] = None, snapshots: bool = True, model: boo
             return f"{len(d)} inputs, {int((d['backtest_status'] == 'PASS').sum())} passing"
         _step(results, "dictionary", _dictionary)
 
-    if model and os.getenv("RTSA_CHECKS", "1").strip().lower() not in ("0", "false", "no", "off"):
+    checks_on = model and os.getenv("RTSA_CHECKS", "1").strip().lower() not in ("0", "false", "no", "off")
+    if checks_on:
         def _checks():
             # pandera checks on tonight's feature store + raw feed freshness; problems go to the report, never stop the run
             from src.i_pipeline import checks
-            return checks.summary(checks.run(state.get("feats")))
+            t = checks.run(state.get("feats"))
+            state["data_problems"] = checks.failures(t)
+            return checks.summary(t)
         _step(results, "checks", _checks)
 
     if segments:
@@ -198,7 +202,9 @@ def run_evening(run_id: Optional[str] = None, snapshots: bool = True, model: boo
             if not cfg.get("enabled", True):
                 return "disabled in src/h_trade/config.py"
             from src.h_trade.paper_trader import run_paper_trading
-            s = run_paper_trading(run_id=run_id, dry_run=dry_run)
+            # fail closed: checks that were meant to run but didn't finish count as a problem too
+            problems = state.get("data_problems", ["the data checks did not finish"]) if checks_on else []
+            s = run_paper_trading(run_id=run_id, dry_run=dry_run, data_problems=problems)
             return f"{s.get('status')} ({s.get('mode')}), {s.get('orders', 0)} orders, book ${s.get('book_value', '?')}"
         _step(results, "paper", _paper)
 
