@@ -25,7 +25,8 @@ def test_protected_paths_need_colin():
                  "backend/src/evening.py", "backend/src/h_trade/paper.py", "backend/src/f_train/train.py",
                  "backend/src/i_pipeline/holdout.py", "backend/src/k_discovery/leads.py",
                  "backend/scripts/ci/data_store.py", "backend/scripts/ci/auto_merge.py", "config/prod.env",
-                 "backend/my_secret_notes.txt", "backend/scripts/review/panel.py"]:
+                 "backend/my_secret_notes.txt", "backend/scripts/review/panel.py", "docs/HOLDOUT_PLAN.md",
+                 "docs/TARGET_20D_PREREG.md", "docs/VERSION2_PREREG.md", "docs/MONEY_RULES.md"]:
         assert am.sensitive([_f(name)]), name
     # a rename out of a protected place counts too
     assert am.sensitive([_f("docs/x.py", previous_filename="backend/src/h_trade/x.py")])

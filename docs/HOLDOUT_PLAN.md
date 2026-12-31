@@ -91,7 +91,19 @@ first time the fingerprint moves. So far there is one:
   added to `KNOWN_CHANGES` with its reason, and to the log at the bottom of this file.
 * **Not allowed:** changing a rule, a threshold, an input or a weight *because* of what the live ledger, the
   paper book or the dashboard showed during the window. Those are for watching the system run, not for tuning it.
-* **The feature freeze holds** (no new inputs) until the window ends.
+* **The feature freeze holds** for this procedure (no new inputs) until the window ends. New inputs may only go into
+  **version 2**, a separate recipe with its own data and code (see "The second contestant").
+
+### The second contestant (added 2026-12-31)
+
+Colin chose on 2026-12-31 to build a separate **version 2** (`VERSION2_PREREG.md`): many weak signals added together,
+including company financials, over 50 names. It is built on data from before 2026-12-07 only and locked on 2027-02-26.
+Everything above describes version 1, which doesn't change. If version 2 is locked in time and passes its entry
+check, the one final test scores both, side by side, on this same window, each with its own verdict.
+
+Two contestants give luck two chances, so **both** then need t 2.24 instead of 2.0 (Bonferroni, two-sided 5%). This makes
+version 1's bar stricter, never easier. If version 2 is not entered, version 1's bar stays 2.0. That is decided on
+2027-02-26, before any result from the window is read.
 
 ### Which version is tested
 
@@ -130,8 +142,8 @@ excess returns over SPY, minus costs. The summary numbers are the ones `backtest
 annual excess % vs SPY, the t-stat of the weekly excess returns, hit rate, and the share of 500 random
 10-stock portfolios (same weeks, same costs) the model beat.
 
-**Only this one strategy decides the verdict.** Because it is a single pre-chosen test, it needs no
-multiple-testing correction: the usual bar of t 2.0 applies.
+**Only this one strategy decides version 1's verdict.** On its own it is a single pre-chosen test, so the usual bar of
+t 2.0 applies. If version 2 is entered, there are two pre-chosen tests and the bar for each is t 2.24.
 
 ### The verdict
 
@@ -140,7 +152,7 @@ Decided in this order (the first line that fits is the verdict):
 | verdict | rule | what it means in plain words |
 |---|---|---|
 | **NO TRADES** | the main strategy held real picks (not SPY) in fewer than 8 of the ~25 weeks | nothing passed for most of the window, so the system mostly held SPY. That is the procedure working as designed, but it tells us nothing about whether picks beat the market. |
-| **PASS** | annual excess vs SPY above 0 **and** t-stat at least 2.0 **and** beats at least 95% of random portfolios | the edge is unlikely to be luck. |
+| **PASS** | annual excess vs SPY above 0 **and** t-stat at least 2.0 (2.24 if version 2 is entered) **and** beats at least 95% of random portfolios | the edge is unlikely to be luck. |
 | **PROMISING** | annual excess above 0 **and** t-stat at least 1.0 | it made money against SPY but 25 weeks can't tell that apart from luck. |
 | **FAIL** | anything else (excess at or below 0, or t below 1.0) | no evidence of an edge. |
 
@@ -200,6 +212,12 @@ The window is used up once the test runs, whatever the verdict. It becomes ordin
   new version must then be locked and tested on a **new** future window. It may never be re-scored on this one
   and called a pass.
 
+**With two contestants,** each gets its own verdict. If both PASS, the one with the higher t goes forward and the other
+keeps running on paper. For version 2, "the paper book beat SPY" means its shadow book from 2027-03-01 to 2027-06-04.
+One contestant's PASS never lifts the other's verdict.
+
+The real-money SPY autopilot (`MONEY_RULES.md`) is separate: it holds only SPY, so no verdict here turns it on or off.
+
 In every case: write the verdict, the numbers and any logged changes into `docs/ARCHITECTURE.md` ("Where the
 system stands today") and save the final report next to this file's change log.
 
@@ -226,6 +244,7 @@ These are reporting gaps only. None of them is in the fingerprint, so fixing the
 * `final_test()` doesn't print the verdict itself; step 5 is done by hand from its output. It could compute the
   verdict, the BH q-values and the paper book line automatically.
 * `final_test()` reports the random-portfolio percentile for the main strategy only, which is the one that counts.
+* `final_test()` scores version 1 only. Version 2's scoring must be added, with tests, when it is locked.
 * The universe mode (`RTSA_UNIVERSE`) is not part of the fingerprint, so a run in legacy mode would not be flagged.
 
 ## Defaults chosen in this plan (Colin to confirm)
@@ -243,3 +262,4 @@ These are reporting gaps only. None of them is in the fingerprint, so fixing the
 |---|---|---|
 | 2026-12-13 | written | pre-registration, before any window result was seen |
 | 2026-12-13 | said which version the final test replays (the final one, over the whole window) | review: `final_test()` doesn't rebuild older versions; written before any window result was seen |
+| 2026-12-31 | added version 2 as a second contestant; pass bar for both becomes t 2.24 if it is entered; real-money SPY autopilot kept separate | Colin's choice, to test new inputs without touching version 1; written without looking at any return from the window |

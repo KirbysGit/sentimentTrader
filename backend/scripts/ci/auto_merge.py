@@ -52,6 +52,7 @@ PROTECTED = [
     "backend/src/evening.py", "backend/src/orchestrator.py",
     "backend/src/c_features/*", "backend/src/e_merge/*", "backend/src/f_train/*", "backend/src/g_predict/*",
     "backend/src/h_trade/*", "backend/src/i_pipeline/*", "backend/src/j_ledger/*", "backend/src/k_discovery/*",
+    "docs/HOLDOUT_PLAN.md", "docs/TARGET_20D_PREREG.md", "docs/VERSION2_PREREG.md", "docs/MONEY_RULES.md",
     "backend/scripts/ci/data_store.py", "backend/scripts/ci/auto_merge.py", "backend/scripts/review/*",
     "*.env", "*.env.*", "*.pem", "*.key", "*secret*", "*credential*",
 ]
