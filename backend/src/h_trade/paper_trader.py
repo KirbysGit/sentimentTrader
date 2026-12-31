@@ -17,6 +17,9 @@ Checks, in order, every run:
   5a. order window (timing.py): orders are sent only while the market is closed, before the open of the session
      right after the signals' session, and only if none were sent for that session yet. Otherwise the run places
      nothing (exits wait for the next run, a due rebalance is marked for retry) and says why.
+  5b. tonight's data checks: any FAIL (or checks that didn't finish) means no rebalance, so no new entries, on
+     numbers that are probably wrong. Exits still run, and so does the drawdown brake's move to SPY. The skipped
+     rebalance is retried by the next run with clean data.
   6. exit rules, every evening (config.risk_variants[live_variant], option B): discovery stop, pre-earnings
      exit, and the book-vs-SPY drawdown brake. Rules live in risk.py and are shared with the shadow books.
   7. rebalance day? (weekly, or the book is empty, or it switches between baseline, model picks and brake)
@@ -248,7 +251,9 @@ def _close(client: AlpacaPaper, sym: str, p: dict, cid: str) -> dict:
 # ---------------------------------------------------------------- main step
 
 def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = None, dry_run: bool = False,
-                      today: pd.Timestamp | None = None, client: AlpacaPaper | None = None) -> dict:
+                      today: pd.Timestamp | None = None, client: AlpacaPaper | None = None,
+                      data_problems: list[str] | None = None) -> dict:
+    """data_problems: tonight's failed data checks (evening.py); any of them blocks the rebalance, never an exit."""
     run_id = run_id or datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     # "today" is the market session the run belongs to (the latest weekday whose close has passed), not the runner's
     # calendar date: GitHub starts the nightly anywhere from 6 PM to the next morning, and the weekly rebalance day,
@@ -448,6 +453,23 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
         why_brake if new_mode == "brake" else \
         f"no input passes its out-of-sample test, so the book holds the {CFG['baseline_symbol']} baseline"
     sleeves = dict(zip(picks["ticker"], picks["sleeve"])) if "sleeve" in picks.columns else {}
+
+    # tonight's data failed its checks: no new entries or resizing on numbers that are probably wrong. Protective moves
+    # are not held back: exits already went out above, and the brake (all SPY) is allowed through.
+    if data_problems and new_mode != "brake" and gate.status != "already_placed":
+        why = "data checks failed tonight (" + ", ".join(data_problems[:4]) + ")"
+        for sym in sorted(set(targets) | set(held)):
+            cur = (abs(float(positions[sym]["market_value"])) if sym in positions else 0.0) if mode == "paper" else float(held.get(sym, 0.0))
+            tgt = targets.get(sym, 0.0)
+            log.add(sym, "deferred", f"{why_rb}; ${cur:,.2f} -> ${tgt:,.2f}; not sent: {why}", target_usd=tgt, usd=abs(tgt - cur))
+        state["rebalance_incomplete"] = True
+        if mode == "paper" and orders:
+            state["last_order_session"] = gate.target
+        if mode != "paper":
+            state["dry_holdings"] = held
+        _save(today, equity, book, state, persist)
+        return _finish(log, {**base, "status": "data_check_failed", "orders": orders, "exits_deferred": exits_deferred,
+                             "strategy": state.get("mode", new_mode)})
 
     # outside the order window: record what the rebalance would do, send nothing. "already placed" means an earlier
     # run already sent this session's orders (state is left as it is); late / missed / unchecked mark the rebalance

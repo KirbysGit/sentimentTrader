@@ -263,6 +263,13 @@ def main() -> None:
                    {"check": "input went quiet: wiki.views_z20", "level": "WARN", "detail": "no new values for 3 days"},
                    {"check": "feature store shape", "level": "OK", "detail": "503 names x 412 inputs"}],
         "paper": {"equity": eq, "last_run": {"run_id": recent[0]["run_id"], "status": "ok", "mode": "spy_hold", "orders": 0, "book_value": eq[-1]["book_value"]},
+                  "yardsticks": {"start": eq[0]["date"], "as_of": eq[-1]["date"], "book_%": eq[-1]["book_return_%"], "strategy": "baseline", "pool_n": 498,
+                                 "rows": [{"key": k, "name": n, "question": q, "return_%": r, "book_minus_%": round(eq[-1]["book_return_%"] - r, 3)}
+                                          for k, n, q, r in (("spy", "SPY", "Would doing nothing have been better?", eq[-1]["spy_return_%"]),
+                                                             ("iwm", "IWM (small companies)", "Did we pick well, or were small stocks just up?", 2.1),
+                                                             ("pool", "Average S&P 500 stock", "Did picking beat buying a bit of everything?", 1.4),
+                                                             ("random", "Random 10 stocks (middle of 500 tries)", "Skill, or a lucky draw?", 1.3))],
+                                 "random": {"low_%": -2.6, "high_%": 5.2, "book_beats_%": 61.0}},
                   "decisions": [{"ticker": "SPY", "action": "hold", "side": "", "usd": 0, "target_usd": eq[-1]["book_value"], "reason": "no input passes: hold the baseline"}]},
         "shadow": shadow,
         "ledger": {"counts": {"ACTIVE": 4, "WARMING_UP": 5, "DOWNWEIGHTED": 2, "PARKED": 2}, "signals": signals,

@@ -243,3 +243,4 @@ These are reporting gaps only. None of them is in the fingerprint, so fixing the
 |---|---|---|
 | 2026-12-13 | written | pre-registration, before any window result was seen |
 | 2026-12-13 | said which version the final test replays (the final one, over the whole window) | review: `final_test()` doesn't rebuild older versions; written before any window result was seen |
+| 2026-12-31 | paper book: no rebalance on a night when a data check fails (exits and the brake still run); the tested procedure and its fingerprint are unchanged | safety gap named by the weekly design reviews of Dec 14 and 20 (issues 44, 56); not based on any window result |

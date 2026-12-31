@@ -9,7 +9,8 @@ Three kinds of check, each a row in data/pipeline/checks/latest.csv with level O
   3. inputs that went quiet: for every source, the share of stocks with a non-zero value tonight vs its
      median over the previous 20 trading days. A drop below QUIET_RATIO of normal is a WARN.
 
-FAIL means the numbers tonight are probably wrong (the model still runs; the report says so at the top).
+FAIL means the numbers tonight are probably wrong (the model still runs and the report says so at the top,
+but the paper book does not rebalance on them; exit rules still run).
 WARN means something looks unusual. The evening step `checks` runs this after the model step, inside _step.
 """
 from __future__ import annotations
@@ -166,6 +167,11 @@ def run(feats: Optional[pd.DataFrame] = None, today: Optional[pd.Timestamp] = No
         out.to_csv(checks_dir / f"checks_{stamp}.csv", index=False)
         out.to_csv(latest_path, index=False)
     return out
+
+
+def failures(t: pd.DataFrame) -> List[str]:
+    """Names of tonight's FAIL checks. Any of them stops the paper book from rebalancing (h_trade/paper_trader.py)."""
+    return t.loc[t["level"] == "FAIL", "check"].astype(str).tolist()
 
 
 def summary(t: pd.DataFrame) -> str:
