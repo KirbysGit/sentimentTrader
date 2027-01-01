@@ -35,6 +35,8 @@ FORMS = {"10-K", "10-Q", "10-KT", "10-QT", "20-F", "40-F"}   # amendments (/A) a
 MAX_AGE_DAYS = 200           # a 10-K can come ~150 days after the last 10-Q's quarter end; older than this is stale
 MIN_ASSETS_FOR_RATIO = 1e6
 MAX_BOOK_TO_MARKET = 10.0    # above this the share count is on another class's basis (e.g. Berkshire A vs B)
+MAX_SHARE_CHANGE = 5.0       # a year's change beyond this many times (splits removed) is a typing slip in a filing, most
+MAX_ASSET_CHANGE = 10.0      # often thousands entered as single shares. Which year is wrong is unknown: left missing
 
 # measure -> tags, best first. Companies switch tags over the years, so the tag with the newest period wins.
 TAGS: Dict[str, List[str]] = {
@@ -42,7 +44,8 @@ TAGS: Dict[str, List[str]] = {
     "revenue": ["RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues", "SalesRevenueNet",
                 "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueGoodsNet"],
     "cost": ["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold"],
-    "net_income": ["NetIncomeLoss", "ProfitLoss"],
+    # after preferred dividends second; ProfitLoss last, because it includes what belongs to outside owners
+    "net_income": ["NetIncomeLoss", "NetIncomeLossAvailableToCommonStockholdersBasic", "ProfitLoss"],
     "assets": ["Assets"],
     "equity": ["StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"],
     # weighted average first: it covers every share class, while the cover-page count is missing for those companies
@@ -215,6 +218,19 @@ def trailing_year(g: pd.DataFrame) -> tuple:
     return float(fy["val"] + ytd["val"] - prior.iloc[0]["val"]), end
 
 
+def _trailing(known: pd.DataFrame, measure: str) -> tuple:
+    """trailing_year from the tag that reaches the newest period end; earlier tag in TAGS wins a tie.
+
+    Each tag is tried on its own: some companies use one tag in their 10-Qs and another in the 10-K, so the tag with
+    the newest quarter may have no full year to build on."""
+    best = (np.nan, pd.NaT)
+    for tag in TAGS[measure]:
+        v, end = trailing_year(known[known["tag"] == tag])
+        if pd.notna(end) and (pd.isna(best[1]) or end > best[1]):
+            best = (v, end)
+    return best
+
+
 def _latest(g: pd.DataFrame) -> Optional[pd.Series]:
     """Newest point-in-time value (shares: the shortest period when several end together)."""
     if g.empty:
@@ -247,9 +263,9 @@ def per_filing(facts: pd.DataFrame) -> pd.DataFrame:
                 before = _year_ago(a_all, a)
                 if before is not None and before["val"] > MIN_ASSETS_FOR_RATIO:
                     row["asset_growth"] = a["val"] / before["val"] - 1
-                gp, gp_end = trailing_year(_newest(k, "gross_profit"))
-                rev, rev_end = trailing_year(_newest(k, "revenue"))
-                cost, cost_end = trailing_year(_newest(k, "cost"))
+                gp, gp_end = _trailing(k, "gross_profit")
+                rev, rev_end = _trailing(k, "revenue")
+                cost, cost_end = _trailing(k, "cost")
                 if (pd.isna(gp_end) or (pd.notna(rev_end) and rev_end > gp_end)) and pd.notna(rev_end) and rev_end == cost_end:
                     gp, gp_end = rev - cost, rev_end   # no gross profit line: sales minus cost of sales
                 if pd.notna(gp_end) and abs((a["end"] - gp_end).days) <= 10:
@@ -257,7 +273,7 @@ def per_filing(facts: pd.DataFrame) -> pd.DataFrame:
             e = _latest(_newest(k, "equity"))
             if e is not None:
                 row["equity"], row["equity_end"] = e["val"], e["end"]
-            row["earnings"], row["earnings_end"] = trailing_year(_newest(k, "net_income"))
+            row["earnings"], row["earnings_end"] = _trailing(k, "net_income")
             s_all = _newest(k, "shares")
             s = _latest(s_all)
             if s is not None and s["val"] > 0:
@@ -287,6 +303,11 @@ def split_factor(splits: pd.DataFrame, ticker: str, since: pd.Series) -> pd.Seri
     return f.where(since.notna())
 
 
+def _plausible(ratio: pd.Series, limit: float) -> pd.Series:
+    """True where now / a year ago is within `limit` times either way, or unknown."""
+    return ratio.isna() | ratio.between(1 / limit, limit)
+
+
 def daily(filings: pd.DataFrame, tc: pd.DataFrame, close_split_adj: pd.DataFrame, splits: pd.DataFrame) -> pd.DataFrame:
     """Long table (date, ticker, MEASURES). `close_split_adj`: Yahoo's `close` (split-adjusted, dividends NOT taken out;
     build.load_prices() replaces it with adj_close, so read the raw file), trading days x tickers."""
@@ -312,11 +333,14 @@ def daily(filings: pd.DataFrame, tc: pd.DataFrame, close_split_adj: pd.DataFrame
 
             d = pd.DataFrame(index=days)
             d["gross_profit_assets"] = fresh("gross_profit_assets", "balance_end")
-            d["asset_growth"] = fresh("asset_growth", "balance_end")
+            assets = fresh("asset_growth", "balance_end")
+            d["asset_growth"] = assets.where(_plausible(assets + 1, MAX_ASSET_CHANGE))
             to_today = split_factor(splits, t, f["shares_filed"])
             shares = fresh("shares", "shares_end") * to_today
             before = f["shares_before"] * split_factor(splits, t, f["shares_before_filed"])
-            d["share_growth"] = shares / before - 1
+            ok_shares = _plausible(shares / before, MAX_SHARE_CHANGE)
+            d["share_growth"] = (shares / before - 1).where(ok_shares)
+            shares = shares.where(ok_shares)
             value = (shares * close_split_adj.loc[days, t]).where(lambda v: v > 0)
             bm = fresh("equity", "equity_end") / value
             ok = bm.abs() <= MAX_BOOK_TO_MARKET

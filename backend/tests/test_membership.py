@@ -37,3 +37,20 @@ def test_symbols_since_includes_renames(tmp_path):
     p = write(tmp_path)
     syms = M.symbols_since("2020-06-01", path=p)
     assert {"FB", "META", "SIVB", "BRK-B"} <= set(syms)
+
+
+def test_download_tries_each_file_name(tmp_path, monkeypatch):
+    import requests
+    asked = []
+
+    class R:
+        def __init__(self, ok): self.ok, self.text = ok, "date,tickers\n" + '2020-01-02,"AAPL,XOM"\n' * 101
+        def raise_for_status(self):
+            if not self.ok:
+                raise requests.HTTPError("404")
+
+    monkeypatch.setattr(M.paths, "ensure_dirs", lambda: None)
+    monkeypatch.setattr(requests, "get", lambda url, **k: asked.append(url) or R(len(asked) == 2))
+    M.download_membership(tmp_path / "m.csv")
+    assert asked == M.SOURCE_URLS[:2] and asked[0].endswith("Historical%20Components.csv")
+    assert (tmp_path / "m.csv").exists()

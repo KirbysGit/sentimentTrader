@@ -5,7 +5,7 @@ Why: the old fixed list was picked in 2026, so it is full of names we already kn
 With point-in-time membership, a stock is only in the universe on dates when it was an S&P 500 member,
 and companies that later fell out of the index (or went bust) are in the universe while they were members.
 
-Source (free): github.com/fja05680/sp500, "S&P 500 Historical Components & Changes (Updated).csv".
+Source (free): github.com/fja05680/sp500, "S&P 500 Historical Components.csv".
 One row per change date with the full member list on that date. Between rows the list is carried forward.
 
 Remaining bias we can't remove for free: Yahoo has no prices for companies that were acquired or
@@ -21,8 +21,9 @@ import pandas as pd
 
 from . import paths
 
-# the file name in that repo has been spelled with and without a space before "(Updated)"; try both.
+# the repo renamed this file in Dec 2026 (same members on every date since 2018); the older names are tried after it.
 SOURCE_URLS = [
+    "https://raw.githubusercontent.com/fja05680/sp500/master/S%26P%20500%20Historical%20Components.csv",
     "https://raw.githubusercontent.com/fja05680/sp500/master/S%26P%20500%20Historical%20Components%20%26%20Changes%20(Updated).csv",
     "https://raw.githubusercontent.com/fja05680/sp500/master/S%26P%20500%20Historical%20Components%20%26%20Changes(Updated).csv",
 ]
@@ -58,7 +59,7 @@ def download_membership(path=None, timeout: int = 30) -> pd.DataFrame:
             if {"date", "tickers"} <= set(df.columns) and len(df) > 100:
                 df.to_csv(path or paths.membership_path, index=False)
                 return df
-        except Exception as ex:  # try the other spelling
+        except Exception as ex:  # try the next name
             last_err = ex
     raise RuntimeError(f"could not download S&P 500 membership: {last_err}")
 
