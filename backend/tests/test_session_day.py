@@ -125,3 +125,19 @@ def test_alpaca_bars_drop_the_unfinished_day(monkeypatch):
     monkeypatch.setattr(fetch, "session_day", lambda now=None: pd.Timestamp("2026-12-10").date())
     d = fetch._alpaca_bars(["AAA"], "2026-12-01", "split", "sip", {}, session=_S())
     assert list(d["date"]) == ["2026-12-10"]
+
+
+def test_a_late_run_gives_overnight_reddit_posts_and_headlines_to_the_next_session():
+    """A nightly that starts the next morning has already collected overnight posts. None of them may count for the
+    session it decides on (issue 64): Reddit goes by UTC date (ends 7-8 PM New York), the rest by the 6 PM cutoff."""
+    from src.i_pipeline.news import assign_days
+    from src.i_pipeline.sources.reddit import map_to_trading_day
+    cal = pd.DatetimeIndex(pd.to_datetime(["2026-12-09", "2026-12-10", "2026-12-11", "2026-12-14"]))
+    times = pd.Series(pd.to_datetime(["2026-12-09T22:30Z",     # Wed 5:30 PM New York: known that evening
+                                      "2026-12-10T02:00Z",     # Wed 9 PM: after the cutoff
+                                      "2026-12-10T12:00Z",     # Thu 7 AM: what a late run would also see
+                                      "2026-12-12T15:00Z"]))   # Saturday
+    want = ["2026-12-09", "2026-12-10", "2026-12-10", "2026-12-14"]
+    assert list(assign_days(times, cal)["decision_day"].astype(str)) == want
+    utc_dates = pd.to_datetime(times.dt.tz_localize(None).dt.normalize())
+    assert list(map_to_trading_day(utc_dates, cal).astype(str)) == want
