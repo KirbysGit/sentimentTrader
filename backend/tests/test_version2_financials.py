@@ -67,6 +67,15 @@ def test_trailing_year_mid_year_and_full_year():
     assert on(pf, "2023-02-15")["asset_growth"] == pytest.approx(0.2)
 
 
+def test_trailing_year_when_the_annual_report_uses_another_tag():
+    doc = company()
+    g = doc["facts"]["us-gaap"]
+    rows = g["NetIncomeLoss"]["units"]["USD"]
+    g["ProfitLoss"] = {"units": {"USD": [dict(i, val=i["val"] * 1.05) for i in rows]}}       # in every filing
+    g["NetIncomeLoss"]["units"]["USD"] = [i for i in rows if i["form"] == "10-Q"]            # never in a 10-K
+    assert on(F.per_filing(F.parse_company_facts(doc, 1)), "2022-08-01")["earnings"] == pytest.approx(42e6 * 1.05)
+
+
 def test_later_filings_never_change_earlier_rows():
     full = facts()
     early = F.per_filing(full[full["filed"] <= "2022-08-01"])
@@ -103,6 +112,15 @@ def test_unknown_split_history_gives_no_share_measures():
 def test_company_with_one_year_of_filings_still_gets_the_other_measures():
     d = table(F.per_filing(facts(years=(2023,))), pd.DatetimeIndex(["2024-03-01"])).iloc[0]
     assert np.isnan(d["share_growth"]) and np.isnan(d["asset_growth"]) and np.isfinite(d["book_to_market"])
+
+
+def test_mistyped_share_count_gives_no_share_based_measure():
+    d = table(F.per_filing(facts(shares=(1000.0, 1000.0, 1.0))), pd.DatetimeIndex(["2023-03-01", "2024-03-01"]))
+    assert d["share_growth"].tolist()[0] == pytest.approx(0) and np.isfinite(d["book_to_market"].iloc[0])
+    assert d.iloc[1][["share_growth", "book_to_market", "earnings_to_market"]].isna().all()
+    assert np.isfinite(d["gross_profit_assets"].iloc[1])
+    real = table(F.per_filing(facts(shares=(1000.0, 1000.0, 20000.0))), pd.DatetimeIndex(["2024-03-01"]), splits=[("2023-03-15", 20.0)])
+    assert real["share_growth"].iloc[0] == pytest.approx(0)               # a real 20-for-1 split is not a slip
 
 
 def test_wrong_share_class_basis_is_dropped():
