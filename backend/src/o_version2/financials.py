@@ -305,7 +305,13 @@ def ticker_ciks(filings: pd.DataFrame, current: Dict[int, str]) -> pd.DataFrame:
     out = out.merge(now.assign(live=True), on=["ticker", "cik"], how="outer")
     live = out["live"].eq(True)
     out.loc[live, "last"] = pd.Timestamp.max.normalize()
-    out["first"] = out["first"].fillna(pd.Timestamp("1990-01-01"))
+    # in today's list but no insider filing yet: a new company taking over (Exxon's 2026 parent), from the old one's last one
+    filed = out[out["n"].notna()]
+    other_live = set(filed.loc[filed["last"] == pd.Timestamp.max.normalize(), "ticker"])
+    out = out[out["n"].notna() | ~out["ticker"].isin(other_live)].copy()
+    before = out["ticker"].map(filed.groupby("ticker")["last"].max())
+    out["first"] = out["first"].fillna(before).fillna(pd.Timestamp("1990-01-01"))
+    live = out["last"].eq(pd.Timestamp.max.normalize())
     out["rank"] = live * 1e9 + out["n"].fillna(0)
     drop = []
     for _, g in out.groupby("ticker"):

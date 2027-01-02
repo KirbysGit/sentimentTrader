@@ -273,3 +273,6 @@ def test_sister_company_under_the_same_ticker_does_not_take_it_over():
     tc = F.ticker_ciks(f, {1: "DLR"})
     assert {(r.ticker, r.cik) for r in tc.itertuples()} == {("DLR", 1), ("OLD", 3), ("NEW", 5), ("NEW", 6)}
     assert F.cik_on(tc, "NEW", pd.DatetimeIndex(["2019-01-02", "2020-06-01"])).tolist() == [5, 6]
+    tc = F.ticker_ciks(f, {1: "DLR", 7: "DLR", 8: "OLD"})       # 7 and 8 have no insider filing of their own
+    assert set(tc.loc[tc["ticker"] == "DLR", "cik"]) == {1}
+    assert F.cik_on(tc, "OLD", pd.DatetimeIndex(["2021-06-01", "2023-01-03"])).tolist() == [3, 8]
