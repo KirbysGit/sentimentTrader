@@ -229,3 +229,14 @@ def test_load_table_from_files_on_disk(tmp_path, monkeypatch):
     d = F.load_table(start="2022-01-01")
     assert d["ticker"].tolist() == ["META"]                                # an index symbol since renamed
     assert d["earnings_to_market"].iloc[0] == pytest.approx(42e6 / (1e9 * 10.0))   # raw close, not adjusted
+
+
+def test_company_without_numbers_does_not_break_the_others(tmp_path, monkeypatch):
+    monkeypatch.setattr(F, "data_dir", tmp_path)
+    (tmp_path / "facts").mkdir()
+    pd.DataFrame(columns=F.FACT_COLS).to_csv(tmp_path / "facts" / "1.csv.gz", index=False)
+    pd.DataFrame([(2, "Assets", None, "2020-12-31", 5e9, "2021-02-01")], columns=F.FACT_COLS).to_csv(
+        tmp_path / "facts" / "2.csv.gz", index=False)
+    d = F.load_facts([1, 2])
+    assert all(d[c].dtype.kind == "M" for c in ("start", "end", "filed"))
+    assert len(F.per_filing(d)) == 1

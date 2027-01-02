@@ -119,7 +119,9 @@ def load_facts(ciks: Optional[Iterable[int]] = None) -> pd.DataFrame:
              if keep is None or int(f.name.split(".")[0]) in keep]
     if not files:
         return pd.DataFrame(columns=FACT_COLS)
-    d = pd.concat([pd.read_csv(f, parse_dates=["start", "end", "filed"]) for f in files], ignore_index=True)
+    d = pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
+    for c in ("start", "end", "filed"):
+        d[c] = pd.to_datetime(d[c])   # after joining: a company with no rows would turn the dates back into text
     d = d.sort_values(["cik", "filed"], kind="stable")
     return d.drop_duplicates(["cik", "tag", "start", "end"], keep="first").reset_index(drop=True)
 
