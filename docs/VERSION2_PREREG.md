@@ -45,6 +45,17 @@ group. The score is the plain average of the groups. Nothing is fitted.
 The 50 best scores in equal amounts, checked every 5 trading days, bought at the next open. A name is kept until its
 score falls out of the top 100, so we trade less. Cost: 0.05% each way decides, as in version 1; 0.10% is shown beside it.
 
+### Details the code had to settle
+
+Written 2027-01-02, before any return was measured with this score. Code: `backend/src/o_version2/blend.py`.
+
+- **Ranks** run evenly from just above -0.5 to just below +0.5 among that day's index members; equal values share a rank.
+- **A missing group counts as 0**, the middle, and the sum is always divided by the number of groups in the recipe.
+- **Equal amounts are reset at every check**, also for the names that stay. The cost is charged on everything traded.
+- **The 10-name variant** keeps a name until it falls out of the top 20, the same twice-the-size rule.
+- **A name without a score** (it left the index or stopped trading) is sold at the next check. Equal scores are ordered by ticker.
+- **Fewer than 100 scored stocks** on a check day (20 for the 10-name variant): hold SPY until the next check.
+
 ## What may still change before the lock on 2027-02-26
 
 Only these three yes/no choices. Each uses one slot of the weekly experiments, uses data from before 2026-12-07 only,
@@ -88,3 +99,4 @@ comparison is 500 random portfolios of the same size.
 | date | change | reason |
 |---|---|---|
 | 2026-12-31 | written | before any version 2 code or result |
+| 2027-01-02 | added "Details the code had to settle" | the code needed exact answers the rules left open; no return had been measured |

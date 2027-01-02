@@ -258,6 +258,14 @@ def ticker_ciks(filings: pd.DataFrame, current: Dict[int, str]) -> pd.DataFrame:
     return out[["ticker", "cik", "first", "last"]].sort_values(["ticker", "first"]).reset_index(drop=True)
 
 
+def with_old_tickers(tc: pd.DataFrame, price_symbols: Dict[str, str]) -> pd.DataFrame:
+    """Prices of a renamed stock sit under its newest ticker (VIAC's under PSKY), also for the years before the rename.
+    Copy the old ticker's companies to the new one, so those years find the company that filed then.
+    `price_symbols`: index symbol -> symbol its prices are under (membership.resolve_price_symbols)."""
+    old = [tc[tc["ticker"] == s].assign(ticker=p) for s, p in price_symbols.items() if s != p]
+    return pd.concat([tc] + old, ignore_index=True).sort_values("first").drop_duplicates(["ticker", "cik"]).reset_index(drop=True)
+
+
 def cik_on(tc: pd.DataFrame, ticker: str, dates: pd.DatetimeIndex) -> pd.Series:
     """The company behind `ticker` on each date. With several, the one that started using it last by that date;
     before the first one's record, the first."""
@@ -334,13 +342,15 @@ def _year_ago(g: pd.DataFrame, now: pd.Series) -> Optional[pd.Series]:
     return None if h.empty else h.loc[h["end"].idxmax()]
 
 
-def per_filing(facts: pd.DataFrame) -> pd.DataFrame:
-    """One row per company and filing day: what the measures need, using only what was filed by that day.
+def per_filing(facts: pd.DataFrame, since=None) -> pd.DataFrame:
+    """One row per company and filing day (from `since` on): what the measures need, using only what was filed by then.
 
     share_* columns keep the filing date of each count, because that date sets its split basis."""
     out = []
     for cik, g in facts.groupby("cik"):
         for filed in sorted(g["filed"].unique()):
+            if since is not None and filed < pd.Timestamp(since):
+                continue
             k = g[g["filed"] <= filed]
             row = {"cik": int(cik), "filed": filed}
             a_all = _newest(k, "assets")
@@ -438,3 +448,48 @@ def daily(filings: pd.DataFrame, tc: pd.DataFrame, close_split_adj: pd.DataFrame
         return pd.DataFrame(columns=["date", "ticker"] + MEASURES)
     r = pd.concat(out, ignore_index=True)[["date", "ticker"] + MEASURES]
     return r.replace([np.inf, -np.inf], np.nan).dropna(subset=MEASURES, how="all").reset_index(drop=True)
+
+
+def raw_closes(start, tickers: Iterable[str]) -> pd.DataFrame:
+    """Split-adjusted closes, dividends not taken out (see `daily`), trading days x tickers."""
+    p = pd.read_csv(paths.prices_path, usecols=["date", "ticker", "close"])
+    p["date"] = pd.to_datetime(p["date"], utc=True).dt.tz_localize(None).dt.normalize()
+    p = p[(p["date"] >= pd.Timestamp(start)) & p["ticker"].isin(set(tickers))]
+    return p.pivot_table(index="date", columns="ticker", values="close", aggfunc="last")
+
+
+class _Offline:
+    def get(self, url, **kw):
+        raise ConnectionError("downloads are off")
+
+
+def _current_companies(fetch: bool) -> Dict[int, str]:
+    """SEC's list of today's companies; without `fetch`, the copy on disk however old it is."""
+    from src.i_pipeline.alt.insider import cik_map
+    if fetch:
+        return cik_map()
+    try:
+        return cik_map(_Offline())
+    except ConnectionError:
+        print("  financials: no company list on disk, using tickers from insider filings only")
+        return {}
+
+
+def load_table(start="2019-01-01", fetch: bool = False) -> pd.DataFrame:
+    """The daily table for every index member we have prices for, from the files on disk; fetch=True downloads first."""
+    from src.i_pipeline.alt.insider import load_insider
+    from src.i_pipeline.membership import load_membership, resolve_price_symbols
+    have = set(pd.read_csv(paths.prices_path, usecols=["ticker"])["ticker"])
+    symbols = resolve_price_symbols(set(load_membership()["symbol"]), have)
+    close = raw_closes(start, symbols.values())
+    tc = with_old_tickers(ticker_ciks(load_insider(), _current_companies(fetch)), symbols)
+    tc = tc[tc["ticker"].isin(close.columns)]
+    ciks = sorted(set(tc["cik"]))
+    if fetch:
+        fetch_facts(ciks)
+        out = fetch_misfiled(ciks)
+        print("  financials, reports listed elsewhere: " + ", ".join(f"{k} {len(v)}" for k, v in out.items()))
+        fetch_splits(close.columns)
+    splits = pd.read_csv(data_dir / "splits.csv", parse_dates=["date"])
+    filings = per_filing(load_facts(ciks), since=pd.Timestamp(start) - pd.Timedelta(days=MAX_AGE_DAYS))
+    return daily(filings, tc, close, splits)

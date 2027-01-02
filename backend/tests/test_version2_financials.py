@@ -208,3 +208,24 @@ def test_another_companys_figures_are_refused(tmp_path, monkeypatch):
 def test_report_nowhere_in_the_feed_is_reported(tmp_path, monkeypatch):
     _, out = misfiled(tmp_path, monkeypatch, listed=False)
     assert out["not_found"] == [(1, "2024-02-15")]
+
+
+def test_load_table_from_files_on_disk(tmp_path, monkeypatch):
+    from src.i_pipeline import membership as M
+    from src.i_pipeline.alt import insider
+    monkeypatch.setattr(F, "data_dir", tmp_path)
+    monkeypatch.setattr(F.paths, "prices_path", tmp_path / "prices.csv")
+    monkeypatch.setattr(M.paths, "membership_path", tmp_path / "members.csv")
+    (tmp_path / "facts").mkdir()
+    facts().to_csv(tmp_path / "facts" / "1.csv.gz", index=False)
+    pd.DataFrame({"ticker": ["META"], "date": ["2015-01-01"], "ratio": [1.0]}).to_csv(tmp_path / "splits.csv", index=False)
+    pd.DataFrame({"date": ["2022-08-02", "2022-08-02"], "ticker": ["META", "SPY"], "close": [10.0, 400.0],
+                  "adj_close": [9.0, 390.0]}).to_csv(tmp_path / "prices.csv", index=False)
+    pd.DataFrame({"date": ["2020-01-02"], "tickers": ["FB"]}).to_csv(tmp_path / "members.csv", index=False)
+    monkeypatch.setattr(insider.paths, "insider_dir", tmp_path / "insider")   # no company list on disk either
+    monkeypatch.setattr(insider, "_http", lambda: pytest.fail("went to the network"))
+    monkeypatch.setattr(insider, "load_insider", lambda: pd.DataFrame(
+        {"ticker": ["FB"], "issuer_cik": [1], "filing_date": [pd.Timestamp("2018-01-01")]}))
+    d = F.load_table(start="2022-01-01")
+    assert d["ticker"].tolist() == ["META"]                                # an index symbol since renamed
+    assert d["earnings_to_market"].iloc[0] == pytest.approx(42e6 / (1e9 * 10.0))   # raw close, not adjusted
