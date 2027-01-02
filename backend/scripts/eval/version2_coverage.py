@@ -74,21 +74,6 @@ def blend_cols(group: str) -> list:
     return list(blend.GROUPS[group])
 
 
-def split_check(splits: pd.DataFrame, since: str) -> str:
-    """Price file around recent splits: a file that only adds new days keeps the old days at the old scale, which shows
-    as one move of about 1/ratio up to two weeks before the split (the nightly refetches the last ~10 days)."""
-    px = pd.read_csv(paths.prices_path, usecols=["date", "ticker", "close"])
-    px["date"] = pd.to_datetime(px["date"], utc=True).dt.tz_localize(None).dt.normalize()
-    out = [f"\nRecent splits (since {since}): split ratio, and the biggest one-day move in the 30 days around it:"]
-    for s in splits[(splits["date"] >= since) & (splits["ratio"] != 1)].itertuples():
-        c = px[px["ticker"] == s.ticker].set_index("date")["close"].sort_index()
-        move = c.pct_change()[abs(c.index - s.date).days <= 30].dropna()
-        if len(move):
-            day = move.abs().idxmax()
-            out.append(f"  {s.ticker} {s.date.date()} ratio {s.ratio:g}: {move[day]:+.1%} on {day.date()}")
-    return "\n".join(out)
-
-
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--fetch", action="store_true")
@@ -101,7 +86,6 @@ def main() -> int:
     print(report(members, fin, listed["symbol"].nunique()))
     splits = pd.read_csv(financials.data_dir / "splits.csv", parse_dates=["date"])
     print(why_no_value(members, fin, splits))
-    print(split_check(splits, "2026-11-15"))
     return 0
 
 
