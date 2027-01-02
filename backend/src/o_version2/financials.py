@@ -458,14 +458,31 @@ def raw_closes(start, tickers: Iterable[str]) -> pd.DataFrame:
     return p.pivot_table(index="date", columns="ticker", values="close", aggfunc="last")
 
 
+class _Offline:
+    def get(self, url, **kw):
+        raise ConnectionError("downloads are off")
+
+
+def _current_companies(fetch: bool) -> Dict[int, str]:
+    """SEC's list of today's companies; without `fetch`, the copy on disk however old it is."""
+    from src.i_pipeline.alt.insider import cik_map
+    if fetch:
+        return cik_map()
+    try:
+        return cik_map(_Offline())
+    except ConnectionError:
+        print("  financials: no company list on disk, using tickers from insider filings only")
+        return {}
+
+
 def load_table(start="2019-01-01", fetch: bool = False) -> pd.DataFrame:
     """The daily table for every index member we have prices for, from the files on disk; fetch=True downloads first."""
-    from src.i_pipeline.alt.insider import cik_map, load_insider
+    from src.i_pipeline.alt.insider import load_insider
     from src.i_pipeline.membership import load_membership, resolve_price_symbols
     have = set(pd.read_csv(paths.prices_path, usecols=["ticker"])["ticker"])
     symbols = resolve_price_symbols(set(load_membership()["symbol"]), have)
     close = raw_closes(start, symbols.values())
-    tc = with_old_tickers(ticker_ciks(load_insider(), cik_map()), symbols)
+    tc = with_old_tickers(ticker_ciks(load_insider(), _current_companies(fetch)), symbols)
     tc = tc[tc["ticker"].isin(close.columns)]
     ciks = sorted(set(tc["cik"]))
     if fetch:

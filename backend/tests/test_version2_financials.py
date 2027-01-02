@@ -222,7 +222,8 @@ def test_load_table_from_files_on_disk(tmp_path, monkeypatch):
     pd.DataFrame({"date": ["2022-08-02", "2022-08-02"], "ticker": ["META", "SPY"], "close": [10.0, 400.0],
                   "adj_close": [9.0, 390.0]}).to_csv(tmp_path / "prices.csv", index=False)
     pd.DataFrame({"date": ["2020-01-02"], "tickers": ["FB"]}).to_csv(tmp_path / "members.csv", index=False)
-    monkeypatch.setattr(insider, "cik_map", lambda *a: {})
+    monkeypatch.setattr(insider.paths, "insider_dir", tmp_path / "insider")   # no company list on disk either
+    monkeypatch.setattr(insider, "_http", lambda: pytest.fail("went to the network"))
     monkeypatch.setattr(insider, "load_insider", lambda: pd.DataFrame(
         {"ticker": ["FB"], "issuer_cik": [1], "filing_date": [pd.Timestamp("2018-01-01")]}))
     d = F.load_table(start="2022-01-01")
