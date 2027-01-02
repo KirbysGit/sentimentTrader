@@ -107,3 +107,16 @@ def test_renamed_ticker_finds_the_company_that_filed_then():
     t = F.with_old_tickers(tc, {"VIAC": "PSKY", "PSKY": "PSKY"})
     got = F.cik_on(t, "PSKY", pd.DatetimeIndex(["2021-01-04", "2025-09-02"]))
     assert got.tolist() == [813828, 2041610]
+
+
+def test_coverage_script_reads_no_labels_and_stops_before_the_locked_window(tmp_path):
+    from scripts.eval import version2_coverage as C
+    days = pd.bdate_range("2026-11-30", periods=8)
+    members, fin = frames(days=days)
+    members.assign(y_excess_5d=1.0).to_csv(tmp_path / "f.csv", index=False)
+    got = C.load_members(tmp_path / "f.csv", "2019-01-01")
+    assert got["date"].max() == pd.Timestamp("2026-12-04") and not [c for c in got if c.startswith("y_")]
+    fin.loc[fin["ticker"] == "S0", FIN] = np.nan
+    got.loc[got["ticker"] == "S0", V1[:4]] = np.nan          # two groups left: no score
+    r = C.report(got, fin, listed=6)
+    assert "6 index members, 5 with a price, 4 scored" in r and "no score: S0" in r
