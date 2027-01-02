@@ -121,7 +121,8 @@ def run_shadow(signals: pd.DataFrame | None = None, prices: pd.DataFrame | None 
         braking, why_brake = R.update_brake(b, value / capital - 1, spy_ret, rules, day_ts)
         picks = picks_all.iloc[0:0] if (braking or stale) else picks_all
         mode = "brake" if braking else ("model" if not picks.empty else "baseline")
-        rebalance, why_rb = is_rebalance_day(day_ts, b["holdings"], mode, b)
+        wanted = mode   # before the entry filters, as in the live book
+        rebalance, why_rb = is_rebalance_day(day_ts, b["holdings"], wanted, b)
         if rebalance and (not stale or not b["holdings"]):
             if not braking:
                 for t in R.aged_out(b["holdings"], rules, day_ts):
@@ -143,7 +144,7 @@ def run_shadow(signals: pd.DataFrame | None = None, prices: pd.DataFrame | None 
                 diff = tgt - cur
                 if abs(diff) >= max(float(CFG["min_trade_usd"]), float(CFG["drift_tolerance"]) * tgt):
                     _trade(b, t, diff, px, day, sleeves.get(t, "core"), f"{why_rb}; {mode}", trades, v)
-            b.update({"mode": mode, "last_rebalance": day})
+            b.update({"mode": mode, "wanted": wanted, "last_rebalance": day})
         value = _value(b)
         rows.append({"date": day, "variant": v, "value": round(value, 2), "return_%": round(100 * (value / capital - 1), 3),
                      "spy_return_%": round(100 * spy_ret, 3), "vs_spy_%": round(100 * (value / capital - 1 - spy_ret), 3),

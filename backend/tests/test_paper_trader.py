@@ -179,3 +179,20 @@ def test_data_problems_change_nothing_on_a_quiet_day():
     PT.run_paper_trading(sig("2026-12-02"), today=WED, client=FakeClient())
     s = PT.run_paper_trading(sig("2026-12-03"), today=THU, client=FakeClient(positions={"SPY": 980.0}), data_problems=["x"])
     assert s["status"] == "hold"
+
+
+def test_picks_that_are_all_filtered_out_dont_rebalance_every_night(monkeypatch):
+    """The signals ask for "model", the filters drop every name, the book stays in SPY: that is not a new switch the next
+    night. A name that passes later waits for the weekly day; a real change in what the signals ask for doesn't."""
+    drop = lambda p, *a, **k: (p.iloc[0:0], [(t, "filtered") for t in p["ticker"]])
+    keep = PT.R.screen
+    monkeypatch.setattr(PT.R, "screen", drop)
+    spy = {"SPY": 980.0}
+    run = lambda d, pos, picks=("AAA",): PT.run_paper_trading(sig(d, picks=picks), today=pd.Timestamp(d), client=FakeClient(positions=pos))
+    assert run("2026-12-02", {})["status"] == "rebalanced"
+    assert run("2026-12-03", spy)["status"] == "hold"
+    monkeypatch.setattr(PT.R, "screen", keep)
+    assert run("2026-12-03", spy)["status"] == "hold"                       # passes now, but it's Thursday
+    s = run("2026-12-04", spy)                                              # Friday: the weekly day
+    assert s["status"] == "rebalanced" and s["strategy"] == "model"
+    assert run("2026-12-07", {"AAA": 100.0, "SPY": 880.0}, picks=())["status"] == "rebalanced"   # the signals dropped out
