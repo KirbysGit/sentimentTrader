@@ -241,6 +241,50 @@ def fetch_splits(tickers: Iterable[str], start: str = "2015-01-01", http: Option
     return out
 
 
+def splits_from_bars(raw: pd.DataFrame, adjusted: pd.DataFrame, start="2015-01-01", min_step: float = 0.03) -> pd.DataFrame:
+    """Split history read off two versions of the same prices: as traded, and split-adjusted. Their ratio only moves
+    on a split day. Same layout as fetch_splits; steps under `min_step` are rounding of the prices."""
+    d = raw.merge(adjusted, on=["ticker", "date"], suffixes=("_raw", "_adj"))
+    d = d[(d["close_raw"] > 0) & (d["close_adj"] > 0)].assign(date=lambda x: pd.to_datetime(x["date"])).sort_values("date")
+    rows = []
+    for t, g in d.groupby("ticker"):
+        rows.append((t, pd.Timestamp(start), 1.0))
+        f = (g["close_raw"] / g["close_adj"]).to_numpy()
+        step = f[:-1] / f[1:]
+        rows += [(t, g["date"].iloc[i + 1], round(float(step[i]), 4)) for i in np.flatnonzero(np.abs(np.log(step)) > min_step)]
+    return pd.DataFrame(rows, columns=["ticker", "date", "ratio"])
+
+
+def fetch_missing_splits(close: pd.DataFrame, bars=None) -> pd.DataFrame:
+    """Yahoo forgets a company once it is bought or delisted, so its splits are read off Alpaca's free bars, asked for as
+    of the last month it traded (symbols get reused). Adds them to splits.csv. `close`: raw_closes()."""
+    from src.i_pipeline.fetch import _alpaca_bars
+    from src.i_pipeline.news import alpaca_keys
+    path = data_dir / "splits.csv"
+    known = pd.read_csv(path, parse_dates=["date"]) if path.exists() else pd.DataFrame(columns=["ticker", "date", "ratio"])
+    last = close.drop(columns=[t for t in close if t in set(known["ticker"])]).apply(pd.Series.last_valid_index).dropna()
+    headers = alpaca_keys()
+    if last.empty or (bars is None and not headers):
+        print(f"  financials: {len(last)} stocks without a split history" + ("" if last.empty else " (no Alpaca keys)"))
+        return known
+    bars = bars or (lambda syms, adj, asof: _alpaca_bars(syms, "2016-01-01", adj, "sip", headers, asof=asof))
+    found = []
+    last = pd.to_datetime(last)
+    for _, g in last.groupby(last.dt.to_period("M")):
+        asof = f"{g.min():%Y-%m-%d}"
+        try:
+            raw, adj = (bars(sorted(g.index), a, asof)[["ticker", "date", "close"]] for a in ("raw", "split"))
+        except Exception as ex:     # those stocks stay without a split history: missing, never a guess
+            print(f"  financials: splits as of {asof} not fetched ({type(ex).__name__})")
+            continue
+        found.append(splits_from_bars(raw, adj))
+    out = pd.concat([known] + [f for f in found if len(f)], ignore_index=True)
+    data_dir.mkdir(parents=True, exist_ok=True)
+    out.to_csv(path, index=False)
+    print(f"  financials: split history for {out['ticker'].nunique() - known['ticker'].nunique()} of {len(last)} stocks Yahoo forgot")
+    return out
+
+
 def ticker_ciks(filings: pd.DataFrame, current: Dict[int, str]) -> pd.DataFrame:
     """Which company a ticker meant, and when: (ticker, cik, first, last).
 
@@ -492,6 +536,7 @@ def load_table(start="2019-01-01", fetch: bool = False) -> pd.DataFrame:
         out = fetch_misfiled(ciks)
         print("  financials, reports listed elsewhere: " + ", ".join(f"{k} {len(v)}" for k, v in out.items()))
         fetch_splits(close.columns)
+        fetch_missing_splits(close)
     splits = pd.read_csv(data_dir / "splits.csv", parse_dates=["date"])
     filings = per_filing(load_facts(ciks), since=pd.Timestamp(start) - pd.Timedelta(days=MAX_AGE_DAYS))
     return daily(filings, tc, close, splits)

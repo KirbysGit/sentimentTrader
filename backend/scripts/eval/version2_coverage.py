@@ -55,6 +55,38 @@ def report(members: pd.DataFrame, fin: pd.DataFrame, listed: int) -> str:
     ])
 
 
+def why_no_value(members: pd.DataFrame, fin: pd.DataFrame, splits: pd.DataFrame) -> str:
+    """Member-days without any Value measure, by year and the first reason that applies."""
+    d = members[["date", "ticker"]].merge(fin, on=["date", "ticker"], how="left")
+    d = d[d[blend_cols("value")].isna().all(axis=1)]
+    why = pd.Series("shares or profit missing, stale or refused", index=d.index)
+    why[~d["ticker"].isin(splits["ticker"])] = "no split history"
+    why[~d["ticker"].isin(fin["ticker"])] = "no financials at all"
+    out = ["\nStock-years without Value, by reason (days / 252):",
+           (d.groupby([why, d["date"].dt.year]).size().unstack(fill_value=0) / 252).round(1).to_string()]
+    for r, g in d.groupby(why):
+        top = g["ticker"].value_counts()
+        out.append(f"{r}: {len(top)} stocks, most days first: {', '.join(top.index[:40])}")
+    return "\n".join(out)
+
+
+def blend_cols(group: str) -> list:
+    return list(blend.GROUPS[group])
+
+
+def split_check(splits: pd.DataFrame, since: str) -> str:
+    """Price file around recent splits: a file that only adds new days keeps the old days at the old scale."""
+    px = pd.read_csv(paths.prices_path, usecols=["date", "ticker", "close"])
+    px["date"] = pd.to_datetime(px["date"], utc=True).dt.tz_localize(None).dt.normalize()
+    out = [f"\nRecent splits (since {since}): split ratio, and last close before / first close after in the price file:"]
+    for s in splits[(splits["date"] >= since) & (splits["ratio"] != 1)].itertuples():
+        c = px[px["ticker"] == s.ticker].set_index("date")["close"].sort_index()
+        before, after = c[c.index < s.date], c[c.index >= s.date]
+        if len(before) and len(after):
+            out.append(f"  {s.ticker} {s.date.date()} ratio {s.ratio:g}: {before.iloc[-1]:.2f} / {after.iloc[0]:.2f}")
+    return "\n".join(out)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--fetch", action="store_true")
@@ -65,6 +97,9 @@ def main() -> int:
     listed = load_membership()
     listed = listed[listed["date"] == listed.loc[listed["date"] <= members["date"].max(), "date"].max()]
     print(report(members, fin, listed["symbol"].nunique()))
+    splits = pd.read_csv(financials.data_dir / "splits.csv", parse_dates=["date"])
+    print(why_no_value(members, fin, splits))
+    print(split_check(splits, "2026-11-15"))
     return 0
 
 

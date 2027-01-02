@@ -240,3 +240,23 @@ def test_company_without_numbers_does_not_break_the_others(tmp_path, monkeypatch
     d = F.load_facts([1, 2])
     assert all(d[c].dtype.kind == "M" for c in ("start", "end", "filed"))
     assert len(F.per_filing(d)) == 1
+
+
+def test_splits_read_off_raw_and_adjusted_prices(tmp_path, monkeypatch):
+    monkeypatch.setattr(F, "data_dir", tmp_path)
+    days = pd.bdate_range("2021-01-04", periods=6)
+    raw = pd.DataFrame({"ticker": "OLD", "date": days.strftime("%Y-%m-%d"), "close": [400.0, 404, 408, 102, 103, 104]})
+    adj = raw.assign(close=[100.0, 101, 102, 102, 103, 104])
+    pd.DataFrame([("LIVE", "2015-01-01", 1.0)], columns=["ticker", "date", "ratio"]).to_csv(tmp_path / "splits.csv", index=False)
+    asked = []
+
+    def bars(syms, a, asof):
+        asked.append((syms, a, asof))
+        return raw if a == "raw" else adj
+
+    F.fetch_missing_splits(pd.DataFrame({"OLD": adj["close"].to_numpy(), "LIVE": 1.0}, index=days), bars=bars)
+    got = pd.read_csv(tmp_path / "splits.csv", parse_dates=["date"])
+    assert asked == [(["OLD"], "raw", "2021-01-11"), (["OLD"], "split", "2021-01-11")]
+    assert list(got[got["ticker"] == "OLD"][["date", "ratio"]].itertuples(index=False, name=None)) == [
+        (pd.Timestamp("2015-01-01"), 1.0), (days[3], 4.0)]
+    assert F.split_factor(got, "OLD", pd.Series([days[0], days[4]])).tolist() == [4.0, 1.0]

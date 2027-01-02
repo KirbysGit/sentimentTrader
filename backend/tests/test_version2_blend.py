@@ -120,3 +120,5 @@ def test_coverage_script_reads_no_labels_and_stops_before_the_locked_window(tmp_
     got.loc[got["ticker"] == "S0", V1[:4]] = np.nan          # two groups left: no score
     r = C.report(got, fin, listed=6)
     assert "6 index members, 5 with a price, 4 scored" in r and "no score: S0" in r
+    w = C.why_no_value(got, fin, pd.DataFrame({"ticker": ["S1"]}))
+    assert "no split history: 1 stocks, most days first: S0" in w
