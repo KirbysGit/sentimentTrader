@@ -260,3 +260,16 @@ def test_splits_read_off_raw_and_adjusted_prices(tmp_path, monkeypatch):
     assert list(got[got["ticker"] == "OLD"][["date", "ratio"]].itertuples(index=False, name=None)) == [
         (pd.Timestamp("2015-01-01"), 1.0), (days[3], 4.0)]
     assert F.split_factor(got, "OLD", pd.Series([days[0], days[4]])).tolist() == [4.0, 1.0]
+
+
+def test_sister_company_under_the_same_ticker_does_not_take_it_over():
+    def rows(t, cik, dates):
+        return [(t, cik, pd.Timestamp(d)) for d in dates]
+    f = pd.DataFrame(
+        rows("DLR", 1, ["2016-01-04", "2024-01-04"]) + rows("DLR", 2, ["2020-06-01"] * 5)                   # 1 is in today's list
+        + rows("OLD", 3, ["2016-01-04", "2018-01-04", "2022-01-04"]) + rows("OLD", 4, ["2019-01-04"])       # nobody is: most filings
+        + rows("NEW", 5, ["2016-01-04"] * 9 + ["2020-02-01"]) + rows("NEW", 6, ["2020-01-10", "2021-01-10"]),   # a real handover
+        columns=["ticker", "issuer_cik", "filing_date"])
+    tc = F.ticker_ciks(f, {1: "DLR"})
+    assert {(r.ticker, r.cik) for r in tc.itertuples()} == {("DLR", 1), ("OLD", 3), ("NEW", 5), ("NEW", 6)}
+    assert F.cik_on(tc, "NEW", pd.DatetimeIndex(["2019-01-02", "2020-06-01"])).tolist() == [5, 6]

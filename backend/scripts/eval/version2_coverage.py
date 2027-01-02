@@ -75,15 +75,17 @@ def blend_cols(group: str) -> list:
 
 
 def split_check(splits: pd.DataFrame, since: str) -> str:
-    """Price file around recent splits: a file that only adds new days keeps the old days at the old scale."""
+    """Price file around recent splits: a file that only adds new days keeps the old days at the old scale, which shows
+    as one move of about 1/ratio up to two weeks before the split (the nightly refetches the last ~10 days)."""
     px = pd.read_csv(paths.prices_path, usecols=["date", "ticker", "close"])
     px["date"] = pd.to_datetime(px["date"], utc=True).dt.tz_localize(None).dt.normalize()
-    out = [f"\nRecent splits (since {since}): split ratio, and last close before / first close after in the price file:"]
+    out = [f"\nRecent splits (since {since}): split ratio, and the biggest one-day move in the 30 days around it:"]
     for s in splits[(splits["date"] >= since) & (splits["ratio"] != 1)].itertuples():
         c = px[px["ticker"] == s.ticker].set_index("date")["close"].sort_index()
-        before, after = c[c.index < s.date], c[c.index >= s.date]
-        if len(before) and len(after):
-            out.append(f"  {s.ticker} {s.date.date()} ratio {s.ratio:g}: {before.iloc[-1]:.2f} / {after.iloc[0]:.2f}")
+        move = c.pct_change()[abs(c.index - s.date).days <= 30].dropna()
+        if len(move):
+            day = move.abs().idxmax()
+            out.append(f"  {s.ticker} {s.date.date()} ratio {s.ratio:g}: {move[day]:+.1%} on {day.date()}")
     return "\n".join(out)
 
 

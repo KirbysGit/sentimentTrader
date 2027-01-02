@@ -35,6 +35,7 @@ SPLITS_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{t}"
 data_dir = paths.data_dir / "version2" / "financials"
 FORMS = {"10-K", "10-Q", "10-KT", "10-QT", "20-F", "40-F"}   # amendments (/A) are corrections: left out
 MAX_AGE_DAYS = 200           # a 10-K can come ~150 days after the last 10-Q's quarter end; older than this is stale
+HANDOVER_DAYS = 180          # two companies may share a ticker this long when one takes it over from the other
 MIN_ASSETS_FOR_RATIO = 1e6
 MAX_BOOK_TO_MARKET = 10.0    # above this the share count is on another class's basis (e.g. Berkshire A vs B)
 MAX_SHARE_CHANGE = 5.0       # a year's change beyond this many times (splits removed) is a typing slip in a filing, most
@@ -290,10 +291,14 @@ def ticker_ciks(filings: pd.DataFrame, current: Dict[int, str]) -> pd.DataFrame:
 
     SEC's own list only has today's companies, which would quietly drop everyone bought or delisted since. Insider
     filings carry the ticker each company used at the time, so they fill in the past (`filings`: ticker, issuer_cik,
-    filing_date). A company in today's list keeps its ticker open-ended."""
+    filing_date). A company in today's list keeps its ticker open-ended.
+
+    Some filings name a sister company under the same ticker (Digital Realty's operating partnership), or a wrong one.
+    A company that starts using a ticker while another holds it is dropped, when that other is the one in today's list
+    or, failing that, has more filings."""
     f = filings.dropna(subset=["ticker", "issuer_cik", "filing_date"])
     f = f[f["ticker"].astype(str).str.len() > 0]
-    out = f.groupby(["ticker", "issuer_cik"])["filing_date"].agg(first="min", last="max").reset_index()
+    out = f.groupby(["ticker", "issuer_cik"])["filing_date"].agg(first="min", last="max", n="size").reset_index()
     out = out.rename(columns={"issuer_cik": "cik"})
     out["cik"] = out["cik"].astype(int)
     now = pd.DataFrame([(t, int(c)) for c, t in current.items()], columns=["ticker", "cik"])
@@ -301,6 +306,15 @@ def ticker_ciks(filings: pd.DataFrame, current: Dict[int, str]) -> pd.DataFrame:
     live = out["live"].eq(True)
     out.loc[live, "last"] = pd.Timestamp.max.normalize()
     out["first"] = out["first"].fillna(pd.Timestamp("1990-01-01"))
+    out["rank"] = live * 1e9 + out["n"].fillna(0)
+    drop = []
+    for _, g in out.groupby("ticker"):
+        if len(g) > 1:
+            for p in g.itertuples():      # a successor's first filing and the old company's last ones can cross a little
+                q = g[(g["rank"] > p.rank) & (g["first"] <= p.first) & (g["last"] - pd.Timedelta(days=HANDOVER_DAYS) > p.first)]
+                if len(q):
+                    drop.append(p.Index)
+    out = out.drop(index=drop)
     return out[["ticker", "cik", "first", "last"]].sort_values(["ticker", "first"]).reset_index(drop=True)
 
 
