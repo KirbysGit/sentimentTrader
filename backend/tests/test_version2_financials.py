@@ -148,3 +148,63 @@ def test_version1_inputs_are_untouched():
     from src.i_pipeline import sources  # noqa: F401
     from src.i_pipeline.registry import catalog
     assert not catalog()["feature"].str.contains("book_to_market|gross_profit|asset_growth|share_growth").any()
+
+
+class Feed:
+    """data.sec.gov with company 1's last report listed under company 2."""
+
+    def __init__(self, scale=1.0, listed=True):
+        docs = company()["facts"]["us-gaap"]
+        mine, other = {}, {}
+        for tag, body in docs.items():
+            (unit, rows), = body["units"].items()
+            rows = [dict(r, accn=r["filed"]) for r in rows]
+            last = [dict(r, val=r["val"] * scale) for r in rows if r["filed"] == "2024-02-15"]
+            comparatives = [dict(r, filed="2024-02-15", accn="2024-02-15", val=r["val"] * scale)
+                            for r in rows if r["filed"] == "2023-02-15"]
+            own = [dict(r, val=7.0, filed="2023-11-01", accn="other") for r in last]   # company 2's own report
+            mine[tag] = {"units": {unit: [r for r in rows if r["filed"] != "2024-02-15"]}}
+            other[tag] = {"units": {unit: own + comparatives + last}}
+        self.facts = {1: {"facts": {"us-gaap": mine}}, 2: {"facts": {"us-gaap": other}}}
+        self.frame = {"data": [{"accn": "2024-02-15", "cik": 2}] if listed else []}
+
+    def get(self, url, **kw):
+        import json
+        from types import SimpleNamespace
+        if "submissions" in url:
+            doc = {"filings": {"recent": {"accessionNumber": ["2024-02-15", "x", "2023-11-01"], "form": ["10-K", "8-K", "10-Q"],
+                                          "reportDate": ["2023-12-31", "2024-01-05", "2023-09-30"],
+                                          "filingDate": ["2024-02-15", "2024-01-06", "2023-11-01"]}}}
+        elif "frames" in url:
+            doc = self.frame if "CY2023Q4I" in url else {"data": []}
+        else:
+            doc = self.facts[int(url.split("CIK")[1][:10])]
+        return SimpleNamespace(status_code=200, content=json.dumps(doc))
+
+
+def misfiled(tmp_path, monkeypatch, **kw):
+    monkeypatch.setattr(F, "data_dir", tmp_path)
+    feed = Feed(**kw)
+    F.fetch_facts([1], http=feed, verbose=False)
+    return feed, F.fetch_misfiled([1], http=feed, today=pd.Timestamp("2024-03-01"))
+
+
+def test_report_listed_under_another_company_is_recovered(tmp_path, monkeypatch):
+    feed, out = misfiled(tmp_path, monkeypatch)
+    assert out["found"] == [(1, "2024-02-15")]
+    got = F.load_facts([1]).sort_values(["tag", "end"]).reset_index(drop=True)
+    want = facts().sort_values(["tag", "end"]).reset_index(drop=True)
+    pd.testing.assert_frame_equal(got, want, check_dtype=False)           # exactly as if it had never been misplaced
+    F.fetch_facts([1], max_age_days=0, http=feed, verbose=False)          # a fresh download doesn't lose it
+    assert len(F.load_facts([1])) == len(want)
+    assert F.fetch_misfiled([1], http=feed, today=pd.Timestamp("2024-03-01"))["found"] == []
+
+
+def test_another_companys_figures_are_refused(tmp_path, monkeypatch):
+    _, out = misfiled(tmp_path, monkeypatch, scale=1.3)                   # last year's figures don't match ours
+    assert out["rejected"] == [(1, "2024-02-15")] and F.load_facts([1])["filed"].max() == pd.Timestamp("2023-11-01")
+
+
+def test_report_nowhere_in_the_feed_is_reported(tmp_path, monkeypatch):
+    _, out = misfiled(tmp_path, monkeypatch, listed=False)
+    assert out["not_found"] == [(1, "2024-02-15")]

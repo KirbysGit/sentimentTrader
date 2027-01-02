@@ -29,6 +29,8 @@ from src.i_pipeline import paths
 from src.i_pipeline.alt.http import Polite
 
 FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
+FILINGS_URL = "https://data.sec.gov/submissions/CIK{cik:010d}.json"
+FRAME_URL = "https://data.sec.gov/api/xbrl/frames/us-gaap/{tag}/USD/CY{y}Q{q}I.json"
 SPLITS_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{t}"
 data_dir = paths.data_dir / "version2" / "financials"
 FORMS = {"10-K", "10-Q", "10-KT", "10-QT", "20-F", "40-F"}   # amendments (/A) are corrections: left out
@@ -59,8 +61,8 @@ MEASURES = ["gross_profit_assets", "asset_growth", "share_growth", "book_to_mark
 
 # ---------- collect ----------
 
-def parse_company_facts(doc: dict, cik: int) -> pd.DataFrame:
-    """The tags we use, one row per (tag, period), first filed value only."""
+def parse_company_facts(doc: dict, cik: int, accn: Optional[str] = None) -> pd.DataFrame:
+    """The tags we use, one row per (tag, period), first filed value only. `accn`: only what that filing reported."""
     rows = []
     for tax in ("us-gaap", "dei"):
         for tag, body in (doc.get("facts", {}).get(tax, {}) or {}).items():
@@ -70,7 +72,7 @@ def parse_company_facts(doc: dict, cik: int) -> pd.DataFrame:
                 if unit not in ("USD", "shares"):
                     continue
                 rows += [(cik, tag, i.get("start"), i["end"], i["val"], i["filed"]) for i in items
-                         if i.get("form") in FORMS and i.get("val") is not None]
+                         if i.get("form") in FORMS and i.get("val") is not None and accn in (None, i.get("accn"))]
     d = pd.DataFrame(rows, columns=FACT_COLS)
     for c in ("start", "end", "filed"):
         d[c] = pd.to_datetime(d[c], errors="coerce")
@@ -113,11 +115,96 @@ def fetch_facts(ciks: Iterable[int], max_age_days: float = 7, budget_min: float 
 
 def load_facts(ciks: Optional[Iterable[int]] = None) -> pd.DataFrame:
     keep = None if ciks is None else {int(c) for c in ciks}
-    files = [f for f in sorted((data_dir / "facts").glob("*.csv.gz"))
+    files = [f for d in ("facts", "misfiled") for f in sorted((data_dir / d).glob("*.csv.gz"))
              if keep is None or int(f.name.split(".")[0]) in keep]
     if not files:
         return pd.DataFrame(columns=FACT_COLS)
-    return pd.concat([pd.read_csv(f, parse_dates=["start", "end", "filed"]) for f in files], ignore_index=True)
+    d = pd.concat([pd.read_csv(f, parse_dates=["start", "end", "filed"]) for f in files], ignore_index=True)
+    d = d.sort_values(["cik", "filed"], kind="stable")
+    return d.drop_duplicates(["cik", "tag", "start", "end"], keep="first").reset_index(drop=True)
+
+
+# ---------- reports the feed put under another company ----------
+# A utility or property company often files one report together with its subsidiaries. Since mid-2026 SEC's feed lists
+# many of those reports under a subsidiary's number, with the parent's figures in them, and the parent's own file stops.
+
+def missing_reports(filings_doc: dict, have_filed: Iterable, since: pd.Timestamp) -> pd.DataFrame:
+    """(accn, end, filed) of the company's 10-K / 10-Q filings since `since` that its facts have nothing from."""
+    r = filings_doc["filings"]["recent"]
+    d = pd.DataFrame({"accn": r["accessionNumber"], "form": r["form"], "end": pd.to_datetime(r["reportDate"], errors="coerce"),
+                      "filed": pd.to_datetime(r["filingDate"], errors="coerce")})
+    d = d[d["form"].isin(FORMS) & (d["filed"] >= since) & d["end"].notna() & ~d["filed"].isin(pd.DatetimeIndex(have_filed))]
+    return d[["accn", "end", "filed"]].reset_index(drop=True)
+
+
+def same_company(new: pd.DataFrame, known: pd.DataFrame) -> bool:
+    """A report repeats last year's figures: they must be the ones this company published itself."""
+    m = new.merge(known, on=["tag", "start", "end"], suffixes=("", "_known"))
+    m = m[~m["tag"].str.contains("Shares")]                              # splits restate these
+    if "Assets" not in set(m["tag"]) or len(m) < 3:
+        return False
+    return bool(((m["val"] - m["val_known"]).abs() <= 0.005 * m["val_known"].abs()).mean() >= 0.8)
+
+
+def fetch_misfiled(ciks: Iterable[int], since_days: int = 400, budget_min: float = 15.0, http: Optional[Polite] = None,
+                   today: Optional[pd.Timestamp] = None) -> Dict[str, list]:
+    """Find reports missing from a company's own facts under the other numbers in SEC's feed, and keep them apart in
+    `misfiled/` (facts/ is rewritten at each download). Returns {"found": [...], "not_found": [...], "rejected": [...],
+    "skipped": [...]} of (cik, accn); run it after fetch_facts."""
+    http = http or Polite(min_gap=0.125)
+    mdir = data_dir / "misfiled"
+    mdir.mkdir(parents=True, exist_ok=True)
+    since = (today or pd.Timestamp.now().normalize()) - pd.Timedelta(days=since_days)
+    t0, out = time.time(), {"found": [], "not_found": [], "rejected": [], "skipped": []}
+    frames: Dict[tuple, Dict[str, int]] = {}
+
+    def get(url):
+        r = http.get(url)
+        if r.status_code == 403:
+            raise RuntimeError("sec.gov refused the connection (set RTSA_SEC_USER_AGENT, or wait)")
+        return json.loads(r.content) if r.status_code == 200 else None
+
+    def holder(accn, end):
+        """Whose number the feed lists this filing under."""
+        q = (end - pd.Timedelta(days=15)).to_period("Q")                  # a quarter can end a few days into the next
+        for period in (q, q - 1):                                         # quarters that end mid-season land in either
+            for tag in ("Assets", "StockholdersEquity"):
+                key = (tag, period.year, period.quarter)
+                if key not in frames:
+                    doc = get(FRAME_URL.format(tag=tag, y=period.year, q=period.quarter)) or {"data": []}
+                    frames[key] = {x["accn"]: int(x["cik"]) for x in doc["data"]}
+                if accn in frames[key]:
+                    return frames[key][accn]
+        return None
+
+    for cik in sorted({int(c) for c in ciks}):
+        known = load_facts([cik])
+        if known.empty:
+            continue
+        if time.time() - t0 > budget_min * 60:
+            out["skipped"].append((cik, None))
+            continue
+        filings = get(FILINGS_URL.format(cik=cik))
+        if filings is None:
+            out["skipped"].append((cik, None))
+            continue
+        for m in missing_reports(filings, known["filed"].unique(), since).sort_values("filed").itertuples():
+            other = holder(m.accn, m.end)
+            if other is None or other == cik:
+                out["not_found"].append((cik, m.accn))
+                continue
+            doc = get(FACTS_URL.format(cik=other))
+            new = parse_company_facts(doc, cik, accn=m.accn) if doc else pd.DataFrame(columns=FACT_COLS)
+            if not same_company(new, known):
+                out["rejected"].append((cik, m.accn))
+                continue
+            known = pd.concat([known, new], ignore_index=True)
+            f = mdir / f"{cik}.csv.gz"
+            if f.exists():
+                new = pd.concat([pd.read_csv(f, parse_dates=["start", "end", "filed"]), new], ignore_index=True)
+            new.to_csv(f, index=False)
+            out["found"].append((cik, m.accn))
+    return out
 
 
 def parse_splits(doc: dict) -> List[tuple]:
