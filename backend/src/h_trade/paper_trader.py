@@ -174,8 +174,11 @@ def is_rebalance_day(today: pd.Timestamp, held: dict, new_mode: str, state: dict
         return True, "book is empty"
     if state.get("rebalance_incomplete"):
         return True, "retrying orders that failed in the last rebalance"
-    if state.get("mode") and state.get("mode") != new_mode:
-        return True, f"switching from {state.get('mode')} to {new_mode}"
+    # compare what the signals asked for, not what was left after the entry filters: picks that are all filtered out
+    # leave the book in "baseline", which used to look like a switch again every night
+    was = state.get("wanted") or state.get("mode")
+    if was and was != new_mode:
+        return True, f"switching from {was} to {new_mode}"
     if today.weekday() == int(CFG["rebalance_weekday"]):
         return True, "weekly rebalance day"
     last = state.get("last_rebalance")
@@ -425,7 +428,8 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
         log.add("*", "note", f"no model signals on disk; holding the {CFG['baseline_symbol']} baseline")
 
     # 6. rebalance day?
-    rebalance, why_rb = is_rebalance_day(today, held, new_mode, state)
+    wanted = new_mode   # before the entry filters
+    rebalance, why_rb = is_rebalance_day(today, held, wanted, state)
     invest = book * float(CFG["invest_pct"])
     if rebalance and not braking:
         for sym, why in R.aged_out(entries, rules, today).items():
@@ -558,7 +562,7 @@ def run_paper_trading(signals: pd.DataFrame | None = None, run_id: str | None = 
         # that were accepted aren't resent: the next run sizes against the positions they produced.
         state["rebalance_incomplete"] = True
     else:
-        state.update({"mode": new_mode, "last_rebalance": today.date().isoformat(), "rebalance_incomplete": False})
+        state.update({"mode": new_mode, "wanted": wanted, "last_rebalance": today.date().isoformat(), "rebalance_incomplete": False})
     if mode == "paper" and orders:
         state["last_order_session"] = gate.target   # checked by the next run (step 5)
     if mode != "paper":
