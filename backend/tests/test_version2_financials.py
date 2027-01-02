@@ -229,3 +229,50 @@ def test_load_table_from_files_on_disk(tmp_path, monkeypatch):
     d = F.load_table(start="2022-01-01")
     assert d["ticker"].tolist() == ["META"]                                # an index symbol since renamed
     assert d["earnings_to_market"].iloc[0] == pytest.approx(42e6 / (1e9 * 10.0))   # raw close, not adjusted
+
+
+def test_company_without_numbers_does_not_break_the_others(tmp_path, monkeypatch):
+    monkeypatch.setattr(F, "data_dir", tmp_path)
+    (tmp_path / "facts").mkdir()
+    pd.DataFrame(columns=F.FACT_COLS).to_csv(tmp_path / "facts" / "1.csv.gz", index=False)
+    pd.DataFrame([(2, "Assets", None, "2020-12-31", 5e9, "2021-02-01")], columns=F.FACT_COLS).to_csv(
+        tmp_path / "facts" / "2.csv.gz", index=False)
+    d = F.load_facts([1, 2])
+    assert all(d[c].dtype.kind == "M" for c in ("start", "end", "filed"))
+    assert len(F.per_filing(d)) == 1
+
+
+def test_splits_read_off_raw_and_adjusted_prices(tmp_path, monkeypatch):
+    monkeypatch.setattr(F, "data_dir", tmp_path)
+    days = pd.bdate_range("2021-01-04", periods=6)
+    raw = pd.DataFrame({"ticker": "OLD", "date": days.strftime("%Y-%m-%d"), "close": [400.0, 404, 408, 102, 103, 104]})
+    adj = raw.assign(close=[100.0, 101, 102, 102, 103, 104])
+    pd.DataFrame([("LIVE", "2015-01-01", 1.0)], columns=["ticker", "date", "ratio"]).to_csv(tmp_path / "splits.csv", index=False)
+    asked = []
+
+    def bars(syms, a, asof):
+        asked.append((syms, a, asof))
+        return raw if a == "raw" else adj
+
+    F.fetch_missing_splits(pd.DataFrame({"OLD": adj["close"].to_numpy(), "LIVE": 1.0}, index=days), bars=bars)
+    got = pd.read_csv(tmp_path / "splits.csv", parse_dates=["date"])
+    assert asked == [(["OLD"], "raw", "2021-01-11"), (["OLD"], "split", "2021-01-11")]
+    assert list(got[got["ticker"] == "OLD"][["date", "ratio"]].itertuples(index=False, name=None)) == [
+        (pd.Timestamp("2015-01-01"), 1.0), (days[3], 4.0)]
+    assert F.split_factor(got, "OLD", pd.Series([days[0], days[4]])).tolist() == [4.0, 1.0]
+
+
+def test_sister_company_under_the_same_ticker_does_not_take_it_over():
+    def rows(t, cik, dates):
+        return [(t, cik, pd.Timestamp(d)) for d in dates]
+    f = pd.DataFrame(
+        rows("DLR", 1, ["2016-01-04", "2024-01-04"]) + rows("DLR", 2, ["2020-06-01"] * 5)                   # 1 is in today's list
+        + rows("OLD", 3, ["2016-01-04", "2018-01-04", "2022-01-04"]) + rows("OLD", 4, ["2019-01-04"])       # nobody is: most filings
+        + rows("NEW", 5, ["2016-01-04"] * 9 + ["2020-02-01"]) + rows("NEW", 6, ["2020-01-10", "2021-01-10"]),   # a real handover
+        columns=["ticker", "issuer_cik", "filing_date"])
+    tc = F.ticker_ciks(f, {1: "DLR"})
+    assert {(r.ticker, r.cik) for r in tc.itertuples()} == {("DLR", 1), ("OLD", 3), ("NEW", 5), ("NEW", 6)}
+    assert F.cik_on(tc, "NEW", pd.DatetimeIndex(["2019-01-02", "2020-06-01"])).tolist() == [5, 6]
+    tc = F.ticker_ciks(f, {1: "DLR", 7: "DLR", 8: "OLD"})       # 7 and 8 have no insider filing of their own
+    assert set(tc.loc[tc["ticker"] == "DLR", "cik"]) == {1}
+    assert F.cik_on(tc, "OLD", pd.DatetimeIndex(["2021-06-01", "2023-01-03"])).tolist() == [3, 8]

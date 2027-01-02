@@ -35,6 +35,7 @@ SPLITS_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{t}"
 data_dir = paths.data_dir / "version2" / "financials"
 FORMS = {"10-K", "10-Q", "10-KT", "10-QT", "20-F", "40-F"}   # amendments (/A) are corrections: left out
 MAX_AGE_DAYS = 200           # a 10-K can come ~150 days after the last 10-Q's quarter end; older than this is stale
+HANDOVER_DAYS = 180          # two companies may share a ticker this long when one takes it over from the other
 MIN_ASSETS_FOR_RATIO = 1e6
 MAX_BOOK_TO_MARKET = 10.0    # above this the share count is on another class's basis (e.g. Berkshire A vs B)
 MAX_SHARE_CHANGE = 5.0       # a year's change beyond this many times (splits removed) is a typing slip in a filing, most
@@ -119,7 +120,9 @@ def load_facts(ciks: Optional[Iterable[int]] = None) -> pd.DataFrame:
              if keep is None or int(f.name.split(".")[0]) in keep]
     if not files:
         return pd.DataFrame(columns=FACT_COLS)
-    d = pd.concat([pd.read_csv(f, parse_dates=["start", "end", "filed"]) for f in files], ignore_index=True)
+    d = pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
+    for c in ("start", "end", "filed"):
+        d[c] = pd.to_datetime(d[c])   # after joining: a company with no rows would turn the dates back into text
     d = d.sort_values(["cik", "filed"], kind="stable")
     return d.drop_duplicates(["cik", "tag", "start", "end"], keep="first").reset_index(drop=True)
 
@@ -239,22 +242,85 @@ def fetch_splits(tickers: Iterable[str], start: str = "2015-01-01", http: Option
     return out
 
 
+def splits_from_bars(raw: pd.DataFrame, adjusted: pd.DataFrame, start="2015-01-01", min_step: float = 0.03) -> pd.DataFrame:
+    """Split history read off two versions of the same prices: as traded, and split-adjusted. Their ratio only moves
+    on a split day. Same layout as fetch_splits; steps under `min_step` are rounding of the prices."""
+    d = raw.merge(adjusted, on=["ticker", "date"], suffixes=("_raw", "_adj"))
+    d = d[(d["close_raw"] > 0) & (d["close_adj"] > 0)].assign(date=lambda x: pd.to_datetime(x["date"])).sort_values("date")
+    rows = []
+    for t, g in d.groupby("ticker"):
+        rows.append((t, pd.Timestamp(start), 1.0))
+        f = (g["close_raw"] / g["close_adj"]).to_numpy()
+        step = f[:-1] / f[1:]
+        rows += [(t, g["date"].iloc[i + 1], round(float(step[i]), 4)) for i in np.flatnonzero(np.abs(np.log(step)) > min_step)]
+    return pd.DataFrame(rows, columns=["ticker", "date", "ratio"])
+
+
+def fetch_missing_splits(close: pd.DataFrame, bars=None) -> pd.DataFrame:
+    """Yahoo forgets a company once it is bought or delisted, so its splits are read off Alpaca's free bars, asked for as
+    of the last month it traded (symbols get reused). Adds them to splits.csv. `close`: raw_closes()."""
+    from src.i_pipeline.fetch import _alpaca_bars
+    from src.i_pipeline.news import alpaca_keys
+    path = data_dir / "splits.csv"
+    known = pd.read_csv(path, parse_dates=["date"]) if path.exists() else pd.DataFrame(columns=["ticker", "date", "ratio"])
+    last = close.drop(columns=[t for t in close if t in set(known["ticker"])]).apply(pd.Series.last_valid_index).dropna()
+    headers = alpaca_keys()
+    if last.empty or (bars is None and not headers):
+        print(f"  financials: {len(last)} stocks without a split history" + ("" if last.empty else " (no Alpaca keys)"))
+        return known
+    bars = bars or (lambda syms, adj, asof: _alpaca_bars(syms, "2016-01-01", adj, "sip", headers, asof=asof))
+    found = []
+    last = pd.to_datetime(last)
+    for _, g in last.groupby(last.dt.to_period("M")):
+        asof = f"{g.min():%Y-%m-%d}"
+        try:
+            raw, adj = (bars(sorted(g.index), a, asof)[["ticker", "date", "close"]] for a in ("raw", "split"))
+        except Exception as ex:     # those stocks stay without a split history: missing, never a guess
+            print(f"  financials: splits as of {asof} not fetched ({type(ex).__name__})")
+            continue
+        found.append(splits_from_bars(raw, adj))
+    out = pd.concat([known] + [f for f in found if len(f)], ignore_index=True)
+    data_dir.mkdir(parents=True, exist_ok=True)
+    out.to_csv(path, index=False)
+    print(f"  financials: split history for {out['ticker'].nunique() - known['ticker'].nunique()} of {len(last)} stocks Yahoo forgot")
+    return out
+
+
 def ticker_ciks(filings: pd.DataFrame, current: Dict[int, str]) -> pd.DataFrame:
     """Which company a ticker meant, and when: (ticker, cik, first, last).
 
     SEC's own list only has today's companies, which would quietly drop everyone bought or delisted since. Insider
     filings carry the ticker each company used at the time, so they fill in the past (`filings`: ticker, issuer_cik,
-    filing_date). A company in today's list keeps its ticker open-ended."""
+    filing_date). A company in today's list keeps its ticker open-ended.
+
+    Some filings name a sister company under the same ticker (Digital Realty's operating partnership), or a wrong one.
+    A company that starts using a ticker while another holds it is dropped, when that other is the one in today's list
+    or, failing that, has more filings."""
     f = filings.dropna(subset=["ticker", "issuer_cik", "filing_date"])
     f = f[f["ticker"].astype(str).str.len() > 0]
-    out = f.groupby(["ticker", "issuer_cik"])["filing_date"].agg(first="min", last="max").reset_index()
+    out = f.groupby(["ticker", "issuer_cik"])["filing_date"].agg(first="min", last="max", n="size").reset_index()
     out = out.rename(columns={"issuer_cik": "cik"})
     out["cik"] = out["cik"].astype(int)
     now = pd.DataFrame([(t, int(c)) for c, t in current.items()], columns=["ticker", "cik"])
     out = out.merge(now.assign(live=True), on=["ticker", "cik"], how="outer")
     live = out["live"].eq(True)
     out.loc[live, "last"] = pd.Timestamp.max.normalize()
-    out["first"] = out["first"].fillna(pd.Timestamp("1990-01-01"))
+    # in today's list but no insider filing yet: a new company taking over (Exxon's 2026 parent), from the old one's last one
+    filed = out[out["n"].notna()]
+    other_live = set(filed.loc[filed["last"] == pd.Timestamp.max.normalize(), "ticker"])
+    out = out[out["n"].notna() | ~out["ticker"].isin(other_live)].copy()
+    before = out["ticker"].map(filed.groupby("ticker")["last"].max())
+    out["first"] = out["first"].fillna(before).fillna(pd.Timestamp("1990-01-01"))
+    live = out["last"].eq(pd.Timestamp.max.normalize())
+    out["rank"] = live * 1e9 + out["n"].fillna(0)
+    drop = []
+    for _, g in out.groupby("ticker"):
+        if len(g) > 1:
+            for p in g.itertuples():      # a successor's first filing and the old company's last ones can cross a little
+                q = g[(g["rank"] > p.rank) & (g["first"] <= p.first) & (g["last"] - pd.Timedelta(days=HANDOVER_DAYS) > p.first)]
+                if len(q):
+                    drop.append(p.Index)
+    out = out.drop(index=drop)
     return out[["ticker", "cik", "first", "last"]].sort_values(["ticker", "first"]).reset_index(drop=True)
 
 
@@ -490,6 +556,7 @@ def load_table(start="2019-01-01", fetch: bool = False) -> pd.DataFrame:
         out = fetch_misfiled(ciks)
         print("  financials, reports listed elsewhere: " + ", ".join(f"{k} {len(v)}" for k, v in out.items()))
         fetch_splits(close.columns)
+        fetch_missing_splits(close)
     splits = pd.read_csv(data_dir / "splits.csv", parse_dates=["date"])
     filings = per_filing(load_facts(ciks), since=pd.Timestamp(start) - pd.Timedelta(days=MAX_AGE_DAYS))
     return daily(filings, tc, close, splits)
